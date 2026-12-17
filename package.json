@@ -23,6 +23,7 @@
     "gen:vercel": "tsx scripts/build-vercel.ts",
     "test:e2e": "playwright test",
     "test:gas": "node --test tests/apps-script/*.test.mjs",
+    "gas:smoke": "tsx scripts/gas-smoke.ts",
     "test": "npm run test:unit && npm run test:gas && npm run test:e2e",
     "sync:prices": "tsx scripts/sync-prices.ts --strict",
     "test:unit": "node --test tests/unit/*.test.ts"

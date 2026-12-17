@@ -298,8 +298,8 @@
       "price_from": null,
       "price_to": null,
       "note": {
-        "uk": "",
-        "ru": ""
+        "uk": "Договірна",
+        "ru": "Договорная"
       },
       "sort": 16,
       "visible": true,

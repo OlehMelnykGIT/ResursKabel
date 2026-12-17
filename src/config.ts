@@ -31,6 +31,11 @@ export const SCHEDULE_SCHEMA_DAYS: Record<ScheduleDays, string[]> = {
  */
 export const GAS_URL = (import.meta.env.PUBLIC_GAS_URL ?? '').trim();
 export const TURNSTILE_SITEKEY = (import.meta.env.PUBLIC_TURNSTILE_SITEKEY ?? '').trim();
+/**
+ * Спільний ключ форми (= FORM_KEY у Script Properties). Видно в HTML, тож це не захист,
+ * а фільтр від випадкових ботів, що б'ють у URL web app напряму.
+ */
+export const FORM_KEY = (import.meta.env.PUBLIC_FORM_KEY ?? '').trim();
 
 /**
  * Основний номер телефону: індекс у content/site.json → phones. Він стоїть у шапці, першому екрані,

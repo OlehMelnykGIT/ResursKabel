@@ -2,13 +2,16 @@
  * Логіка форми заявки (LeadForm.astro). Без JS форма працює одним кроком (усі поля видно).
  *
  * Відправка — у Google Apps Script web app: fetch POST, Content-Type text/plain (без CORS-preflight),
- * тіло — JSON із полями й фото в base64. Фото стискаються в браузері (довша сторона 1600 px, JPEG 0.8).
+ * тіло — JSON за контрактом API (apps-script/README.md → «Контракт API»; збирає buildLeadPayload()).
+ * Фото стискаються в браузері (довша сторона 1600 px, JPEG 0.8).
  * Якщо URL не задано (PUBLIC_GAS_URL порожній) — тестовий режим: нічого не надсилається, дані — у консоль.
  */
 import { readAttribution, track, UTM_KEYS, locationOf } from './analytics';
 
 export const MAX_FILES = 5;
-export const MAX_TOTAL_BYTES = 8 * 1024 * 1024; // після стиснення
+/** Ліміт сервера: усі фото разом — до 8 МБ у base64 (≈ 6 МБ файлів). */
+export const MAX_TOTAL_B64 = 8 * 1024 * 1024;
+const PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 export const MAX_SIDE = 1600;
 export const JPEG_QUALITY = 0.8;
 const PHONE_RE = /^\+38 \(0\d{2}\) \d{3} \d{2} \d{2}$/;
@@ -88,11 +91,77 @@ export async function compressPhoto(file: File): Promise<PhotoPayload> {
   }
 }
 
+/** «+38 (050) 111 22 33» → «+380501112233» (сервер нормалізує й сам, але шлемо вже чистий). */
+export function toE164(masked: string): string {
+  const d = masked.replace(/\D/g, '');
+  return d.length === 12 && d.startsWith('380') ? '+' + d : masked;
+}
+
+/** Тіло POST-запиту за контрактом API. */
+export interface LeadPayload {
+  action: 'lead';
+  key: string;
+  hp: string;
+  lang: 'uk' | 'ru';
+  page: string;
+  referrer: string;
+  utm: Record<'source' | 'medium' | 'campaign' | 'term' | 'content', string>;
+  type: 'person' | 'company';
+  name: string;
+  phone: string;
+  company: string;
+  city: string;
+  group: string;
+  weight: string;
+  pickup: boolean;
+  product: string;
+  comment: string;
+  photos: { name: string; mime: string; data: string }[];
+  turnstile: string;
+}
+
+/** Поля форми → тіло запиту. `fd` — FormData форми (у формі два поля city: крок 1 і варіант без кроків). */
+export function buildLeadPayload(fd: FormData, photos: PhotoPayload[], key: string): LeadPayload {
+  const get = (k: string) => {
+    for (const v of fd.getAll(k)) if (typeof v === 'string' && v.trim()) return v.trim();
+    return '';
+  };
+  const isCompany = get('clientType') === 'company';
+  return {
+    action: 'lead',
+    key: key || get('key'),
+    hp: get('website'),
+    lang: get('lang') === 'ru' ? 'ru' : 'uk',
+    page: get('page'),
+    referrer: get('referrer'),
+    utm: {
+      source: get('utm_source'),
+      medium: get('utm_medium'),
+      campaign: get('utm_campaign'),
+      term: get('utm_term'),
+      content: get('utm_content'),
+    },
+    type: isCompany ? 'company' : 'person',
+    name: get('name'),
+    phone: toE164(get('phone')),
+    company: isCompany ? get('company') : '',
+    city: get('city'),
+    group: get('group'),
+    weight: get('weight'),
+    pickup: get('pickup') === 'yes',
+    product: get('product'),
+    comment: get('comment'),
+    photos: photos.map((p) => ({ name: p.name, mime: p.type, data: p.data })),
+    turnstile: get('cf-turnstile-response'),
+  };
+}
+
 type Msgs = Record<string, string>;
 
 export function initLeadForm(form: HTMLFormElement): void {
   const msgs = JSON.parse(form.dataset.msgs ?? '{}') as Msgs;
   const endpoint = () => form.dataset.endpoint ?? '';
+  const formKey = form.dataset.key ?? '';
   const $ = <T extends Element = HTMLElement>(sel: string) => form.querySelector<T>(sel);
   const phone = $<HTMLInputElement>('[data-phone-mask]')!;
   const phoneError = $<HTMLElement>('[data-phone-error]')!;
@@ -233,21 +302,17 @@ export function initLeadForm(form: HTMLFormElement): void {
     try {
       const photosPayload: PhotoPayload[] = [];
       for (const f of files) photosPayload.push(await compressPhoto(f));
-      const total = photosPayload.reduce((s, p) => s + p.size, 0);
-      if (total > MAX_TOTAL_BYTES) {
+      const total = photosPayload.reduce((s, p) => s + p.data.length, 0);
+      if (total > MAX_TOTAL_B64) {
         showError(msgs.tooBig ?? '');
         return;
       }
+      if (photosPayload.some((p) => !PHOTO_MIMES.includes(p.type))) {
+        showError(msgs.fileType ?? msgs.error ?? '');
+        return;
+      }
 
-      const fields: Record<string, string> = {};
-      new FormData(form).forEach((v, k) => {
-        if (typeof v === 'string') fields[k] = v.trim();
-      });
-      const groupSel = $<HTMLSelectElement>('select[name=group]');
-      fields.groupName = groupSel?.selectedOptions[0]?.value
-        ? (groupSel.selectedOptions[0].textContent ?? '').trim()
-        : '';
-      const payload = { ...fields, photos: photosPayload, sentAt: new Date().toISOString() };
+      const payload = buildLeadPayload(new FormData(form), photosPayload, formKey);
 
       const url = endpoint();
       if (!url) {
@@ -266,12 +331,25 @@ export function initLeadForm(form: HTMLFormElement): void {
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload),
       });
-      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (!res.ok || !json.ok) throw new Error(json.error || String(res.status));
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; id?: string };
+      if (!res.ok || !json.ok) {
+        // Коди помилок — контракт API: phone | files | rate | server | key
+        const byCode: Record<string, string | undefined> = {
+          phone: msgs.phone,
+          files: msgs.files,
+          rate: msgs.rate,
+        };
+        if (json.error === 'phone') {
+          setPhoneError(msgs.phone ?? '');
+          if (stepped) form.dataset.current = '2';
+        }
+        showError(byCode[json.error ?? ''] || msgs.error || '');
+        return;
+      }
       done('success');
       track('generate_lead', {
-        group: fields.group || (fields.product ? 'equipment' : ''),
-        lead_type: fields.product ? 'equipment' : 'photo_estimate',
+        group: payload.group || (payload.product ? 'equipment' : ''),
+        lead_type: payload.product ? 'equipment' : 'photo_estimate',
         location: locationOf(form),
         photos: photosPayload.length,
       });

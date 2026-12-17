@@ -1,7 +1,8 @@
 /**
  * Прайс з Google Таблиці → content/prices.json (запускається перед кожною збіркою).
  *
- *   PUBLIC_GAS_URL?action=prices  →  перевірка (Zod)  →  content/prices.json
+ *   PUBLIC_GAS_URL?action=prices  →  перевірка контракту API (prices-api.ts)
+ *     →  переклад у внутрішній формат  →  перевірка (prices-schema.ts)  →  content/prices.json
  *
  * Збірка НЕ падає: якщо URL не задано, таблиця недоступна чи дані зламані —
  * попередження й збірка з наявного content/prices.json.
@@ -12,6 +13,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pricesSchema, type PricesData } from '../src/lib/prices-schema';
+import { gasPricesSchema, toPricesData } from '../src/lib/prices-api';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const FILE = resolve(ROOT, 'content/prices.json');
@@ -49,33 +51,36 @@ try {
   fallback(`не вдалося отримати прайс (${(e as Error).message})`);
 }
 
-const b = body as { ok?: boolean; error?: string; missing?: string[] };
-if (!b || b.ok !== true) {
+const b = body as { ok?: boolean; error?: string };
+if (!b || b.ok !== true) fallback(`таблиця повернула помилку: ${b?.error ?? 'невідома'}`);
+
+const describe = (issues: { path: PropertyKey[]; message: string }[], items: unknown) =>
+  issues
+    .slice(0, 15)
+    .map((i) => {
+      const [, n, ...path] = i.path;
+      const item = typeof n === 'number' ? (items as { id?: string }[] | undefined)?.[n] : undefined;
+      const where = item?.id
+        ? `позиція ${item.id}${path.length ? ` (${path.join('.')})` : ''}: `
+        : i.path.length
+          ? `${i.path.join('.')}: `
+          : '';
+      return `    ${where}${i.message}`;
+    })
+    .join('\n');
+
+// 1) Контракт API
+const api = gasPricesSchema.safeParse(body);
+if (!api.success) {
   fallback(
-    `таблиця повернула помилку: ${b?.error ?? 'невідома'}${b?.missing ? ` (немає колонок: ${b.missing.join(', ')})` : ''}`,
+    'відповідь таблиці не відповідає контракту API:\n' +
+      describe(api.error.issues, (body as { items?: unknown }).items),
   );
 }
-
-const { ok: _ok, ...rest } = body as Record<string, unknown>;
-void _ok;
-const parsed = pricesSchema.safeParse({ _comment: current._comment, ...rest });
+// 2) Внутрішній формат сайту
+const parsed = pricesSchema.safeParse(toPricesData(api.data, current._comment));
 if (!parsed.success) {
-  fallback(
-    'дані з таблиці не пройшли перевірку:\n' +
-      parsed.error.issues
-        .slice(0, 15)
-        .map((i) => {
-          const [, n, ...path] = i.path;
-          const item = typeof n === 'number' ? (rest.items as { id?: string }[])[n] : undefined;
-          const where = item?.id
-            ? `позиція ${item.id}${path.length ? ` (${path.join('.')})` : ''}: `
-            : i.path.length
-              ? `${i.path.join('.')}: `
-              : '';
-          return `    ${where}${i.message}`;
-        })
-        .join('\n'),
-  );
+  fallback('дані з таблиці не пройшли перевірку:\n' + describe(parsed.error.issues, api.data.items));
 }
 
 // Групи мають збігатися зі slug послуг, інакше позиції нікуди вивести

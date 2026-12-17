@@ -1,0 +1,458 @@
+/**
+ * Тести apps-script/*.gs у Node з моками Google (tests/apps-script/gas-mock.mjs). Запуск: `npm run test:gas`.
+ * Перевіряють логіку й контракт API; справжній запуск у Google — runTests() на тестовій копії таблиці (ENV=test).
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { makeEnv, GS_FILES, allGsFiles, parseCsv } from './gas-mock.mjs';
+
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const KEY = 'test-form-key-123456789';
+const CSV = readFileSync(new URL('../../apps-script/prices-initial.csv', import.meta.url), 'utf8');
+
+/** Telegram «живий» (через UrlFetchApp), можна вимкнути. */
+function env({ tgDown = false, props = {} } = {}) {
+  const state = { tgDown, msgId: 500 };
+  const e = makeEnv({
+    props: {
+      ENV: 'prod',
+      FORM_KEY: KEY,
+      TG_TOKEN: 'TOKEN',
+      TG_CHAT_ID: '-100',
+      TG_BUTTONS: 'true',
+      ...props,
+    },
+    fetchHandler: (url) => {
+      if (url.includes('api.telegram.org')) {
+        if (state.tgDown) return { code: 502, body: 'Bad Gateway' };
+        return { code: 200, body: JSON.stringify({ ok: true, result: { message_id: ++state.msgId } }) };
+      }
+      return { code: 200, body: '{}' };
+    },
+  });
+  e.state = state;
+  e.gs.setup();
+  return e;
+}
+const tg = (e, method) => e.fetches.filter((f) => f.url.endsWith('/' + method));
+const tgBody = (f) => (typeof f.opts.payload === 'string' ? JSON.parse(f.opts.payload) : f.opts.payload);
+
+function lead(over = {}) {
+  return {
+    action: 'lead',
+    key: KEY,
+    hp: '',
+    lang: 'uk',
+    page: '/service/pryiom-kabeliu',
+    referrer: 'https://www.google.com/',
+    utm: { source: 'google', medium: 'cpc', campaign: 'kabel', term: '', content: '' },
+    type: 'person',
+    name: 'Олег <b>',
+    phone: '+380989898949',
+    company: '',
+    city: 'Миколаїв',
+    group: 'pryiom-kabeliu',
+    weight: '300',
+    pickup: true,
+    product: '',
+    comment: 'мідь & латунь',
+    photos: [],
+    turnstile: '',
+    ...over,
+  };
+}
+const post = (e, body) => JSON.parse(e.gs.doPost({ postData: { contents: JSON.stringify(body) } }).content);
+const get = (e, action) => JSON.parse(e.gs.doGet({ parameter: { action } }).content);
+const row = (e, sheet, r) => {
+  const sh = e.sheets.get(sheet);
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const vals = sh.getRange(r, 1, 1, head.length).getValues()[0];
+  return Object.fromEntries(head.map((h, i) => [h, vals[i]]));
+};
+
+test('у GS_FILES перелічено всі .gs файли', () => {
+  assert.deepEqual([...GS_FILES].sort(), allGsFiles());
+});
+
+test('setup(): аркуші, заголовки «Заявок» A–Z у порядку ТЗ; повторний запуск нічого не ламає', () => {
+  const e = env();
+  for (const n of [
+    'Заявки',
+    'Обладнання',
+    'Прайс',
+    'Історія цін',
+    'Довідники',
+    'Дашборд',
+    'Журнал',
+    'Налаштування',
+  ])
+    assert.ok(e.sheets.has(n), n);
+  const head = e.sheets.get('Заявки').getRange(1, 1, 1, 26).getValues()[0];
+  assert.deepEqual(head.slice(0, 4), ['№', 'Створено', 'Джерело', 'UTM']);
+  assert.equal(head[13], 'Статус');
+  assert.equal(head[16], 'Час відповіді, хв');
+  assert.equal(head[24], 'Змінено');
+  e.gs.handleLead_(lead());
+  e.sheets
+    .get('Довідники')
+    .getRange(2, 6, 1, 3)
+    .setValues([['Олег', 'oleg@example.com', '111']]);
+  const snap = [...e.sheets]
+    .map(([n, s]) => n + ':' + s.getLastRow())
+    .filter((x) => !/^(Журнал|Дашборд)/.test(x));
+  e.gs.setup();
+  e.gs.setup();
+  assert.deepEqual(
+    [...e.sheets].map(([n, s]) => n + ':' + s.getLastRow()).filter((x) => !/^(Журнал|Дашборд)/.test(x)),
+    snap,
+  );
+  assert.equal(e.sheets.get('Довідники').getRange(2, 6).getValue(), 'Олег', 'менеджер не перезаписаний');
+  assert.equal(e.sheets.get('Довідники').getRange(2, 1).getValue(), 'pryiom-kabeliu');
+});
+
+test('POST lead: рядок 2, номер, UTM, група, фото на Drive, Telegram з екрануванням і альбомом', () => {
+  const e = env();
+  const r = post(
+    e,
+    lead({
+      photos: [
+        { name: '1.png', mime: 'image/png', data: PNG },
+        { name: '2.png', mime: 'image/png', data: 'data:image/png;base64,' + PNG },
+      ],
+    }),
+  );
+  assert.equal(r.ok, true);
+  assert.match(r.id, /^RK-\d{4}-0001$/);
+  const r2 = post(e, lead({ phone: '0671234567' }));
+  assert.match(r2.id, /^RK-\d{4}-0002$/);
+  // нова — зверху
+  assert.equal(row(e, 'Заявки', 2)['№'], r2.id);
+  const l = row(e, 'Заявки', 3);
+  assert.equal(l['№'], r.id);
+  assert.equal(l['Джерело'], 'Форма сайту');
+  assert.equal(l['UTM'], 'google / cpc / kabel');
+  assert.equal(l['Тип'], 'Фізособа');
+  assert.equal(l['Телефон'], '+380989898949');
+  assert.equal(l['Що здає'], 'Прийом кабелю');
+  assert.equal(l['Орієнтовна вага, кг'], 300);
+  assert.equal(l['Потрібен вивіз'], true);
+  assert.equal(l['Статус'], 'Нова');
+  assert.equal(l['Сторінка / мова'], '/service/pryiom-kabeliu · uk · ref: google.com');
+  assert.match(
+    e.sheets.get('Заявки').getRange(3, 13).getFormula(),
+    /^=HYPERLINK\("https:\/\/drive\.google\.com\/drive\/folders\/F\d+","📁 2 фото"\)$/,
+  );
+  assert.match(e.sheets.get('Заявки').getRange(3, 17).getFormula(), /RC16-RC2/);
+  assert.equal(e.files.length, 2);
+  const msg = tgBody(tg(e, 'sendMessage')[0]);
+  assert.equal(msg.parse_mode, 'HTML');
+  assert.match(msg.text, /Нова заявка RK-\d{4}-0001<\/b> · Прийом кабелю/);
+  assert.match(msg.text, /📞 \+380 98 989 89 49 · Олег &lt;b&gt; \(фізособа\)/);
+  assert.match(msg.text, /💬 мідь &amp; латунь/);
+  assert.match(msg.text, /UTM: google \/ cpc/);
+  assert.deepEqual(
+    msg.reply_markup.inline_keyboard[0].map((b) => b.callback_data),
+    [`take:${r.id}`, `spam:${r.id}`],
+  );
+  assert.match(msg.reply_markup.inline_keyboard[1][0].url, /\?action=open&id=RK-/);
+  const album = tg(e, 'sendMediaGroup')[0];
+  assert.ok(album, 'альбом фото');
+  assert.equal(JSON.parse(album.opts.payload.media).length, 2);
+});
+
+test('POST lead: перевірки key / honeypot / phone / files / rate', () => {
+  const e = env();
+  assert.deepEqual(post(e, lead({ key: 'wrong' })), { ok: false, error: 'key' });
+  const before = e.sheets.get('Заявки').getLastRow();
+  assert.equal(post(e, lead({ hp: 'http://spam' })).ok, true);
+  assert.equal(e.sheets.get('Заявки').getLastRow(), before, 'honeypot нічого не пише');
+  assert.equal(tg(e, 'sendMessage').length, 0);
+  assert.deepEqual(post(e, lead({ phone: '12345' })), { ok: false, error: 'phone' });
+  assert.deepEqual(post(e, lead({ phone: '+48 501 234 567' })), { ok: false, error: 'phone' });
+  assert.equal(post(e, lead({ phone: '+38 (050) 111 22 33' })).ok, true, 'маска з сайту');
+  assert.equal(post(e, lead({ photos: [{ name: 'a.gif', mime: 'image/gif', data: PNG }] })).error, 'files');
+  assert.equal(
+    post(
+      e,
+      lead({ photos: Array.from({ length: 6 }, () => ({ name: 'a.png', mime: 'image/png', data: PNG })) }),
+    ).error,
+    'files',
+  );
+  assert.equal(
+    post(
+      e,
+      lead({ photos: [{ name: 'big.jpg', mime: 'image/jpeg', data: 'A'.repeat(8 * 1024 * 1024 + 4) }] }),
+    ).error,
+    'files',
+  );
+  assert.equal(
+    post(e, lead({ photos: [{ name: 'x.heic', mime: 'image/heic', data: PNG }] })).ok,
+    true,
+    'heic приймається',
+  );
+  for (let i = 0; i < 3; i++) assert.equal(post(e, lead({ phone: '0661112233' })).ok, true);
+  assert.deepEqual(post(e, lead({ phone: '+380661112233' })), { ok: false, error: 'rate' });
+  assert.deepEqual(JSON.parse(e.gs.doPost({ postData: { contents: '{bad json' } }).content), {
+    ok: false,
+    error: 'server',
+  });
+});
+
+test('Telegram недоступний: ok:true, помилка в «Журнал», повтор із черги', () => {
+  const e = env({ tgDown: true });
+  const r = post(e, lead());
+  assert.equal(r.ok, true);
+  assert.ok(JSON.parse(e.propStore.get('TG_QUEUE')).some((x) => x.id === r.id));
+  const log = e.sheets
+    .get('Журнал')
+    .getDataRange()
+    .getValues()
+    .map((x) => x.join(' '))
+    .join('\n');
+  assert.match(log, /ERROR Telegram/);
+  assert.doesNotMatch(log, /\+380989898949/, 'телефон у журналі маскований');
+  assert.match(log, /\+38098\*\*\*8949/);
+  e.state.tgDown = false;
+  e.gs.retryTelegramQueue_();
+  assert.deepEqual(JSON.parse(e.propStore.get('TG_QUEUE')), []);
+  assert.equal(tg(e, 'sendMessage').length >= 1, true);
+});
+
+test('обладнання: product або група obladnannya → «Обладнання», номер EQ-', () => {
+  const e = env();
+  const r = post(e, lead({ product: 'Гранулятор VC-100', group: '' }));
+  assert.match(r.id, /^EQ-\d{4}-0001$/);
+  const l = row(e, 'Обладнання', 2);
+  assert.equal(l['Модель'], 'Гранулятор VC-100');
+  assert.equal(l['Статус'], 'Нова');
+  assert.equal(l['Що здає'], 'Обладнання для переробки');
+  assert.match(post(e, lead({ group: 'obladnannya' })).id, /^EQ-/);
+  assert.equal(e.sheets.get('Заявки').getLastRow(), 1, 'у «Заявки» нічого не потрапило');
+});
+
+test('форма без JavaScript: плоскі поля → заявка, HTML-відповідь', () => {
+  const e = env();
+  const out = e.gs.doPost({
+    postData: { contents: 'phone=...', type: 'application/x-www-form-urlencoded' },
+    parameters: {
+      key: [KEY],
+      phone: ['+38 (050) 111 22 33'],
+      city: ['', 'Київ'],
+      clientType: ['company'],
+      company: ['ТОВ'],
+      pickup: ['yes'],
+      group: ['pryiom-transformatoriv'],
+      lang: ['ru'],
+      website: [''],
+    },
+  });
+  assert.match(out.html, /Заявка отправлена/);
+  const l = row(e, 'Заявки', 2);
+  assert.equal(l['Місто / звідки забрати'], 'Київ');
+  assert.equal(l['Тип'], 'Компанія');
+  assert.equal(l['Що здає'], 'Прийом трансформаторів');
+});
+
+test('кнопки: «Беру» → відповідальний, час, статус, редагування; «Вже взяв»; «Спам»; дедуплікація', () => {
+  const e = env();
+  e.sheets
+    .get('Довідники')
+    .getRange(2, 6, 1, 3)
+    .setValues([['Олег', 'oleg@example.com', '111']]);
+  const a = post(e, lead()).id;
+  const b = post(e, lead({ phone: '0501112233' })).id;
+  const cq = (id, user, name, data) => ({
+    update_id: id,
+    callback_query: {
+      id: 'q' + id,
+      from: { id: user, first_name: name },
+      data,
+      message: { chat: { id: -100 }, message_id: 7 },
+    },
+  });
+  assert.equal(e.gs.processUpdate_(cq(10, 111, 'Oleh', 'take:' + a)), 'taken');
+  const loc = e.gs.locateLead_(a);
+  const l = row(e, 'Заявки', loc.row);
+  assert.equal(l['Відповідальний'], 'Олег', "ім'я з «Довідників» за Telegram id");
+  assert.equal(l['Статус'], "Зв'язались");
+  assert.ok(l['Взято в роботу'] instanceof Date);
+  const edit = tgBody(tg(e, 'editMessageText')[0]);
+  assert.match(edit.text, /✅ Взяв Олег о \d{2}:\d{2} \(за \d+ хв\)$/);
+  assert.equal(edit.reply_markup.inline_keyboard.length, 1, 'після «Беру» лишається лише «Відкрити»');
+  assert.equal(e.gs.processUpdate_(cq(10, 111, 'Oleh', 'take:' + a)), 'duplicate');
+  assert.equal(e.gs.processUpdate_(cq(11, 222, 'Ira', 'take:' + a)), 'already');
+  const ans = tg(e, 'answerCallbackQuery').map(tgBody).at(-1);
+  assert.equal(ans.text, 'Вже взяв Олег');
+  assert.equal(e.gs.processUpdate_(cq(12, 222, 'Ira', 'spam:' + b)), 'spam');
+  assert.equal(row(e, 'Заявки', e.gs.locateLead_(b).row)['Статус'], 'Спам');
+  assert.equal(e.gs.processUpdate_(cq(9, 222, 'Ira', 'spam:' + a)), 'duplicate', 'update_id < offset');
+  assert.equal(e.gs.processUpdate_(cq(13, 222, 'Ira', 'drop table')), 'bad-data');
+});
+
+test('onEdit: «Змінено», «Взято в роботу» при першій зміні статусу, «Дата оплати», примітки', () => {
+  const e = env();
+  post(e, lead());
+  const sh = e.sheets.get('Заявки');
+  const edit = (col, value) => {
+    sh.getRange(2, col).setValue(value);
+    e.gs.onEditInstalled({ range: sh.getRange(2, col), user: { getEmail: () => 'oleg@example.com' } });
+  };
+  edit(14, 'Відмова');
+  assert.ok(sh.getRange(2, 16).getValue() instanceof Date, 'Взято в роботу');
+  assert.ok(sh.getRange(2, 25).getValue() instanceof Date, 'Змінено');
+  assert.equal(sh.getRange(2, 21).getNote(), 'Вкажіть причину');
+  edit(21, 'Дорого');
+  assert.equal(sh.getRange(2, 21).getNote(), '');
+  edit(18, 20);
+  edit(19, 150);
+  assert.equal(sh.getRange(2, 20).getNote(), 'Підказка: ціна × вага = 3 000 ₴');
+  edit(14, 'Оплачено');
+  assert.ok(sh.getRange(2, 26).getValue() instanceof Date, 'Дата оплати');
+  assert.match(sh.getRange(2, 20).getNote(), /^Вкажіть суму угоди/);
+  edit(20, 3000);
+  assert.equal(sh.getRange(2, 20).getNote(), '');
+});
+
+test('прайс: імпорт prices-initial.csv — усі позиції валідні, 5 груп, «Посріблені проводи» з «Договірна»', () => {
+  const table = parseCsv(CSV);
+  assert.equal(table.length - 1, 71);
+  assert.equal(new Set(table.slice(1).map((r) => r[1])).size, 5);
+  const e = env();
+  const res = e.gs.importPriceTable_(table);
+  assert.equal(res.added, 71);
+  const p = get(e, 'prices');
+  assert.equal(p.ok, true);
+  assert.equal(p.items.length, 71, 'жодна позиція не відсіяна перевіркою');
+  const silver = p.items.find((i) => i.name.uk === 'Посріблені проводи');
+  assert.deepEqual([silver.group, silver.price, silver.note.uk], ['pryiom-kabeliu', null, 'Договірна']);
+  const c1 = p.items.find((i) => i.id === 'cable-01');
+  assert.deepEqual(
+    { ...c1 },
+    {
+      id: 'cable-01',
+      group: 'pryiom-kabeliu',
+      name: { uk: 'Мідний кабель в ізоляції', ru: 'Медный кабель' },
+      price: null,
+      priceFrom: 80,
+      priceTo: 200,
+      note: { uk: '', ru: '' },
+      sort: 1,
+      home: true,
+      card: true,
+    },
+  );
+  assert.match(p.updatedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+0[23]:00$/);
+  assert.deepEqual(p.groups[0], {
+    slug: 'pryiom-kabeliu',
+    name: { uk: 'Прийом кабелю', ru: 'Прием кабеля' },
+    sort: 1,
+  });
+  // повторний імпорт не дублює
+  assert.equal(e.gs.importPriceTable_(table).added, 0);
+});
+
+test('прайс: кеш 5 хв, скидання при зміні, «Історія цін», «Ціни оновлено», невалідні рядки не йдуть на сайт', () => {
+  const e = env();
+  e.gs.importPriceTable_(parseCsv(CSV));
+  const sh = e.sheets.get('Прайс');
+  assert.equal(e.gs.getPrices_().cached, false);
+  assert.equal(e.gs.getPrices_().cached, true);
+  // ціна змінилась
+  sh.getRange(3, 2).setValue(85); // cable-01 «Від»
+  e.gs.onEditInstalled({ range: sh.getRange(3, 2), user: { getEmail: () => 'owner@example.com' } });
+  assert.equal(e.gs.getPrices_().cached, false, 'кеш скинуто');
+  const hist = e.sheets.get('Історія цін').getRange(2, 1, 1, 7).getValues()[0];
+  assert.deepEqual(hist.slice(1), [
+    'owner@example.com',
+    'cable-01',
+    'Мідний кабель в ізоляції',
+    'Від',
+    '80',
+    '85',
+  ]);
+  assert.match(sh.getRange('A1').getValue(), /^Ціни оновлено: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
+  assert.equal(e.propStore.get('DEPLOY_PENDING'), '1');
+  // зміна порядку — без запису в історію
+  const histRows = e.sheets.get('Історія цін').getLastRow();
+  sh.getRange(3, 11).setValue(50);
+  e.gs.onEditInstalled({ range: sh.getRange(3, 11) });
+  assert.equal(e.sheets.get('Історія цін').getLastRow(), histRows);
+  // невалідний рядок: Від > До
+  sh.getRange(4, 1, 1, 3).setValues([['', 300, 100]]);
+  e.gs.onEditInstalled({ range: sh.getRange(4, 2) });
+  const ids = get(e, 'prices').items.map((i) => i.id);
+  assert.ok(!ids.includes('cable-02'));
+  assert.equal(ids.length, 70);
+  assert.match(
+    e.sheets
+      .get('Журнал')
+      .getDataRange()
+      .getValues()
+      .map((r) => r.join(' '))
+      .join('\n'),
+    /WARN Прайс.*cable-02.*«Від» більше за «До»/s,
+  );
+  // нова позиція отримує ID p-0001; ID не змінюється при перейменуванні
+  const r = sh.getLastRow() + 1;
+  sh.getRange(r, 1, 1, 6).setValues([[42, '', '', 'Нова позиція', 'Прийом кабелю', true]]);
+  e.gs.onEditInstalled({ range: sh.getRange(r, 4) });
+  assert.equal(sh.getRange(r, 12).getValue(), 'p-0001');
+  sh.getRange(r, 4).setValue('Нова позиція (перейменовано)');
+  e.gs.onEditInstalled({ range: sh.getRange(r, 4) });
+  assert.equal(sh.getRange(r, 12).getValue(), 'p-0001');
+});
+
+test('перезбірка сайту: не частіше раз на 15 хв, один виклик на серію правок', () => {
+  const e = env({ props: { VERCEL_DEPLOY_HOOK: 'https://api.vercel.com/v1/integrations/deploy/x' } });
+  const hook = () => e.fetches.filter((f) => f.url.includes('api.vercel.com')).length;
+  e.gs.markDeployPending_();
+  e.gs.maybeDeploy_();
+  assert.equal(hook(), 0, 'чекаємо 2 хв після останньої правки');
+  e.propStore.set('PRICE_EDIT_AT', String(Date.now() - 3 * 60000));
+  e.gs.maybeDeploy_();
+  e.gs.maybeDeploy_();
+  assert.equal(hook(), 1);
+  e.gs.markDeployPending_();
+  e.propStore.set('PRICE_EDIT_AT', String(Date.now() - 3 * 60000));
+  e.gs.maybeDeploy_();
+  assert.equal(hook(), 1, '15 хв ще не минуло');
+});
+
+test('GET status за графіком; невідома дія', () => {
+  const e = env();
+  const s = get(e, 'status');
+  assert.deepEqual(Object.keys(s).sort(), ['nextOpen', 'ok', 'open', 'tz']);
+  assert.equal(s.tz, 'Europe/Kyiv');
+  const sched = e.gs.getSchedule_();
+  // середа 09:00 Київ — відкрито; субота — наступне відкриття 08:00
+  assert.equal(e.gs.isOpenAt_(new Date('2026-12-16T09:00:00+02:00'), sched), true);
+  assert.equal(e.gs.isOpenAt_(new Date('2026-12-19T12:00:00+02:00'), sched), false);
+  assert.equal(e.gs.nextOpen_(new Date('2026-12-19T12:00:00+02:00'), sched), '08:00');
+  assert.equal(
+    e.gs.workingMinutesBetween_(
+      new Date('2026-12-18T17:50:00+02:00'),
+      new Date('2026-12-21T08:20:00+02:00'),
+      sched,
+    ),
+    30,
+  );
+  assert.deepEqual(get(e, 'nope'), { ok: false, error: 'action' });
+});
+
+test('ранкове зведення: нові без відповідального, прострочені, вчорашні угоди', () => {
+  const e = env();
+  const a = post(e, lead()).id;
+  post(e, lead({ phone: '0501112233' }));
+  const sh = e.sheets.get('Заявки');
+  const rowA = e.gs.locateLead_(a).row;
+  const y = new Date(Date.now() - 86400000);
+  sh.getRange(rowA, 14).setValue('Оплачено');
+  sh.getRange(rowA, 19).setValue(1500);
+  sh.getRange(rowA, 20).setValue(45000);
+  sh.getRange(rowA, 26).setValue(y);
+  const text = e.gs.buildMorningSummary_(new Date());
+  assert.match(text, /Нові без відповідального: <b>1<\/b>/);
+  assert.match(text, /Учора угод: <b>1<\/b> · 1,50 т · 45 000 ₴/);
+});

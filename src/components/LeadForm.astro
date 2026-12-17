@@ -10,7 +10,7 @@ import { Icon } from 'astro-icon/components';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
 import { getServices, getSite, telegramHref, viberHref, whatsappHref } from '~/lib/data';
-import { GAS_URL, TURNSTILE_SITEKEY } from '~/config';
+import { FORM_KEY, GAS_URL, TURNSTILE_SITEKEY } from '~/config';
 
 interface Props {
   lang: Lang;
@@ -58,6 +58,9 @@ const msgs = {
   tooBig: t('form.errTooBig'),
   phone: t('form.errPhone'),
   phoneEmpty: t('form.errPhoneEmpty'),
+  files: t('form.errFiles'),
+  fileType: t('form.errFileType'),
+  rate: t('form.errRate'),
   selected: t('form.selected'),
 };
 const radio = 'size-5 accent-copper';
@@ -76,6 +79,7 @@ const chip = [
   data-lead-form
   data-loc="form"
   data-endpoint={GAS_URL}
+  data-key={FORM_KEY}
   data-steps={isEquipment ? undefined : ''}
   data-msgs={JSON.stringify(msgs)}
   aria-labelledby={title ? id('title') : undefined}
@@ -89,6 +93,7 @@ const chip = [
   {subtitle && <p class:list={['mt-2', dark ? 'text-white/75' : 'text-steel-ink']}>{subtitle}</p>}
 
   <input type="hidden" name="lang" value={lang} />
+  <input type="hidden" name="key" value={FORM_KEY} />
   <input type="hidden" name="page" value={Astro.url.pathname} />
   <input type="hidden" name="product" value={product ?? ''} />
   <input type="hidden" name="utm_source" value="" />

@@ -1,0 +1,435 @@
+/**
+ * telegram.gs — сповіщення в групу менеджерів, кнопки «Беру»/«Спам» (через getUpdates
+ * тригером щохвилини, без вебхука), повтор надсилання, нагадування, ранкове зведення.
+ */
+
+/** Заглушка для тестів: {calls: [], fail: false}. */
+var TG_STUB = null;
+
+function tgApi_(method, payload) {
+  payload = payload || {};
+  if (TG_STUB) {
+    TG_STUB.calls.push({ method: method, payload: payload });
+    if (TG_STUB.fail) throw new Error('Telegram недоступний (заглушка)');
+    return {
+      ok: true,
+      result: method === 'sendMessage' ? { message_id: 1000 + TG_STUB.calls.length } : true,
+    };
+  }
+  if (isTestEnv_()) {
+    console.log('TG (ENV=test, не надсилаю): ' + method);
+    return { ok: true, result: { message_id: 0 } };
+  }
+  const token = prop_('TG_TOKEN');
+  if (!token) throw new Error('TG_TOKEN не заповнено');
+  const hasBlob = Object.keys(payload).some(function (k) {
+    return payload[k] && typeof payload[k].getBytes === 'function';
+  });
+  const opts = { method: 'post', muteHttpExceptions: true };
+  if (hasBlob) opts.payload = payload;
+  else {
+    opts.contentType = 'application/json';
+    opts.payload = JSON.stringify(payload);
+  }
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, opts);
+  let j;
+  try {
+    j = JSON.parse(res.getContentText());
+  } catch (e) {
+    throw new Error('Telegram ' + method + ': HTTP ' + res.getResponseCode());
+  }
+  if (!j.ok) throw new Error('Telegram ' + method + ': ' + (j.description || res.getResponseCode()));
+  return j;
+}
+
+function webAppUrl_() {
+  try {
+    return ScriptApp.getService().getUrl() || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/** Посилання «Відкрити в таблиці»: через web app (рядки зсуваються, тому шукаємо за ID). */
+function openLink_(lead) {
+  const url = webAppUrl_();
+  if (url) return url + '?action=open&id=' + encodeURIComponent(lead.id);
+  const sh = sheet_(lead.kind === 'EQ' ? SH.EQUIP : SH.LEADS);
+  return ss_().getUrl() + '#gid=' + sh.getSheetId();
+}
+
+/** Текст повідомлення про заявку (HTML, усе екрановано). */
+function buildLeadMessage_(l) {
+  const e = escHtml_;
+  const lines = [];
+  lines.push(
+    '🟠 <b>Нова заявка ' + e(l.id) + '</b> · ' + e(l.groupName || (l.kind === 'EQ' ? 'Обладнання' : '')),
+  );
+  const who = [e(fmtPhone_(l.phone))];
+  if (l.name) who.push(e(l.name) + (l.typeLabel ? ' (' + e(String(l.typeLabel).toLowerCase()) + ')' : ''));
+  if (l.company) who.push('🏢 ' + e(l.company));
+  lines.push('📞 ' + who.join(' · '));
+  const where = [];
+  if (l.city) where.push('📍 ' + e(l.city));
+  if (l.pickup) where.push('🚚 потрібен вивіз');
+  if (where.length) lines.push(where.join(' · '));
+  if (l.model) lines.push('🛠 Модель: ' + e(l.model));
+  if (l.weight !== '' && l.weight !== null && l.weight !== undefined)
+    lines.push('⚖️ ~' + e(fmtInt_(l.weight)) + ' кг');
+  if (l.comment) lines.push('💬 ' + e(String(l.comment).slice(0, 700)));
+  const src = [];
+  if (l.pagePath) src.push('Сторінка: ' + e(l.pagePath));
+  if (l.utmSource || l.utmMedium)
+    src.push('UTM: ' + e([l.utmSource, l.utmMedium].filter(String).join(' / ')));
+  if (src.length) lines.push('🔗 ' + src.join(' · '));
+  if (l.photoCount)
+    lines.push(
+      '🖼 Фото: ' +
+        l.photoCount +
+        ' (нижче)' +
+        (l.folderUrl ? ' · <a href="' + e(l.folderUrl) + '">Папка</a>' : ''),
+    );
+  return lines.join('\n');
+}
+
+function leadKeyboard_(lead, withActions) {
+  const rows = [];
+  if (withActions && tgButtonsOn_())
+    rows.push([
+      { text: '✋ Беру', callback_data: 'take:' + lead.id },
+      { text: '🚫 Спам', callback_data: 'spam:' + lead.id },
+    ]);
+  rows.push([{ text: '📋 Відкрити в таблиці', url: openLink_(lead) }]);
+  return { inline_keyboard: rows };
+}
+
+/** Повідомлення + фото альбомом (jpeg/png; інші формати — лише в папці). */
+function sendLeadToTelegram_(lead, photos) {
+  const chat = prop_('TG_CHAT_ID');
+  if (!chat && !TG_STUB && !isTestEnv_()) throw new Error('TG_CHAT_ID не заповнено');
+  const msg = tgApi_('sendMessage', {
+    chat_id: chat,
+    text: buildLeadMessage_(lead),
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    reply_markup: leadKeyboard_(lead, true),
+  });
+  const msgId = msg.result && msg.result.message_id;
+  const pics = (photos || [])
+    .filter(function (p) {
+      return p.mime === 'image/jpeg' || p.mime === 'image/png';
+    })
+    .slice(0, 10);
+  if (pics.length === 1) {
+    tgApi_('sendPhoto', {
+      chat_id: String(chat),
+      photo: Utilities.newBlob(pics[0].bytes, pics[0].mime, pics[0].name),
+      reply_to_message_id: String(msgId || ''),
+    });
+  } else if (pics.length > 1) {
+    const payload = { chat_id: String(chat), reply_to_message_id: String(msgId || '') };
+    payload.media = JSON.stringify(
+      pics.map(function (p, i) {
+        return { type: 'photo', media: 'attach://p' + i };
+      }),
+    );
+    pics.forEach(function (p, i) {
+      payload['p' + i] = Utilities.newBlob(p.bytes, p.mime, p.name);
+    });
+    tgApi_('sendMediaGroup', payload);
+  }
+  return msgId;
+}
+
+// ---------- Повтор надсилання ----------
+
+function queueTelegram_(id) {
+  const q = jsonProp_('TG_QUEUE', []);
+  if (
+    !q.some(function (x) {
+      return x.id === id;
+    })
+  )
+    q.push({ id: id, tries: 0 });
+  setJsonProp_('TG_QUEUE', q);
+}
+
+/** З tick(): повторює надсилання заявок, на які Telegram не відповів. До 12 спроб (~1 год). */
+function retryTelegramQueue_() {
+  const q = jsonProp_('TG_QUEUE', []);
+  if (!q.length) return;
+  const left = [];
+  q.forEach(function (item) {
+    try {
+      const loc = locateLead_(item.id);
+      if (!loc) return log_('WARN', 'Telegram: повтор', item.id + ' не знайдено в таблиці — пропускаю');
+      const lead = leadFromRow_(loc.sh, loc.row);
+      sendLeadToTelegram_(lead, lead.folderUrl ? photosFromFolderUrl_(lead.folderUrl) : []);
+      log_('INFO', 'Telegram: повтор', item.id + ' надіслано');
+    } catch (e) {
+      item.tries++;
+      if (item.tries < 12) left.push(item);
+      else log_('ERROR', 'Telegram: повтор', item.id + ' — не вдалося після 12 спроб: ' + e.message);
+    }
+  });
+  setJsonProp_('TG_QUEUE', left);
+}
+
+// ---------- Кнопки: getUpdates щохвилини ----------
+
+function pollTelegram() {
+  if (!tgButtonsOn_()) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  let updates = [];
+  try {
+    const offset = Number(prop_('TG_OFFSET', '0'));
+    const res = tgApi_('getUpdates', {
+      offset: offset || undefined,
+      timeout: 0,
+      limit: 50,
+      allowed_updates: ['callback_query'],
+    });
+    updates = res.result || [];
+  } catch (e) {
+    log_('ERROR', 'Telegram: getUpdates', e.message);
+  } finally {
+    lock.releaseLock();
+  }
+  updates.forEach(function (u) {
+    try {
+      processUpdate_(u);
+    } catch (e) {
+      log_('ERROR', 'Telegram: кнопка', e.message);
+    }
+  });
+}
+
+/** Обробляє один update. Дедуплікація: offset + кеш оброблених update_id. */
+function processUpdate_(u) {
+  const cache = CacheService.getScriptCache();
+  const key = 'tgupd_' + u.update_id;
+  const done = withLock_(function () {
+    if (cache.get(key)) return true;
+    const off = Number(prop_('TG_OFFSET', '0'));
+    if (u.update_id < off) return true;
+    cache.put(key, '1', 21600);
+    setProp_('TG_OFFSET', u.update_id + 1);
+    return false;
+  });
+  if (done) return 'duplicate';
+  if (u.callback_query) return handleCallback_(u.callback_query);
+  return 'ignored';
+}
+
+function managerByTg_(from) {
+  const id = String((from && from.id) || '');
+  const m = getManagers_().filter(function (x) {
+    return x.tgId && x.tgId === id;
+  })[0];
+  if (m) return m.name;
+  return str_([from && from.first_name, from && from.last_name].filter(Boolean).join(' '), 60) || 'tg:' + id;
+}
+
+function handleCallback_(cq) {
+  const m = String(cq.data || '').match(/^(take|spam):((?:RK|EQ)-\d{4}-\d{4,})$/);
+  if (!m) {
+    tgApi_('answerCallbackQuery', { callback_query_id: cq.id });
+    return 'bad-data';
+  }
+  const action = m[1],
+    id = m[2];
+  const who = managerByTg_(cq.from);
+  const now = new Date();
+  let answer = '',
+    result = '';
+
+  const lead = withLock_(function () {
+    const loc = locateLead_(id);
+    if (!loc) {
+      answer = 'Заявку ' + id + ' не знайдено';
+      result = 'not-found';
+      return null;
+    }
+    const isEq = loc.sh.getName() === SH.EQUIP;
+    const C = isEq ? EC : LC;
+    const l = leadFromRow_(loc.sh, loc.row);
+    if (action === 'take') {
+      if (l.manager) {
+        answer = 'Вже взяв ' + l.manager;
+        result = 'already';
+        return l;
+      }
+      loc.sh.getRange(loc.row, C.manager).setValue(who);
+      if (!isEq && !(l.taken instanceof Date)) loc.sh.getRange(loc.row, LC.taken).setValue(now);
+      if (l.status === 'Нова' || !l.status)
+        loc.sh.getRange(loc.row, C.status).setValue(isEq ? 'Консультація' : "Зв'язались");
+      loc.sh.getRange(loc.row, C.modified).setValue(now);
+      answer = 'Заявка ' + id + ' ваша';
+      result = 'taken';
+    } else {
+      if (isEq) {
+        answer = 'Для обладнання статусу «Спам» немає — поставте «Відмова» в таблиці';
+        result = 'no-spam-eq';
+        return l;
+      }
+      loc.sh.getRange(loc.row, C.status).setValue('Спам');
+      loc.sh.getRange(loc.row, C.modified).setValue(now);
+      answer = 'Позначено як спам';
+      result = 'spam';
+    }
+    return l;
+  });
+
+  tgApi_('answerCallbackQuery', { callback_query_id: cq.id, text: answer, show_alert: result === 'already' });
+  if (lead && (result === 'taken' || result === 'spam') && cq.message) {
+    const mins = Math.max(0, Math.round((now - lead.created) / 60000));
+    const tail =
+      result === 'taken'
+        ? '\n\n✅ Взяв ' + escHtml_(who) + ' о ' + fmtDate_(now, 'HH:mm') + ' (за ' + mins + ' хв)'
+        : '\n\n🚫 Спам — позначив ' + escHtml_(who) + ' о ' + fmtDate_(now, 'HH:mm');
+    try {
+      tgApi_('editMessageText', {
+        chat_id: cq.message.chat.id,
+        message_id: cq.message.message_id,
+        text: buildLeadMessage_(lead) + tail,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        reply_markup: leadKeyboard_(lead, false),
+      });
+    } catch (e) {
+      log_('WARN', 'Telegram: editMessageText', e.message);
+    }
+  }
+  log_('INFO', 'Telegram: кнопка', action + ' ' + id + ' — ' + who + ' — ' + result);
+  return result;
+}
+
+// ---------- Нагадування ----------
+
+/** «Нова» без відповідального 15 робочих хвилин — одне повторне повідомлення в групу. */
+function sendReminders_() {
+  const sched = getSchedule_();
+  const now = new Date();
+  if (!isOpenAt_(now, sched)) return;
+  const reminded = jsonProp_('TG_REMINDED', []);
+  let changed = false;
+  [
+    [SH.LEADS, LEAD_COLS, LC],
+    [SH.EQUIP, EQ_COLS, EC],
+  ].forEach(function (t) {
+    const sh = sheet_(t[0]),
+      C = t[2];
+    const last = Math.min(sh.getLastRow(), 301); // нові — зверху, достатньо перших 300
+    if (last < 2) return;
+    const vals = sh.getRange(2, 1, last - 1, t[1].length).getValues();
+    vals.forEach(function (r, i) {
+      const id = r[C.id - 1];
+      if (!id || r[C.status - 1] !== 'Нова' || r[C.manager - 1] || reminded.indexOf(id) >= 0) return;
+      const created = r[C.created - 1];
+      if (!(created instanceof Date) || now - created > 3 * 86400000) return;
+      const wm = workingMinutesBetween_(created, now, sched);
+      if (wm < 15) return;
+      const lead = leadFromRow_(sh, i + 2);
+      try {
+        tgApi_('sendMessage', {
+          chat_id: prop_('TG_CHAT_ID'),
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
+          text:
+            '⏰ <b>' +
+            escHtml_(id) +
+            '</b> без відповідального вже ' +
+            wm +
+            ' хв робочого часу\n\n' +
+            buildLeadMessage_(lead),
+          reply_markup: leadKeyboard_(lead, true),
+        });
+        reminded.push(id);
+        changed = true;
+      } catch (e) {
+        log_('WARN', 'Telegram: нагадування', id + ': ' + e.message);
+      }
+    });
+  });
+  if (changed) setJsonProp_('TG_REMINDED', reminded.slice(-300));
+}
+
+// ---------- Ранкове зведення ----------
+
+function morningSummary() {
+  if (!featureOn_('Ранкове зведення')) return;
+  const sched = getSchedule_();
+  const now = new Date();
+  if (!sched[kyivParts_(now).dow]) return; // вихідний
+  tgApi_('sendMessage', {
+    chat_id: prop_('TG_CHAT_ID'),
+    text: buildMorningSummary_(now),
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+  });
+  log_('INFO', 'Ранкове зведення', 'надіслано');
+}
+
+function buildMorningSummary_(now) {
+  const today = fmtDate_(now, 'yyyy-MM-dd');
+  const yesterday = fmtDate_(new Date(now.getTime() - 86400000), 'yyyy-MM-dd');
+  const noManager = [],
+    overdue = [],
+    dueToday = [];
+  let deals = 0,
+    kg = 0,
+    sum = 0;
+  [
+    [SH.LEADS, LEAD_COLS, LC],
+    [SH.EQUIP, EQ_COLS, EC],
+  ].forEach(function (t) {
+    const sh = sheet_(t[0]),
+      C = t[2],
+      last = sh.getLastRow();
+    if (last < 2) return;
+    sh.getRange(2, 1, last - 1, t[1].length)
+      .getValues()
+      .forEach(function (r) {
+        const id = r[C.id - 1],
+          st = r[C.status - 1];
+        if (!id) return;
+        if (st === 'Нова' && !r[C.manager - 1]) noManager.push(id);
+        if (C.nextContact && r[C.nextContact - 1] instanceof Date && LEAD_ACTIVE.indexOf(st) >= 0) {
+          const d = fmtDate_(r[C.nextContact - 1], 'yyyy-MM-dd');
+          const label = id + (r[C.manager - 1] ? ' (' + r[C.manager - 1] + ')' : '');
+          if (d < today) overdue.push(label);
+          else if (d === today) dueToday.push(label);
+        }
+        if (
+          C.paidAt &&
+          st === 'Оплачено' &&
+          r[C.paidAt - 1] instanceof Date &&
+          fmtDate_(r[C.paidAt - 1], 'yyyy-MM-dd') === yesterday
+        ) {
+          deals++;
+          kg += num_(r[C.factWeight - 1]) || 0;
+          sum += num_(r[C.amount - 1]) || 0;
+        }
+      });
+  });
+  const list = function (a) {
+    return a.length
+      ? a.slice(0, 15).map(escHtml_).join(', ') + (a.length > 15 ? ' …ще ' + (a.length - 15) : '')
+      : '—';
+  };
+  return [
+    '☀️ <b>Зведення на ' + fmtDate_(now, 'dd.MM.yyyy') + '</b>',
+    '',
+    '🟠 Нові без відповідального: <b>' + noManager.length + '</b>\n' + list(noManager),
+    '⏰ Прострочений «Наступний контакт»: <b>' + overdue.length + '</b>\n' + list(overdue),
+    '📅 Контакт сьогодні: <b>' + dueToday.length + '</b>\n' + list(dueToday),
+    '💰 Учора угод: <b>' +
+      deals +
+      '</b> · ' +
+      (kg / 1000).toFixed(2).replace('.', ',') +
+      ' т · ' +
+      fmtInt_(sum) +
+      ' ₴',
+  ].join('\n');
+}

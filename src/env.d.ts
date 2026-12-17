@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly PUBLIC_DEV_PAGES?: string;
   /** Ключ сайту Cloudflare Turnstile (необов'язково). Секретний ключ — лише в Script Properties. */
   readonly PUBLIC_TURNSTILE_SITEKEY?: string;
+  /** Спільний ключ форми = FORM_KEY у Script Properties (фільтр від випадкових ботів, не секрет). */
+  readonly PUBLIC_FORM_KEY?: string;
 }
 
 interface ImportMeta {
