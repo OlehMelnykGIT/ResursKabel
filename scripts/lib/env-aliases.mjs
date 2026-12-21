@@ -7,6 +7,15 @@
  */
 export const ENV_ALIASES = ['GAS_URL', 'FORM_KEY', 'TURNSTILE_SITEKEY', 'FORM_DISABLED'];
 
+/** Прибирає те, що легко вставити разом з адресою: пробіли, лапки, кінцевий «/». */
+export function cleanUrl(v) {
+  return String(v ?? '')
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim()
+    .replace(/\/+$/, '');
+}
+
 /** @returns {string[]} які змінні взято з назв без префікса */
 export function applyEnvAliases(env = process.env) {
   const used = [];
@@ -17,5 +26,6 @@ export function applyEnvAliases(env = process.env) {
       used.push(k);
     }
   }
+  if (env.PUBLIC_GAS_URL) env.PUBLIC_GAS_URL = cleanUrl(env.PUBLIC_GAS_URL);
   return used;
 }

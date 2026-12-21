@@ -22,8 +22,12 @@ export let aliasesUsed: string[] = [];
 
 export const env = (k: string): string => (process.env[k] ?? '').trim();
 
-/** URL web app: https://script.google.com/macros/s/<ID розгортання>/exec */
-export const GAS_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/([\w-]+)\/exec$/;
+/** URL web app: https://script.google.com/macros/s/<ID>/exec (Workspace: …/a/macros/<домен>/s/<ID>/exec) */
+export const GAS_URL_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/([\w-]+)\/exec$/;
+
+/** Форма адреси без ID — для лога, коли адреса неправильна. */
+export const maskUrl = (u: string) =>
+  u.replace(/[\w-]{20,}/g, (id) => `${id.slice(0, 4)}…(${id.length} симв.)`).slice(0, 160);
 
 export const withAction = (url: string, action: string) =>
   `${url}${url.includes('?') ? '&' : '?'}action=${action}`;

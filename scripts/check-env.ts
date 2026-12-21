@@ -3,7 +3,7 @@
  * Без PUBLIC_GAS_URL або PUBLIC_FORM_KEY збірка ПАДАЄ — на сайті не повинно бути форми,
  * що мовчки нікуди не шле. Аварійний режим без форми — PUBLIC_FORM_DISABLED=1 (README → «Відкат»).
  */
-import { aliasesUsed, env, GAS_URL_RE, loadEnv } from './lib/env';
+import { aliasesUsed, env, GAS_URL_RE, loadEnv, maskUrl } from './lib/env';
 
 loadEnv();
 const gas = env('PUBLIC_GAS_URL');
@@ -26,7 +26,11 @@ if (disabled) {
   console.log('  Форма: ВИМКНЕНА — замість неї телефон і месенджери (PUBLIC_FORM_DISABLED=1)');
 } else {
   if (!gas) errors.push('PUBLIC_GAS_URL не задано — форма нікуди не надсилала б заявки');
-  else if (!GAS_URL_RE.test(gas)) errors.push('PUBLIC_GAS_URL має бути адресою web app …/macros/s/<ID>/exec');
+  else if (!GAS_URL_RE.test(gas))
+    errors.push(
+      `PUBLIC_GAS_URL має бути адресою web app https://script.google.com/macros/s/<ID>/exec, а зараз: ${maskUrl(gas)}` +
+        (/\/dev$/.test(gas) ? ' — це /dev (тестова адреса редактора), потрібна /exec' : ''),
+    );
   if (!key) errors.push('PUBLIC_FORM_KEY не задано — Apps Script відхилятиме всі заявки (error: "key")');
   if (!errors.length)
     console.log(`  Форма: заявки → Apps Script${env('PUBLIC_TURNSTILE_SITEKEY') ? ' + Turnstile' : ''}`);
