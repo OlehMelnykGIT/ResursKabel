@@ -148,6 +148,7 @@ test.describe('Форма заявки', () => {
       'pickup',
       'product',
       'referrer',
+      'submissionId',
       'turnstile',
       'type',
       'utm',

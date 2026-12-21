@@ -8,7 +8,7 @@ import { Icon } from 'astro-icon/components';
 import type { Lang } from '~/i18n/utils';
 import { useT } from '~/i18n/utils';
 import { formatDate } from '~/lib/price';
-import { pricesStaleAtBuild, pricesUpdatedAt } from '~/lib/prices';
+import { pricesStaleAtBuild, pricesUpdatedAt, pricesUpdatedAtIso } from '~/lib/prices';
 
 interface Props {
   lang: Lang;
@@ -23,7 +23,11 @@ const t = useT(lang);
 const label = t('common.pricesUpdated', { date: '{date}' });
 ---
 
-<span class:list={['inline-flex flex-col gap-1', cls]} data-prices-updated={pricesUpdatedAt}>
+<span
+  class:list={['inline-flex flex-col gap-1', cls]}
+  data-prices-updated={pricesUpdatedAt}
+  data-prices-updated-at={pricesUpdatedAtIso}
+>
   <span class="inline-flex items-center gap-2">
     {!compact && (
       <Icon

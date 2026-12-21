@@ -311,6 +311,15 @@ function maskPhones_(text) {
   });
 }
 
+/**
+ * Текст від клієнта для запису в клітинку. Рядок, що починається з = + - @ (або табуляції/повернення каретки),
+ * Таблиці сприйняли б як формулу (=IMPORTXML(…) міг би вивести телефони клієнтів назовні) — додаємо апостроф.
+ */
+function cellText_(s) {
+  const v = s === null || s === undefined ? '' : String(s);
+  return /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
+}
+
 /** 12345.6 → «12 346» */
 function fmtInt_(n) {
   return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');

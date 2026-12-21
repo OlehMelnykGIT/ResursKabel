@@ -118,10 +118,24 @@ export interface LeadPayload {
   comment: string;
   photos: { name: string; mime: string; data: string }[];
   turnstile: string;
+  /** Один на відкриту форму: повторне надсилання після обриву мережі не створить дубль. */
+  submissionId: string;
+}
+
+/** Випадковий ідентифікатор відправки (UUID, якщо браузер уміє). */
+export function newSubmissionId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 }
 
 /** Поля форми → тіло запиту. `fd` — FormData форми (у формі два поля city: крок 1 і варіант без кроків). */
-export function buildLeadPayload(fd: FormData, photos: PhotoPayload[], key: string): LeadPayload {
+export function buildLeadPayload(
+  fd: FormData,
+  photos: PhotoPayload[],
+  key: string,
+  submissionId = newSubmissionId(),
+): LeadPayload {
   const get = (k: string) => {
     for (const v of fd.getAll(k)) if (typeof v === 'string' && v.trim()) return v.trim();
     return '';
@@ -153,6 +167,7 @@ export function buildLeadPayload(fd: FormData, photos: PhotoPayload[], key: stri
     comment: get('comment'),
     photos: photos.map((p) => ({ name: p.name, mime: p.type, data: p.data })),
     turnstile: get('cf-turnstile-response'),
+    submissionId,
   };
 }
 
@@ -162,6 +177,8 @@ export function initLeadForm(form: HTMLFormElement): void {
   const msgs = JSON.parse(form.dataset.msgs ?? '{}') as Msgs;
   const endpoint = () => form.dataset.endpoint ?? '';
   const formKey = form.dataset.key ?? '';
+  // Той самий id для повторних спроб цієї форми; новий — після успішної відправки.
+  let submissionId = newSubmissionId();
   const $ = <T extends Element = HTMLElement>(sel: string) => form.querySelector<T>(sel);
   const phone = $<HTMLInputElement>('[data-phone-mask]')!;
   const phoneError = $<HTMLElement>('[data-phone-error]')!;
@@ -312,7 +329,7 @@ export function initLeadForm(form: HTMLFormElement): void {
         return;
       }
 
-      const payload = buildLeadPayload(new FormData(form), photosPayload, formKey);
+      const payload = buildLeadPayload(new FormData(form), photosPayload, formKey, submissionId);
 
       const url = endpoint();
       if (!url) {
@@ -346,6 +363,7 @@ export function initLeadForm(form: HTMLFormElement): void {
         showError(byCode[json.error ?? ''] || msgs.error || '');
         return;
       }
+      submissionId = newSubmissionId();
       done('success');
       track('generate_lead', {
         group: payload.group || (payload.product ? 'equipment' : ''),

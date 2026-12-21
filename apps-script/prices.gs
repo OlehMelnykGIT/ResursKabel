@@ -134,7 +134,10 @@ function priceSync_(who) {
       if (errors.length) log_('WARN', 'Прайс: рядки з помилками не йдуть на сайт', errors.join('\n'));
       else log_('INFO', 'Прайс', 'Помилок перевірки немає');
     }
-    CacheService.getScriptCache().remove(PRICES_CACHE_KEY);
+    // Перший запуск без дати оновлення — ставимо її зараз (інакше сайт щоразу писав би «сьогодні»).
+    if (!prop_('PRICES_UPDATED_AT') && rows.length) setProp_('PRICES_UPDATED_AT', now.getTime());
+    setProp_('PRICE_SIGNATURE', pricesSignature_());
+    warmPricesCache_();
     markDeployPending_();
     return { changes: hist.length, errors: errors };
   });
@@ -197,7 +200,13 @@ function buildPricesPayload_() {
   items.sort(function (a, b) {
     return gOrder[a.group] - gOrder[b.group] || a.sort - b.sort;
   });
-  const updated = Number(prop_('PRICES_UPDATED_AT', '0')) || Date.now();
+  // Дата оновлення — лише справжня: властивість або останній запис «Історії цін»; ніколи не «зараз».
+  let updated = Number(prop_('PRICES_UPDATED_AT', '0'));
+  if (!updated) {
+    const hs = ss_().getSheetByName(SH.PRICE_HISTORY);
+    const last = hs && hs.getLastRow() > 1 ? hs.getRange(hs.getLastRow(), 1).getValue() : null;
+    updated = last instanceof Date ? last.getTime() : Date.UTC(2000, 0, 1);
+  }
   return {
     ok: true,
     updatedAt: isoKyiv_(new Date(updated)),
@@ -213,10 +222,40 @@ function getPrices_() {
   const cache = CacheService.getScriptCache();
   const hit = cache.get(PRICES_CACHE_KEY);
   if (hit) return { payload: JSON.parse(hit), cached: true };
+  return { payload: warmPricesCache_(), cached: false };
+}
+
+/**
+ * Будує JSON прайсу й кладе в кеш на 6 год (максимум CacheService). Викликається після кожної зміни прайсу
+ * і з tick(), тож відвідувач сайту майже ніколи не чекає на побудову (6–7 с без кешу).
+ */
+function warmPricesCache_() {
   const payload = buildPricesPayload_();
   const s = JSON.stringify(payload);
-  if (s.length < 95000) cache.put(PRICES_CACHE_KEY, s, 300);
-  return { payload: payload, cached: false };
+  if (s.length < 95000) CacheService.getScriptCache().put(PRICES_CACHE_KEY, s, 21600);
+  return payload;
+}
+
+/** Підпис стовпців цін (ID, Ціна, Від, До, Примітка) — щоб помітити зміни, яких не побачив onEdit. */
+function pricesSignature_() {
+  const rows = readPriceRows_().map(function (r) {
+    return [r.id, r.price, r.from, r.to, r.noteUk, r.show].join('|');
+  });
+  return Utilities.base64Encode(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, rows.join('\n'), Utilities.Charset.UTF_8),
+  );
+}
+
+/** З tick(): якщо ціни змінились без onEdit (напр., із застосунку на телефоні), синхронізуємо; кеш тримаємо теплим. */
+function checkPricesChanged_() {
+  const sig = pricesSignature_();
+  if (prop_('PRICE_SIGNATURE') && sig !== prop_('PRICE_SIGNATURE')) {
+    priceSync_('невідомо (зміну помічено перевіркою кожні 5 хв)');
+    return true;
+  }
+  setProp_('PRICE_SIGNATURE', sig);
+  if (!CacheService.getScriptCache().get(PRICES_CACHE_KEY)) warmPricesCache_();
+  return false;
 }
 
 // ---------- Перезбірка сайту (Vercel Deploy Hook) ----------

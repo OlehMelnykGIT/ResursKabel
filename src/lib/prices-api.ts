@@ -56,6 +56,7 @@ export function toPricesData(g: GasPrices, comment?: string): PricesData {
   return {
     ...(comment ? { _comment: comment } : {}),
     updatedAt: kyivDate(g.updatedAt),
+    updatedAtIso: g.updatedAt,
     items: g.items.map((i) => ({
       id: i.id,
       group: i.group,

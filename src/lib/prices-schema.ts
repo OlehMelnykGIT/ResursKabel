@@ -35,6 +35,11 @@ export const pricesSchema = z
   .object({
     _comment: z.string().optional(),
     updatedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'дата оновлення у форматі РРРР-ММ-ДД'),
+    /** Повний час оновлення з таблиці (ISO з поясом) — щоб браузер помічав зміни того самого дня. */
+    updatedAtIso: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)$/)
+      .optional(),
     items: z.array(priceItemSchema).min(1),
   })
   .strict()

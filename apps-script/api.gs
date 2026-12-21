@@ -12,12 +12,23 @@ function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/** Запам'ятовує адресу /exec (у тригерах і редакторі ScriptApp.getService().getUrl() дає /dev). */
+function rememberWebAppUrl_() {
+  try {
+    const url = ScriptApp.getService().getUrl() || '';
+    if (/\/exec$/.test(url) && prop_('WEB_APP_URL') !== url) setProp_('WEB_APP_URL', url);
+  } catch (e) {
+    /* не критично */
+  }
+}
+
 function doGet(e) {
+  rememberWebAppUrl_();
   const action = (e && e.parameter && e.parameter.action) || '';
   try {
     if (action === 'prices') return json_(getPrices_().payload);
     if (action === 'status') return json_(statusPayload_(new Date()));
-    if (action === 'open') return openLeadPage_(e.parameter.id);
+    if (action === 'open') return openLeadPage_();
     return json_({ ok: false, error: 'action' });
   } catch (err) {
     log_('ERROR', 'GET ' + action, String((err && err.stack) || err));
@@ -26,6 +37,7 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  rememberWebAppUrl_();
   const raw = (e && e.postData && e.postData.contents) || '';
   const isJson = /^\s*\{/.test(raw);
   let body;
@@ -135,20 +147,17 @@ function statusPayload_(now) {
 }
 
 /** Сторінка-перехід до рядка. Нічого не розкриває: таблиця відкриється лише тим, хто має доступ. */
-function openLeadPage_(id) {
-  let target = ss_().getUrl();
-  if (/^(RK|EQ)-\d{4}-\d{4,}$/.test(String(id || ''))) {
-    const loc = locateLead_(id);
-    if (loc) target += '#gid=' + loc.sh.getSheetId() + '&range=A' + loc.row;
-  }
+function openLeadPage_() {
+  // Без пошуку рядка за ID: анонімний запит не повинен дізнаватись, які номери заявок існують і де вони.
+  const target = ss_().getUrl() + '#gid=' + sheet_(SH.LEADS).getSheetId();
   const safe = escHtml_(target);
   return HtmlService.createHtmlOutput(
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<p style="font:18px sans-serif;margin:24px"><a href="' +
       safe +
-      '" target="_top">📋 Відкрити заявку в таблиці</a></p>' +
+      '" target="_top">📋 Відкрити «Заявки»</a></p>' +
       '<script>try{window.top.location.href=' +
       JSON.stringify(target) +
       '}catch(e){}</script>',
-  ).setTitle('Ресурс Кабель — заявка');
+  ).setTitle('Ресурс Кабель — заявки');
 }

@@ -16,6 +16,8 @@ interface LiveItem extends PriceLike {
 interface LivePrices {
   /** РРРР-ММ-ДД за Києвом */
   updatedAt: string;
+  /** Повний час з таблиці (ISO з поясом) */
+  updatedAtIso: string;
   items: LiveItem[];
 }
 /** Відповідь API (лише поля, які тут потрібні). API віддає тільки видимі позиції. */
@@ -60,6 +62,7 @@ function valid(d: unknown): d is { ok: true; updatedAt: string; items: ApiItem[]
 function toLive(d: { updatedAt: string; items: ApiItem[] }): LivePrices {
   return {
     updatedAt: d.updatedAt.slice(0, 10),
+    updatedAtIso: d.updatedAt,
     items: d.items.map((i) => ({
       id: i.id,
       price: i.price,
@@ -75,9 +78,10 @@ function markStale(date: string) {
   for (const root of roots) root.querySelector('[data-prices-stale]')?.classList.toggle('hidden', !stale);
 }
 
-function setDate(date: string) {
+function setDate(date: string, iso = '') {
   for (const root of roots) {
     root.dataset.pricesUpdated = date;
+    if (iso) root.dataset.pricesUpdatedAt = iso;
     const el = root.querySelector<HTMLElement>('[data-prices-date]');
     if (el?.dataset.label) el.textContent = el.dataset.label.replace('{date}', formatDate(date));
   }
@@ -126,15 +130,20 @@ function renderCell(cell: HTMLElement, item: LiveItem) {
 }
 
 function apply(data: LivePrices) {
-  const built = roots[0]?.dataset.pricesUpdated ?? '';
-  if (data.updatedAt <= built) return;
+  // Порівнюємо повний час: зміна ціни вдень після ранкової збірки теж має з'явитися.
+  // Якщо збірка знає лише дату (прайс правили вручну) — беремо початок того дня за Києвом.
+  const builtIso = roots[0]?.dataset.pricesUpdatedAt || '';
+  const builtDate = roots[0]?.dataset.pricesUpdated ?? '';
+  const builtMs = Date.parse(builtIso || (builtDate ? builtDate + 'T00:00:00+02:00' : ''));
+  const liveMs = Date.parse(data.updatedAtIso);
+  if (Number.isFinite(builtMs) && !(liveMs > builtMs)) return;
   const byId = new Map(data.items.map((i) => [i.id, i]));
   for (const row of document.querySelectorAll<HTMLElement>('[data-price-id]')) {
     const item = byId.get(row.dataset.priceId!);
     const cell = row.querySelector<HTMLElement>('[data-price-cell]');
     if (item && cell) renderCell(cell, item);
   }
-  setDate(data.updatedAt);
+  setDate(data.updatedAt, data.updatedAtIso);
   markStale(data.updatedAt);
 }
 
@@ -146,7 +155,8 @@ async function load(): Promise<LivePrices | null> {
     /* немає sessionStorage */
   }
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
+  // Прайс зазвичай віддається з кешу таблиці за 1–2 с; без кешу — до ~7 с, тож запас 15 с.
+  const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
     const url = `${GAS}${GAS.includes('?') ? '&' : '?'}action=prices`;
     const res = await fetch(url, { signal: ctrl.signal });

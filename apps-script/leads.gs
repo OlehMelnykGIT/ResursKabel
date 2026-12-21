@@ -19,6 +19,8 @@ const PHOTO_MAX = 5;
 const PHOTO_MAX_B64 = 8 * 1024 * 1024;
 const RATE_MAX = 3,
   RATE_WINDOW_S = 600;
+// Загальний ліміт на всі телефони разом: захист від бота, що міняє номери (ключ форми публічний).
+const RATE_ALL_MAX = 15;
 
 // ---------- Приймання заявки ----------
 
@@ -29,6 +31,13 @@ function handleLead_(b) {
   if (str_(b.hp)) {
     log_('INFO', 'Honeypot', 'Заявку від бота відкинуто (сторінка ' + str_(b.page, 100) + ')');
     return { ok: true, id: 'RK-' + fmtDate_(new Date(), YEAR_FMT) + '-0000' };
+  }
+  // Повторне надсилання тієї самої форми (обрив мережі після запису) → та сама відповідь, без дубля.
+  const sub = /^[\w-]{8,64}$/.test(String(b.submissionId || '')) ? 'sub_' + b.submissionId : '';
+  const cache = CacheService.getScriptCache();
+  if (sub) {
+    const prev = cache.get(sub);
+    if (prev) return JSON.parse(prev);
   }
   if (prop_('TURNSTILE_SECRET') && !verifyTurnstile_(b.turnstile)) return { ok: false, error: 'key' };
 
@@ -52,27 +61,41 @@ function handleLead_(b) {
     ms[k] = ((Date.now() - since) / 1000).toFixed(1);
   };
 
-  // 1) запис рядка
+  // 1) номер (коротке блокування) → 2) папка для фото → 3) рядок разом із посиланням (одне блокування)
+  //    → 4) файли в папку (без блокування) → 5) Telegram
   let t = Date.now();
-  writeLead_(lead);
-  lap('запис', t);
-  t = Date.now();
-  // 2) фото → Drive, 3) посилання в рядок
+  lead.id = withLock_(function () {
+    return nextLeadId_(lead.kind);
+  });
+  let folder = null;
   if (photos.length) {
     try {
-      savePhotos_(lead, photos);
+      folder = monthFolder_(lead.created).createFolder(lead.id); // приватна: успадковує доступ батьківської
+      lead.folderUrl = folder.getUrl();
+      lead.photoCount = photos.length;
     } catch (e) {
-      log_('ERROR', 'Фото', lead.id + ': ' + e);
+      log_('ERROR', 'Фото', lead.id + ': папку не створено: ' + e);
     }
   }
-  if (photos.length) lap('фото', t);
-  // 4) Telegram (помилка не ламає заявку — повтор тригером)
+  writeLead_(lead, ms);
+  lap('запис', t);
+  if (folder) {
+    t = Date.now();
+    photos.forEach(function (p) {
+      try {
+        folder.createFile(Utilities.newBlob(p.bytes, p.mime, p.name));
+      } catch (e) {
+        log_('ERROR', 'Фото', lead.id + ': ' + p.name + ': ' + e);
+      }
+    });
+    lap('фото', t);
+  }
   t = Date.now();
   try {
     sendLeadToTelegram_(lead, photos);
   } catch (e) {
     log_('ERROR', 'Telegram', lead.id + ': ' + e.message + ' — повтор через 5 хв');
-    queueTelegram_(lead.id);
+    queueTelegram_(lead.id, { need: 'all' });
   }
   lap('Telegram', t);
   lap('разом', t0);
@@ -94,7 +117,9 @@ function handleLead_(b) {
         })
         .join(', '),
   );
-  return { ok: true, id: lead.id };
+  const res = { ok: true, id: lead.id };
+  if (sub) cache.put(sub, JSON.stringify(res), 1800);
+  return res;
 }
 
 function verifyTurnstile_(token) {
@@ -134,36 +159,74 @@ function validatePhotos_(list) {
     } catch (e) {
       return null;
     }
-    const ext = {
-      'image/jpeg': 'jpg',
-      'image/png': 'png',
-      'image/webp': 'webp',
-      'image/heic': 'heic',
-      'image/heif': 'heif',
-    }[mime];
+    // Тип визначаємо за вмістом, а не за словами клієнта: довільні байти з mime «image/heic» не приймаємо.
+    const real = sniffImage_(bytes);
+    if (!real) return null;
+    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic' }[real];
     const safe =
       str_(p.name, 60)
         .replace(/[^\wА-Яа-яІіЇїЄєҐґ.\-]+/g, '_')
         .replace(/\.[^.]*$/, '') || 'photo';
-    out.push({ name: i + 1 + '-' + safe + '.' + ext, mime: mime, bytes: bytes });
+    out.push({ name: i + 1 + '-' + safe + '.' + ext, mime: real, bytes: bytes });
   }
   return out;
 }
 
+/** Тип зображення за першими байтами: jpeg / png / webp / heic (HEIF) або '' . */
+function sniffImage_(bytes) {
+  const b = function (i) {
+    return bytes[i] === undefined ? -1 : bytes[i] & 0xff;
+  };
+  const ascii = function (from, len) {
+    let s = '';
+    for (let i = from; i < from + len; i++) s += String.fromCharCode(b(i));
+    return s;
+  };
+  if (b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return 'image/jpeg';
+  if (b(0) === 0x89 && ascii(1, 3) === 'PNG') return 'image/png';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'image/webp';
+  if (ascii(4, 4) === 'ftyp' && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|avif)$/.test(ascii(8, 4)))
+    return 'image/heic';
+  return '';
+}
+
 /** Не більше 3 заявок з одного телефону за 10 хв. */
 function rateCheck_(phone) {
-  return withLock_(function () {
-    const cache = CacheService.getScriptCache();
-    const k = 'rate_' + phone.replace(/\D/g, '');
-    const now = Date.now();
-    const list = JSON.parse(cache.get(k) || '[]').filter(function (t) {
+  // Без глобального блокування: кеш атомарний за ключем, гонка дасть щонайбільше одну зайву заявку.
+  const cache = CacheService.getScriptCache();
+  const now = Date.now();
+  const fresh = function (k) {
+    return JSON.parse(cache.get(k) || '[]').filter(function (t) {
       return now - t < RATE_WINDOW_S * 1000;
     });
-    if (list.length >= RATE_MAX) return false;
-    list.push(now);
-    cache.put(k, JSON.stringify(list), RATE_WINDOW_S);
-    return true;
-  });
+  };
+  const k = 'rate_' + phone.replace(/\D/g, '');
+  const mine = fresh(k);
+  if (mine.length >= RATE_MAX) return false;
+  const all = fresh('rate_all');
+  if (all.length >= RATE_ALL_MAX) {
+    if (!cache.get('flood_alert')) {
+      cache.put('flood_alert', '1', 1800);
+      log_('WARN', 'Підозра на спам', 'Понад ' + RATE_ALL_MAX + ' заявок за 10 хв — форму пригальмовано');
+      try {
+        tgApi_('sendMessage', {
+          chat_id: prop_('TG_CHAT_ID'),
+          text:
+            '⚠️ Підозра на спам: понад ' +
+            RATE_ALL_MAX +
+            ' заявок за 10 хв. Нові заявки з сайту тимчасово відхиляються (до 10 хв). Перевірте «Заявки».',
+        });
+      } catch (e) {
+        /* не критично */
+      }
+    }
+    return false;
+  }
+  mine.push(now);
+  all.push(now);
+  cache.put(k, JSON.stringify(mine), RATE_WINDOW_S);
+  cache.put('rate_all', JSON.stringify(all), RATE_WINDOW_S);
+  return true;
 }
 
 function buildLead_(b, phone, isEq) {
@@ -217,54 +280,69 @@ function nextLeadId_(kind) {
 }
 
 /** Пише заявку рядком 2 (нові — зверху). */
-function writeLead_(lead) {
-  withLock_(function () {
-    const isEq = lead.kind === 'EQ';
-    const sh = sheet_(isEq ? SH.EQUIP : SH.LEADS);
-    const cols = isEq ? EQ_COLS : LEAD_COLS;
-    lead.id = nextLeadId_(lead.kind);
-    const v = {
-      id: lead.id,
-      created: lead.created,
-      source: lead.source,
-      utm: lead.utm,
-      type: lead.typeLabel,
-      name: lead.name,
-      phone: lead.phone,
-      company: lead.company,
-      city: lead.city,
-      group: lead.groupName,
-      weight: lead.weight,
-      pickup: lead.pickup,
-      photos: '',
-      status: 'Нова',
-      comment: lead.comment,
-      page: lead.page,
-      modified: lead.created,
-      model: lead.model,
-    };
-    const row = cols.map(function (c) {
-      return v[c.k] === undefined ? '' : v[c.k];
-    });
-    sh.insertRowBefore(2);
-    fixInsertedTopRow_(sh, cols.length);
-    sh.getRange(2, 1, 1, cols.length).setValues([row]);
-    if (!isEq)
-      sh.getRange(2, LC.respMin).setFormulaR1C1(
-        lf_(
-          '=IF(AND(ISNUMBER(RC' +
-            LC.taken +
-            '),ISNUMBER(RC' +
-            LC.created +
-            ')),ROUND((RC' +
-            LC.taken +
-            '-RC' +
-            LC.created +
-            ')*1440),"")',
-        ),
-      );
-    SpreadsheetApp.flush();
+/**
+ * Пише заявку в рядок 2 (нові — зверху) або, якщо в «Налаштуваннях» вимкнено «Нові заявки зверху»,
+ * у перший вільний рядок знизу (швидше). Значення від клієнта екрануються (cellText_), щоб «=…» не стало формулою.
+ */
+function writeLead_(lead, ms) {
+  const isEq = lead.kind === 'EQ';
+  const cols = isEq ? EQ_COLS : LEAD_COLS;
+  const v = {
+    id: lead.id,
+    created: lead.created,
+    source: lead.source,
+    utm: cellText_(lead.utm),
+    type: lead.typeLabel,
+    name: cellText_(lead.name),
+    phone: lead.phone,
+    company: cellText_(lead.company),
+    city: cellText_(lead.city),
+    group: lead.groupName,
+    weight: lead.weight,
+    pickup: lead.pickup,
+    photos: '',
+    status: 'Нова',
+    comment: cellText_(lead.comment),
+    page: cellText_(lead.page),
+    modified: lead.created,
+    model: cellText_(lead.model),
+  };
+  const row = cols.map(function (c) {
+    return v[c.k] === undefined ? '' : v[c.k];
   });
+  const photoFormula = lead.folderUrl
+    ? lf_('=HYPERLINK("' + lead.folderUrl + '","📁 ' + lead.photoCount + ' фото")')
+    : '';
+  const onTop = getSetting_('Нові заявки зверху', true) === true;
+  withLock_(function () {
+    const sh = sheet_(isEq ? SH.EQUIP : SH.LEADS);
+    let t = Date.now();
+    let r = 2;
+    if (onTop) {
+      sh.insertRowBefore(2);
+      if (ms) ms['вставка'] = ((Date.now() - t) / 1000).toFixed(1);
+      t = Date.now();
+      fixInsertedTopRow_(sh, cols);
+      if (ms) ms['формат'] = ((Date.now() - t) / 1000).toFixed(1);
+    } else {
+      r = firstFreeRow_(sh);
+    }
+    sh.getRange(r, 1, 1, cols.length).setValues([row]);
+    if (photoFormula) sh.getRange(r, isEq ? EC.photos : LC.photos).setFormula(photoFormula);
+  }, 60000);
+}
+
+/** Перший порожній рядок за колонкою «№» (колонки-прапорці мають FALSE у всіх рядках, тож getLastRow не годиться). */
+function firstFreeRow_(sh) {
+  const ids = sh.getRange(1, 1, sh.getMaxRows(), 1).getValues();
+  let last = 1;
+  for (let i = ids.length - 1; i >= 1; i--)
+    if (ids[i][0] !== '') {
+      last = i + 1;
+      break;
+    }
+  if (last >= sh.getMaxRows() - 1) sh.insertRowsAfter(sh.getMaxRows(), 500);
+  return last + 1;
 }
 
 // ---------- Фото ----------
@@ -281,23 +359,21 @@ function photoRoot_() {
 }
 
 /** Зберігає фото в Заявки/2026-12/RK-2026-0042 і ставить посилання в колонку «Фото». */
-function savePhotos_(lead, photos) {
-  const month = getOrCreateFolder_(photoRoot_(), fmtDate_(lead.created, 'yyyy-MM'));
-  const folder = month.createFolder(lead.id); // приватна: успадковує доступ батьківської папки
-  photos.forEach(function (p) {
-    folder.createFile(Utilities.newBlob(p.bytes, p.mime, p.name));
-  });
-  lead.photoCount = photos.length;
-  lead.folderUrl = folder.getUrl();
-  withLock_(function () {
-    const isEq = lead.kind === 'EQ';
-    const sh = sheet_(isEq ? SH.EQUIP : SH.LEADS);
-    const row = findRowById_(sh, lead.id);
-    if (row)
-      sh.getRange(row, isEq ? EC.photos : LC.photos).setFormula(
-        lf_('=HYPERLINK("' + lead.folderUrl + '","📁 ' + photos.length + ' фото")'),
-      );
-  });
+/** Папка місяця (Заявки/2026-12) — ID кешується у властивостях, щоб не шукати щоразу. */
+function monthFolder_(date) {
+  const ym = fmtDate_(date, 'yyyy-MM');
+  const key = 'PHOTO_MONTH_' + ym;
+  const id = prop_(key);
+  if (id) {
+    try {
+      return DriveApp.getFolderById(id);
+    } catch (e) {
+      /* папку видалили — створимо знову */
+    }
+  }
+  const f = getOrCreateFolder_(photoRoot_(), ym);
+  setProp_(key, f.getId());
+  return f;
 }
 
 /** Фото заявки з Drive (для повторного надсилання в Telegram). */

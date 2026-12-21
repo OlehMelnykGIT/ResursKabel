@@ -114,9 +114,10 @@ function ensureHeaders_(sh, cols, headerRow) {
   ensureMinCols_(sh, cols.length);
   const range = sh.getRange(headerRow, 1, 1, cols.length);
   const cur = range.getValues()[0];
-  const out = cur.slice();
+  const formulas = range.getFormulas()[0];
   cols.forEach(function (c, i) {
-    if (cur[i] === '' || cur[i] === null) out[i] = c.h;
+    if (formulas[i]) return; // заголовок-формула (ARRAYFORMULA) — не чіпаємо
+    if (cur[i] === '' || cur[i] === null) sh.getRange(headerRow, i + 1).setValue(c.h);
     else if (String(cur[i]) !== c.h)
       log_(
         'WARN',
@@ -124,7 +125,6 @@ function ensureHeaders_(sh, cols, headerRow) {
         sh.getName() + '!' + colLetter_(i + 1) + ': «' + cur[i] + '» замість «' + c.h + '» — не змінюю',
       );
   });
-  range.setValues([out]);
 }
 
 function styleHeader_(sh, headerRow, n) {
@@ -243,16 +243,26 @@ function applyTable_(sh, cols, headerRow, opts) {
  * Після вставки рядка 2 (нові заявки зверху) діапазони форматування, перевірок і захисту
  * зсуваються на рядок 3. Повертаємо рядку 2 оформлення і розширюємо правила.
  */
-function fixInsertedTopRow_(sh, n) {
+function fixInsertedTopRow_(sh, cols) {
   // Умовне форматування, чергування кольорів і захист починаються з рядка заголовка, тож вставка в рядок 2
-  // їх сама розширює. Лишається дати новому рядку формати й перевірки даних (вставлений рядок бере оформлення заголовка).
-  const src = sh.getRange(3, 1, 1, n);
+  // їх сама розширює. Вставлений рядок бере оформлення заголовка — повертаємо звичайне без читання сусідніх клітинок:
+  // формати й фон беремо зі схеми колонок (фон лише для службових, інакше видно чергування кольорів).
+  const n = cols.length;
   const dst = sh.getRange(2, 1, 1, n);
   dst.clearFormat();
-  dst.setNumberFormats(src.getNumberFormats());
-  dst.setBackgrounds(src.getBackgrounds());
-  dst.setFontWeight('normal').setFontColor('#000000').setVerticalAlignment('middle').setWrap(false);
-  dst.setDataValidations(src.getDataValidations());
+  dst.setNumberFormats([
+    cols.map(function (c) {
+      return c.f || 'General';
+    }),
+  ]);
+  dst.setBackgrounds([
+    cols.map(function (c) {
+      return c.p ? '#eeeeee' : null;
+    }),
+  ]);
+  dst.setVerticalAlignment('middle');
+  sh.setRowHeight(2, 21);
+  dst.setDataValidations(sh.getRange(3, 1, 1, n).getDataValidations());
 }
 
 // ---------- Журнал ----------
@@ -431,6 +441,11 @@ function settingsRows_() {
     ['Ранкове зведення', true, 'О 08:00 у робочі дні'],
     ['Перезбірка сайту', true, 'Виклик Vercel Deploy Hook після зміни прайсу (не частіше ніж раз на 15 хв)'],
     ['Резервні копії', true, 'Щонеділі о 03:00, зберігаються 8 останніх'],
+    [
+      'Нові заявки зверху',
+      true,
+      'Так — нова заявка вставляється рядком 2 (повільніше, ~5–8 с). Ні — дописується знизу (~1 с), а «нові зверху» дає фільтр «Нові зверху»',
+    ],
   ];
 }
 const SETTINGS_FIRST_ROW = 14;
@@ -587,6 +602,40 @@ function setupLeads_(ss) {
   const sh = ensureSheet_(ss, SH.LEADS);
   ensureHeaders_(sh, LEAD_COLS, 1);
   applyTable_(sh, LEAD_COLS, 1);
+  // «Час відповіді, хв» — одна формула в заголовку на весь стовпець (цілі стовпці не зсуваються від вставки рядків),
+  // замість формули в кожному новому рядку.
+  const P = colLetter_(LC.taken),
+    B = colLetter_(LC.created),
+    Q = LC.respMin;
+  const qFormula = lf_(
+    '=ARRAYFORMULA(IF(ROW(' +
+      B +
+      ':' +
+      B +
+      ')=1,"' +
+      LEAD_COLS[Q - 1].h +
+      '",IF(ISNUMBER(' +
+      P +
+      ':' +
+      P +
+      ')*ISNUMBER(' +
+      B +
+      ':' +
+      B +
+      '),ROUND((' +
+      P +
+      ':' +
+      P +
+      '-' +
+      B +
+      ':' +
+      B +
+      ')*1440),"")))',
+  );
+  if (sh.getRange(1, Q).getFormula() !== qFormula) {
+    sh.getRange(2, Q, sh.getMaxRows() - 1, 1).clearContent();
+    sh.getRange(1, Q).setFormula(qFormula);
+  }
   const n = LEAD_COLS.length,
     rows = sh.getMaxRows() - 1;
   // Правила — від рядка 1 (заголовок під них не підпадає), щоб вставка нових заявок у рядок 2 їх розширювала.
@@ -815,7 +864,8 @@ function setupFilterViews_(ss) {
     }).join(',') +
     ')';
   const views = [
-    { title: 'Нові', f: '=' + N + '="Нова"' },
+    { title: 'Нові', f: '=' + N + '="Нова"', sortCol: LC.created, desc: true },
+    { title: 'Нові зверху (усі заявки)', f: '=' + '$A2<>""', sortCol: LC.created, desc: true },
     {
       title: 'На сьогодні',
       f: '=AND(ISNUMBER(' + V + '),INT(' + V + ')<=TODAY(),' + active + ')',
@@ -850,7 +900,8 @@ function setupFilterViews_(ss) {
           },
         ],
       };
-      if (v.sortCol) fv.sortSpecs = [{ dimensionIndex: v.sortCol - 1, sortOrder: 'ASCENDING' }];
+      if (v.sortCol)
+        fv.sortSpecs = [{ dimensionIndex: v.sortCol - 1, sortOrder: v.desc ? 'DESCENDING' : 'ASCENDING' }];
       return { addFilterView: { filter: fv } };
     });
   if (requests.length) Sheets.Spreadsheets.batchUpdate({ requests: requests }, ss.getId());
@@ -932,6 +983,11 @@ function tick() {
     if (featureOn_('Нагадування 15 хв')) sendReminders_();
   } catch (e) {
     log_('ERROR', 'tick: reminders', String(e));
+  }
+  try {
+    checkPricesChanged_();
+  } catch (e) {
+    log_('ERROR', 'tick: prices', String(e));
   }
   try {
     maybeDeploy_();
@@ -1058,15 +1114,13 @@ function checkConfig() {
   if (btn !== 'true' && handlers.indexOf('pollTelegram') >= 0)
     warn('TG_BUTTONS=false, але pollTelegram увімкнено — запустіть installTriggers()');
 
-  let url = '';
-  try {
-    url = ScriptApp.getService().getUrl() || '';
-  } catch (e) {
-    /* ignore */
-  }
+  // Адреса /exec записується сама при першому запиті до web app (у редакторі getUrl() дає /dev).
+  const url = p.WEB_APP_URL || '';
   url
     ? ok('Web app: ' + url)
-    : warn('Web app ще не розгорнуто (Розгорнути → Нове розгортання → Вебзастосунок)');
+    : warn(
+        "Адреса web app ще невідома: розгорніть web app і відкрийте <URL>/exec?action=status — скрипт запам'ятає її",
+      );
 
   try {
     const owner = DriveApp.getFileById(ss_().getId());

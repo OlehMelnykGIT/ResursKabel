@@ -98,7 +98,10 @@ test('формули правил під локаль таблиці: uk_UA → 
   assert.ok(dash.includes(';') && !/,(?=(?:[^"]*"[^"]*")*[^"]*$)/.test(dash), dash);
   const r = e.gs.handleLead_({ action: 'lead', key: KEY, phone: '0501112233', photos: [] });
   assert.equal(r.ok, true);
-  assert.match(e.sheets.get('Заявки').getRange(2, 17).getFormula(), /^=IF\(AND\(ISNUMBER\(RC16\);/);
+  assert.match(
+    e.sheets.get('Заявки').getRange(1, 17).getFormula(),
+    /^=ARRAYFORMULA\(IF\(ROW\(B:B\)=1;"Час відповіді, хв";/,
+  );
 });
 
 test('setup(): аркуші, заголовки «Заявок» A–Z у порядку ТЗ; повторний запуск нічого не ламає', () => {
@@ -117,7 +120,11 @@ test('setup(): аркуші, заголовки «Заявок» A–Z у пор
   const head = e.sheets.get('Заявки').getRange(1, 1, 1, 26).getValues()[0];
   assert.deepEqual(head.slice(0, 4), ['№', 'Створено', 'Джерело', 'UTM']);
   assert.equal(head[13], 'Статус');
-  assert.equal(head[16], 'Час відповіді, хв');
+  assert.match(
+    e.sheets.get('Заявки').getRange(1, 17).getFormula(),
+    /^=ARRAYFORMULA\(.*P:P-B:B/,
+    'Час відповіді — формула в заголовку',
+  );
   assert.equal(head[24], 'Змінено');
   e.gs.handleLead_(lead());
   e.sheets
@@ -169,7 +176,11 @@ test('POST lead: рядок 2, номер, UTM, група, фото на Drive,
     e.sheets.get('Заявки').getRange(3, 13).getFormula(),
     /^=HYPERLINK\("https:\/\/drive\.google\.com\/drive\/folders\/F\d+","📁 2 фото"\)$/,
   );
-  assert.match(e.sheets.get('Заявки').getRange(3, 17).getFormula(), /RC16-RC2/);
+  assert.equal(
+    e.sheets.get('Заявки').getRange(3, 17).getFormula(),
+    '',
+    'у рядках формули немає — вона в заголовку',
+  );
   assert.equal(e.files.length, 2);
   const msg = tgBody(tg(e, 'sendMessage')[0]);
   assert.equal(msg.parse_mode, 'HTML');
@@ -181,7 +192,11 @@ test('POST lead: рядок 2, номер, UTM, група, фото на Drive,
     msg.reply_markup.inline_keyboard[0].map((b) => b.callback_data),
     [`take:${r.id}`, `spam:${r.id}`],
   );
-  assert.match(msg.reply_markup.inline_keyboard[1][0].url, /\?action=open&id=RK-/);
+  assert.match(
+    msg.reply_markup.inline_keyboard[1][0].url,
+    /docs\.google\.com\/spreadsheets\/.*#gid=\d+$/,
+    'пряме посилання на аркуш',
+  );
   const album = tg(e, 'sendMediaGroup')[0];
   assert.ok(album, 'альбом фото');
   assert.equal(JSON.parse(album.opts.payload.media).length, 2);
@@ -307,13 +322,31 @@ test('кнопки: «Беру» → відповідальний, час, ст�
   assert.match(edit.text, /✅ Взяв Олег о \d{2}:\d{2} \(за \d+ хв\)$/);
   assert.equal(edit.reply_markup.inline_keyboard.length, 1, 'після «Беру» лишається лише «Відкрити»');
   assert.equal(e.gs.processUpdate_(cq(10, 111, 'Oleh', 'take:' + a)), 'duplicate');
-  assert.equal(e.gs.processUpdate_(cq(11, 222, 'Ira', 'take:' + a)), 'already');
+  assert.equal(e.gs.processUpdate_(cq(30, 222, 'Ira', 'take:' + a)), 'not-manager', 'не з «Довідників»');
+  e.sheets
+    .get('Довідники')
+    .getRange(3, 6, 1, 3)
+    .setValues([['Ірина', 'ira@example.com', '222']]);
+  assert.equal(e.gs.processUpdate_(cq(31, 222, 'Ira', 'take:' + a)), 'already');
   const ans = tg(e, 'answerCallbackQuery').map(tgBody).at(-1);
   assert.equal(ans.text, 'Вже взяв Олег');
-  assert.equal(e.gs.processUpdate_(cq(12, 222, 'Ira', 'spam:' + b)), 'spam');
+  assert.equal(e.gs.processUpdate_(cq(32, 222, 'Ira', 'spam:' + b)), 'spam');
   assert.equal(row(e, 'Заявки', e.gs.locateLead_(b).row)['Статус'], 'Спам');
-  assert.equal(e.gs.processUpdate_(cq(9, 222, 'Ira', 'spam:' + a)), 'duplicate', 'update_id < offset');
-  assert.equal(e.gs.processUpdate_(cq(13, 222, 'Ira', 'drop table')), 'bad-data');
+  assert.equal(e.gs.processUpdate_(cq(29, 222, 'Ira', 'spam:' + a)), 'duplicate', 'update_id < offset');
+  assert.equal(
+    e.gs.processUpdate_({
+      update_id: 40,
+      callback_query: {
+        id: 'x',
+        from: { id: 111 },
+        data: 'spam:' + a,
+        message: { chat: { id: -999 }, message_id: 1 },
+      },
+    }),
+    'foreign-chat',
+    'переслане в інший чат',
+  );
+  assert.equal(e.gs.processUpdate_(cq(41, 222, 'Ira', 'drop table')), 'bad-data');
 });
 
 test('кнопки: застаріле натискання (answerCallbackQuery «too old») не зупиняє «Беру»; «Вже взяв» — повідомленням', () => {
@@ -419,12 +452,13 @@ test('прайс: кеш 5 хв, скидання при зміні, «Істо�
   const e = env();
   e.gs.importPriceTable_(parseCsv(CSV));
   const sh = e.sheets.get('Прайс');
-  assert.equal(e.gs.getPrices_().cached, false);
-  assert.equal(e.gs.getPrices_().cached, true);
+  assert.equal(e.gs.getPrices_().cached, true, 'кеш прогріто одразу після імпорту');
   // ціна змінилась
   sh.getRange(3, 2).setValue(85); // cable-01 «Від»
   e.gs.onEditInstalled({ range: sh.getRange(3, 2), user: { getEmail: () => 'owner@example.com' } });
-  assert.equal(e.gs.getPrices_().cached, false, 'кеш скинуто');
+  const fresh = e.gs.getPrices_();
+  assert.equal(fresh.cached, true, 'кеш перебудовано одразу');
+  assert.equal(fresh.payload.items.find((i) => i.id === 'cable-01').priceFrom, 85, 'у кеші вже нова ціна');
   const hist = e.sheets.get('Історія цін').getRange(2, 1, 1, 7).getValues()[0];
   assert.deepEqual(hist.slice(1), [
     'owner@example.com',
@@ -517,4 +551,153 @@ test('ранкове зведення: нові без відповідальн�
   const text = e.gs.buildMorningSummary_(new Date());
   assert.match(text, /Нові без відповідального: <b>1<\/b>/);
   assert.match(text, /Учора угод: <b>1<\/b> · 1,50 т · 45 000 ₴/);
+});
+
+// ---------- Правки після рев'ю ----------
+
+test('B1: значення від клієнта не стають формулами (=, +, -, @), у Telegram — без апострофа', () => {
+  const e = env();
+  const r = post(
+    e,
+    lead({
+      name: '=1+1',
+      comment: '=HYPERLINK("https://example.com";"натисни")',
+      company: '+2+3',
+      city: '@SUM(1;2)',
+      type: 'company',
+      product: '',
+    }),
+  );
+  assert.equal(r.ok, true);
+  const l = row(e, 'Заявки', 2);
+  assert.equal(l["Ім'я"], "'=1+1");
+  assert.equal(l['Коментар'], '\'=HYPERLINK("https://example.com";"натисни")');
+  assert.equal(l['Компанія'], "'+2+3");
+  assert.equal(l['Місто / звідки забрати'], "'@SUM(1;2)");
+  assert.equal(l['Телефон'], '+380989898949');
+  const msg = tgBody(tg(e, 'sendMessage').at(-1));
+  assert.match(msg.text, /· =1\+1 \(компанія\)/);
+  assert.equal(e.gs.cellText_('-5'), "'-5");
+  assert.equal(e.gs.cellText_('Олег'), 'Олег');
+});
+
+test('ідемпотентність: той самий submissionId → та сама відповідь, один рядок', () => {
+  const e = env();
+  const a = post(e, lead({ submissionId: 'form-1234-abcd' }));
+  const rows = e.sheets.get('Заявки').getLastRow();
+  const b = post(e, lead({ submissionId: 'form-1234-abcd' }));
+  assert.deepEqual(b, a);
+  assert.equal(e.sheets.get('Заявки').getLastRow(), rows, 'дубля немає');
+  assert.notEqual(post(e, lead({ submissionId: 'form-5678-efgh', phone: '0671112233' })).id, a.id);
+});
+
+test('B2: загальний ліміт 15 заявок за 10 хв на всі телефони + одне попередження в групу', () => {
+  const e = env();
+  for (let i = 0; i < 15; i++)
+    assert.equal(post(e, lead({ phone: '06700000' + String(i).padStart(2, '0') })).ok, true, 'заявка ' + i);
+  assert.deepEqual(post(e, lead({ phone: '0679999999' })), { ok: false, error: 'rate' });
+  assert.deepEqual(post(e, lead({ phone: '0679999998' })), { ok: false, error: 'rate' });
+  const alerts = tg(e, 'sendMessage')
+    .map(tgBody)
+    .filter((m) => /Підозра на спам/.test(m.text));
+  assert.equal(alerts.length, 1, 'попередження одне');
+});
+
+test('фото: тип за вмістом файлу — довільні байти з mime heic відхиляються', () => {
+  const e = env();
+  const junk = Buffer.from('це не картинка, просто текст').toString('base64');
+  assert.equal(
+    post(e, lead({ photos: [{ name: 'x.heic', mime: 'image/heic', data: junk }] })).error,
+    'files',
+  );
+  const heic = Buffer.concat([
+    Buffer.from([0, 0, 0, 24]),
+    Buffer.from('ftypheic'),
+    Buffer.alloc(16),
+  ]).toString('base64');
+  assert.equal(
+    post(e, lead({ photos: [{ name: 'x.heic', mime: 'image/heic', data: heic }] })).ok,
+    true,
+    'справжній HEIC',
+  );
+  const r = post(
+    e,
+    lead({ phone: '0661234567', photos: [{ name: 'a.heic', mime: 'image/heic', data: PNG }] }),
+  );
+  assert.equal(r.ok, true);
+  assert.equal(e.files.at(-1).mime, 'image/png', 'збережено за справжнім типом');
+});
+
+test('Telegram: повідомлення пройшло, альбом ні → у черзі лише фото, повтор не дублює заявку', () => {
+  const e = env();
+  e.state.failAlbum = true;
+  const orig = e.ctx.UrlFetchApp.fetch;
+  e.ctx.UrlFetchApp.fetch = (url, opts) =>
+    url.endsWith('/sendMediaGroup') && e.state.failAlbum
+      ? { getResponseCode: () => 502, getContentText: () => 'Bad Gateway' }
+      : orig(url, opts);
+  const r = post(
+    e,
+    lead({
+      photos: [
+        { name: '1.png', mime: 'image/png', data: PNG },
+        { name: '2.png', mime: 'image/png', data: PNG },
+      ],
+    }),
+  );
+  assert.equal(r.ok, true);
+  const q = JSON.parse(e.propStore.get('TG_QUEUE'));
+  assert.equal(q.length, 1);
+  assert.equal(q[0].need, 'photos');
+  assert.ok(q[0].msgId);
+  const before = tg(e, 'sendMessage').length;
+  e.state.failAlbum = false;
+  e.gs.retryTelegramQueue_();
+  assert.equal(tg(e, 'sendMessage').length, before, 'заявка вдруге не надіслана');
+  assert.equal(
+    JSON.parse(tgBody(e.fetches.filter((f) => f.url.endsWith('/sendMediaGroup')).at(-1)).media).length,
+    2,
+  );
+  assert.deepEqual(JSON.parse(e.propStore.get('TG_QUEUE')), []);
+});
+
+test('прайс: зміну без onEdit (з телефона) помічає tick; дата оновлення ніколи не «зараз»', () => {
+  const e = env();
+  e.gs.importPriceTable_(parseCsv(CSV));
+  const sh = e.sheets.get('Прайс');
+  assert.equal(e.gs.checkPricesChanged_(), false);
+  sh.getRange(3, 2).setValue(90); // без onEdit
+  assert.equal(e.gs.checkPricesChanged_(), true);
+  const hs = e.sheets.get('Історія цін');
+  assert.deepEqual(hs.getRange(hs.getLastRow(), 3, 1, 5).getValues()[0], [
+    'cable-01',
+    'Мідний кабель в ізоляції',
+    'Від',
+    '80',
+    '90',
+  ]);
+  assert.equal(e.gs.getPrices_().payload.items[0].priceFrom, 90);
+  // без дати й без історії — 2000-01-01, а не «зараз»
+  const e2 = env();
+  e2.propStore.delete('PRICES_UPDATED_AT');
+  assert.match(e2.gs.buildPricesPayload_().updatedAt, /^2000-01-01T/);
+});
+
+test('«Нові заявки зверху» вимкнено → заявка дописується знизу', () => {
+  const e = env();
+  const a = post(e, lead()).id;
+  e.gs.setSetting_('Нові заявки зверху', false);
+  const b = post(e, lead({ phone: '0501231234' })).id;
+  assert.equal(row(e, 'Заявки', 2)['№'], a);
+  assert.equal(row(e, 'Заявки', 3)['№'], b);
+});
+
+test("web app: запам'ятовує адресу /exec; ?action=open не шукає рядок", () => {
+  const e = env();
+  get(e, 'status');
+  assert.equal(e.propStore.get('WEB_APP_URL'), 'https://script.google.com/macros/s/X/exec');
+  post(e, lead());
+  const html = e.gs.doGet({ parameter: { action: 'open', id: 'RK-2026-0001' } }).html;
+  assert.match(html, /#gid=\d+"/);
+  assert.doesNotMatch(html, /range=/);
 });

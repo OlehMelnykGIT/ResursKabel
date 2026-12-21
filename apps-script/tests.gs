@@ -384,6 +384,15 @@ function testButtons_() {
     const b = handleLead_(lead_());
     created.push(b.id);
     const base = Number(prop_('TG_OFFSET', '0')) + 1000;
+    // Кнопки приймаються лише з групи менеджерів, а якщо в «Довідниках» є Telegram id — лише від менеджерів.
+    if (!prop_('TG_CHAT_ID')) setProp_('TG_CHAT_ID', '-100');
+    const chatId = prop_('TG_CHAT_ID');
+    const mans = getManagers_().filter(function (m) {
+      return m.tgId;
+    });
+    const u1 = mans[0] ? Number(mans[0].tgId) : 111,
+      u2 = mans[1] ? Number(mans[1].tgId) : 222;
+    const n1 = mans[0] ? mans[0].name : 'Тест1';
     const cq = function (uid, userId, name, data) {
       return {
         update_id: uid,
@@ -391,33 +400,33 @@ function testButtons_() {
           id: 'cq' + uid,
           from: { id: userId, first_name: name },
           data: data,
-          message: { chat: { id: -100 }, message_id: 77 },
+          message: { chat: { id: chatId }, message_id: 77 },
         },
       };
     };
     TG_STUB.calls = [];
-    eq_(processUpdate_(cq(base, 111, 'Тест1', 'take:' + a.id)), 'taken', '«Беру»');
+    eq_(processUpdate_(cq(base, u1, 'Тест1', 'take:' + a.id)), 'taken', '«Беру»');
     const loc = locateLead_(a.id);
     const l = leadFromRow_(loc.sh, loc.row);
-    eq_(l.manager, 'Тест1', 'Відповідальний');
+    eq_(l.manager, n1, 'Відповідальний');
     eq_(l.status, "Зв'язались", 'Статус після «Беру»');
     assert_(l.taken instanceof Date, '«Взято в роботу» не заповнено');
     const edit = TG_STUB.calls.filter(function (c) {
       return c.method === 'editMessageText';
     })[0];
     assert_(
-      edit && /✅ Взяв Тест1 о \d{2}:\d{2} \(за \d+ хв\)/.test(edit.payload.text),
+      edit && new RegExp('✅ Взяв ' + n1 + ' о \\d{2}:\\d{2} \\(за \\d+ хв\\)').test(edit.payload.text),
       'Повідомлення не відредаговано',
     );
 
-    eq_(processUpdate_(cq(base, 111, 'Тест1', 'take:' + a.id)), 'duplicate', 'Дубль update_id');
+    eq_(processUpdate_(cq(base, u1, 'Тест1', 'take:' + a.id)), 'duplicate', 'Дубль update_id');
     TG_STUB.calls = [];
     eq_(processUpdate_(cq(base + 1, 222, 'Тест2', 'take:' + a.id)), 'already', 'Повторне «Беру» іншим');
     const ans = TG_STUB.calls.filter(function (c) {
       return c.method === 'answerCallbackQuery';
     })[0];
-    eq_(ans.payload.text, 'Вже взяв Тест1', 'Відповідь «Вже взяв»');
-    eq_(leadFromRow_(loc.sh, locateLead_(a.id).row).manager, 'Тест1', 'Відповідальний перезаписаний');
+    eq_(ans.payload.text, 'Вже взяв ' + n1, 'Відповідь «Вже взяв»');
+    eq_(leadFromRow_(loc.sh, locateLead_(a.id).row).manager, n1, 'Відповідальний перезаписаний');
 
     eq_(processUpdate_(cq(base + 2, 222, 'Тест2', 'spam:' + b.id)), 'spam', '«Спам»');
     const lb = locateLead_(b.id);

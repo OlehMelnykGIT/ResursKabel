@@ -52,8 +52,7 @@ function webAppUrl_() {
 
 /** Посилання «Відкрити в таблиці»: через web app (рядки зсуваються, тому шукаємо за ID). */
 function openLink_(lead) {
-  const url = webAppUrl_();
-  if (url) return url + '?action=open&id=' + encodeURIComponent(lead.id);
+  // Пряме посилання на аркуш (без пошуку рядка): нові заявки зверху, а знайти будь-яку — Ctrl+F за номером.
   const sh = sheet_(lead.kind === 'EQ' ? SH.EQUIP : SH.LEADS);
   return ss_().getUrl() + '#gid=' + sh.getSheetId();
 }
@@ -82,13 +81,19 @@ function buildLeadMessage_(l) {
   if (l.utmSource || l.utmMedium)
     src.push('UTM: ' + e([l.utmSource, l.utmMedium].filter(String).join(' / ')));
   if (src.length) lines.push('🔗 ' + src.join(' · '));
-  if (l.photoCount)
+  if (l.photoCount) {
+    const inAlbum = l.albumCount === undefined ? l.photoCount : l.albumCount;
+    const rest = l.photoCount - inAlbum;
     lines.push(
       '🖼 Фото: ' +
         l.photoCount +
-        ' (нижче)' +
+        (inAlbum
+          ? ' (нижче' + (rest ? ', ще ' + rest + ' HEIC/WebP — лише в папці' : '') + ')'
+          : ' (HEIC/WebP — у папці)') +
         (l.folderUrl ? ' · <a href="' + e(l.folderUrl) + '">Папка</a>' : ''),
     );
+  }
+
   return lines.join('\n');
 }
 
@@ -104,7 +109,16 @@ function leadKeyboard_(lead, withActions) {
 }
 
 /** Повідомлення + фото альбомом (jpeg/png; інші формати — лише в папці). */
-function sendLeadToTelegram_(lead, photos) {
+function albumPics_(photos) {
+  return (photos || [])
+    .filter(function (p) {
+      return p.mime === 'image/jpeg' || p.mime === 'image/png';
+    })
+    .slice(0, 10);
+}
+
+/** Повідомлення про заявку. Кидає помилку, якщо Telegram не прийняв (тоді — у чергу повтору цілком). */
+function sendLeadMessage_(lead) {
   const chat = prop_('TG_CHAT_ID');
   if (!chat && !TG_STUB && !isTestEnv_()) throw new Error('TG_CHAT_ID не заповнено');
   const msg = tgApi_('sendMessage', {
@@ -114,20 +128,20 @@ function sendLeadToTelegram_(lead, photos) {
     disable_web_page_preview: true,
     reply_markup: leadKeyboard_(lead, true),
   });
-  const msgId = msg.result && msg.result.message_id;
-  const pics = (photos || [])
-    .filter(function (p) {
-      return p.mime === 'image/jpeg' || p.mime === 'image/png';
-    })
-    .slice(0, 10);
+  return msg.result && msg.result.message_id;
+}
+
+/** Альбом (jpeg/png) відповіддю на повідомлення. Кидає помилку, якщо Telegram не прийняв. */
+function sendLeadAlbum_(pics, msgId) {
+  const chat = String(prop_('TG_CHAT_ID'));
   if (pics.length === 1) {
     tgApi_('sendPhoto', {
-      chat_id: String(chat),
+      chat_id: chat,
       photo: Utilities.newBlob(pics[0].bytes, pics[0].mime, pics[0].name),
       reply_to_message_id: String(msgId || ''),
     });
   } else if (pics.length > 1) {
-    const payload = { chat_id: String(chat), reply_to_message_id: String(msgId || '') };
+    const payload = { chat_id: chat, reply_to_message_id: String(msgId || '') };
     payload.media = JSON.stringify(
       pics.map(function (p, i) {
         return { type: 'photo', media: 'attach://p' + i };
@@ -138,25 +152,51 @@ function sendLeadToTelegram_(lead, photos) {
     });
     tgApi_('sendMediaGroup', payload);
   }
+}
+
+/**
+ * Повідомлення + фото. Якщо не пройшло саме повідомлення — помилка (заявка йде в чергу цілком).
+ * Якщо повідомлення пройшло, а фото ні — у черзі лише фото (група не отримає заявку вдруге).
+ */
+function sendLeadToTelegram_(lead, photos) {
+  const pics = albumPics_(photos);
+  lead.albumCount = pics.length;
+  const msgId = sendLeadMessage_(lead);
+  if (pics.length) {
+    try {
+      sendLeadAlbum_(pics, msgId);
+    } catch (e) {
+      log_('WARN', 'Telegram: фото', lead.id + ': ' + e.message + ' — повтор фото через 5 хв');
+      queueTelegram_(lead.id, { need: 'photos', msgId: msgId });
+    }
+  }
   return msgId;
 }
 
 // ---------- Повтор надсилання ----------
 
-function queueTelegram_(id) {
-  const q = jsonProp_('TG_QUEUE', []);
-  if (
-    !q.some(function (x) {
+function queueTelegram_(id, opts) {
+  opts = opts || {};
+  withLock_(function () {
+    const q = jsonProp_('TG_QUEUE', []);
+    const same = q.filter(function (x) {
       return x.id === id;
-    })
-  )
-    q.push({ id: id, tries: 0 });
-  setJsonProp_('TG_QUEUE', q);
+    })[0];
+    if (same) {
+      if (opts.need === 'all') same.need = 'all';
+    } else q.push({ id: id, tries: 0, need: opts.need || 'all', msgId: opts.msgId || null });
+    setJsonProp_('TG_QUEUE', q);
+  });
 }
 
 /** З tick(): повторює надсилання заявок, на які Telegram не відповів. До 12 спроб (~1 год). */
 function retryTelegramQueue_() {
-  const q = jsonProp_('TG_QUEUE', []);
+  // Забираємо чергу під блокуванням, надсилаємо без нього, невдалі повертаємо назад (разом із новими, що з'явились).
+  const q = withLock_(function () {
+    const cur = jsonProp_('TG_QUEUE', []);
+    if (cur.length) setJsonProp_('TG_QUEUE', []);
+    return cur;
+  });
   if (!q.length) return;
   const left = [];
   q.forEach(function (item) {
@@ -164,23 +204,44 @@ function retryTelegramQueue_() {
       const loc = locateLead_(item.id);
       if (!loc) return log_('WARN', 'Telegram: повтор', item.id + ' не знайдено в таблиці — пропускаю');
       const lead = leadFromRow_(loc.sh, loc.row);
-      sendLeadToTelegram_(lead, lead.folderUrl ? photosFromFolderUrl_(lead.folderUrl) : []);
-      log_('INFO', 'Telegram: повтор', item.id + ' надіслано');
+      const photos = lead.folderUrl ? photosFromFolderUrl_(lead.folderUrl) : [];
+      if (item.need === 'photos') {
+        sendLeadAlbum_(albumPics_(photos), item.msgId);
+        log_('INFO', 'Telegram: повтор', item.id + ': фото надіслано');
+      } else {
+        const pics = albumPics_(photos);
+        lead.albumCount = pics.length;
+        const msgId = sendLeadMessage_(lead);
+        item.need = 'photos';
+        item.msgId = msgId;
+        if (pics.length) sendLeadAlbum_(pics, msgId);
+        log_('INFO', 'Telegram: повтор', item.id + ' надіслано');
+      }
     } catch (e) {
       item.tries++;
       if (item.tries < 12) left.push(item);
       else log_('ERROR', 'Telegram: повтор', item.id + ' — не вдалося після 12 спроб: ' + e.message);
     }
   });
-  setJsonProp_('TG_QUEUE', left);
+  if (left.length)
+    withLock_(function () {
+      const now = jsonProp_('TG_QUEUE', []);
+      setJsonProp_('TG_QUEUE', left.concat(now));
+    });
 }
 
 // ---------- Кнопки: getUpdates щохвилини ----------
 
 function pollTelegram() {
   if (!tgButtonsOn_()) return;
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) return;
+  // Поза робочим часом — раз на 10 хв (економія квоти тригерів, ~90 хв/добу на безкоштовному акаунті).
+  const now = new Date();
+  if (!isOpenAt_(now) && kyivParts_(now).min % 10 !== 0) return;
+  // Без глобального блокування (воно потрібне записам заявок): від накладання запусків — позначка в кеші,
+  // від повторної обробки — offset і кеш update_id у processUpdate_().
+  const cache = CacheService.getScriptCache();
+  if (cache.get('polling')) return;
+  cache.put('polling', '1', 50);
   let updates = [];
   try {
     const offset = Number(prop_('TG_OFFSET', '0'));
@@ -193,8 +254,6 @@ function pollTelegram() {
     updates = res.result || [];
   } catch (e) {
     log_('ERROR', 'Telegram: getUpdates', e.message);
-  } finally {
-    lock.releaseLock();
   }
   updates.forEach(function (u) {
     try {
@@ -203,6 +262,7 @@ function pollTelegram() {
       log_('ERROR', 'Telegram: кнопка', e.message);
     }
   });
+  cache.remove('polling');
 }
 
 /** Обробляє один update. Дедуплікація: offset + кеш оброблених update_id. */
@@ -250,6 +310,26 @@ function handleCallback_(cq) {
   if (!m) {
     answerCallback_(cq.id);
     return 'bad-data';
+  }
+  // Лише з групи менеджерів: переслане кудись повідомлення з кнопками не має керувати заявками.
+  const chatId = String((cq.message && cq.message.chat && cq.message.chat.id) || '');
+  if (chatId !== String(prop_('TG_CHAT_ID'))) {
+    answerCallback_(cq.id, 'Кнопки працюють лише в групі менеджерів');
+    log_('WARN', 'Telegram: кнопка з чужого чату', chatId + ' · ' + String(cq.data || '').slice(0, 40));
+    return 'foreign-chat';
+  }
+  // Якщо в «Довідниках» вказано Telegram id менеджерів — натискати можуть лише вони.
+  const mans = getManagers_().filter(function (x) {
+    return x.tgId;
+  });
+  if (
+    mans.length &&
+    !mans.some(function (x) {
+      return x.tgId === String((cq.from && cq.from.id) || '');
+    })
+  ) {
+    answerCallback_(cq.id, 'Лише для менеджерів із «Довідників»');
+    return 'not-manager';
   }
   const action = m[1],
     id = m[2];
