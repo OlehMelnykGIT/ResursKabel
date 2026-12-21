@@ -45,9 +45,18 @@ function handleLead_(b) {
 
   const isEq = !!str_(b.product) || b.group === EQUIP_GROUP_SLUG;
   const lead = buildLead_(b, phone, isEq);
+  // Час кроків — у «Журнал», щоб було видно, що гальмує (сайт чекає на відповідь).
+  const t0 = Date.now(),
+    ms = {};
+  const lap = function (k, since) {
+    ms[k] = ((Date.now() - since) / 1000).toFixed(1);
+  };
 
   // 1) запис рядка
+  let t = Date.now();
   writeLead_(lead);
+  lap('запис', t);
+  t = Date.now();
   // 2) фото → Drive, 3) посилання в рядок
   if (photos.length) {
     try {
@@ -56,18 +65,34 @@ function handleLead_(b) {
       log_('ERROR', 'Фото', lead.id + ': ' + e);
     }
   }
+  if (photos.length) lap('фото', t);
   // 4) Telegram (помилка не ламає заявку — повтор тригером)
+  t = Date.now();
   try {
     sendLeadToTelegram_(lead, photos);
   } catch (e) {
     log_('ERROR', 'Telegram', lead.id + ': ' + e.message + ' — повтор через 5 хв');
     queueTelegram_(lead.id);
   }
+  lap('Telegram', t);
+  lap('разом', t0);
 
   log_(
     'INFO',
     'Нова заявка',
-    lead.id + ' · ' + lead.groupName + ' · ' + maskPhone_(phone) + ' · фото ' + photos.length,
+    lead.id +
+      ' · ' +
+      lead.groupName +
+      ' · ' +
+      maskPhone_(phone) +
+      ' · фото ' +
+      photos.length +
+      ' · с: ' +
+      Object.keys(ms)
+        .map(function (k) {
+          return k + ' ' + ms[k];
+        })
+        .join(', '),
   );
   return { ok: true, id: lead.id };
 }

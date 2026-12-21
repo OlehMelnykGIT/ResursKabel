@@ -231,10 +231,24 @@ function managerByTg_(from) {
   return str_([from && from.first_name, from && from.last_name].filter(Boolean).join(' '), 60) || 'tg:' + id;
 }
 
+/**
+ * Відповідь на натискання кнопки. Telegram чекає її лише кілька секунд, а ми опитуємо раз на хвилину,
+ * тож «query is too old» — звичайна ситуація, а не помилка: обробку продовжуємо. Повертає true, якщо Telegram прийняв.
+ */
+function answerCallback_(id, text, alert) {
+  try {
+    tgApi_('answerCallbackQuery', { callback_query_id: id, text: text || '', show_alert: !!alert });
+    return true;
+  } catch (e) {
+    console.log('answerCallbackQuery: ' + e.message);
+    return false;
+  }
+}
+
 function handleCallback_(cq) {
   const m = String(cq.data || '').match(/^(take|spam):((?:RK|EQ)-\d{4}-\d{4,})$/);
   if (!m) {
-    tgApi_('answerCallbackQuery', { callback_query_id: cq.id });
+    answerCallback_(cq.id);
     return 'bad-data';
   }
   const action = m[1],
@@ -281,7 +295,20 @@ function handleCallback_(cq) {
     return l;
   });
 
-  tgApi_('answerCallbackQuery', { callback_query_id: cq.id, text: answer, show_alert: result === 'already' });
+  const answered = answerCallback_(cq.id, answer, result === 'already');
+  // Кнопки читаються раз на хвилину, тож спливаюче «Вже взяв …» Telegram часто вже не покаже —
+  // тоді відповідаємо коротким повідомленням під заявкою.
+  if (!answered && result === 'already' && cq.message) {
+    try {
+      tgApi_('sendMessage', {
+        chat_id: cq.message.chat.id,
+        reply_to_message_id: cq.message.message_id,
+        text: 'ℹ️ ' + id + ': ' + answer,
+      });
+    } catch (e) {
+      log_('WARN', 'Telegram: «Вже взяв»', e.message);
+    }
+  }
   if (lead && (result === 'taken' || result === 'spam') && cq.message) {
     const mins = Math.max(0, Math.round((now - lead.created) / 60000));
     const tail =

@@ -316,6 +316,43 @@ test('кнопки: «Беру» → відповідальний, час, ст�
   assert.equal(e.gs.processUpdate_(cq(13, 222, 'Ira', 'drop table')), 'bad-data');
 });
 
+test('кнопки: застаріле натискання (answerCallbackQuery «too old») не зупиняє «Беру»; «Вже взяв» — повідомленням', () => {
+  const e = makeEnv({
+    props: { ENV: 'prod', FORM_KEY: KEY, TG_TOKEN: 'T', TG_CHAT_ID: '-100', TG_BUTTONS: 'true' },
+    fetchHandler: (url) =>
+      url.endsWith('/answerCallbackQuery')
+        ? {
+            code: 400,
+            body: '{"ok":false,"description":"Bad Request: query is too old and response timeout expired or query ID is invalid"}',
+          }
+        : { code: 200, body: '{"ok":true,"result":{"message_id":9}}' },
+  });
+  e.gs.setup();
+  const a = post(e, lead()).id;
+  const cq = (id, user, name) => ({
+    update_id: id,
+    callback_query: {
+      id: 'q' + id,
+      from: { id: user, first_name: name },
+      data: 'take:' + a,
+      message: { chat: { id: -100 }, message_id: 7 },
+    },
+  });
+  assert.equal(e.gs.processUpdate_(cq(20, 1, 'Oleh')), 'taken');
+  assert.equal(row(e, 'Заявки', e.gs.locateLead_(a).row)['Відповідальний'], 'Oleh');
+  assert.ok(
+    e.fetches.some((f) => f.url.endsWith('/editMessageText')),
+    'повідомлення відредаговано',
+  );
+  assert.equal(e.gs.processUpdate_(cq(21, 2, 'Ira')), 'already');
+  const reply = e.fetches
+    .filter((f) => f.url.endsWith('/sendMessage'))
+    .map((f) => JSON.parse(f.opts.payload))
+    .at(-1);
+  assert.equal(reply.reply_to_message_id, 7);
+  assert.match(reply.text, /Вже взяв Oleh/);
+});
+
 test('onEdit: «Змінено», «Взято в роботу» при першій зміні статусу, «Дата оплати», примітки', () => {
   const e = env();
   post(e, lead());

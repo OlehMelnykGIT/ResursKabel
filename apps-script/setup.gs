@@ -177,7 +177,12 @@ function applyTable_(sh, cols, headerRow, opts) {
     if (c.f) r.setNumberFormat(c.f);
     if (c.p) {
       r.setBackground('#eeeeee');
-      protectWarn_(r, 'службова колонка «' + c.h + '» — заповнює скрипт');
+      // Захист — від рядка заголовка: нові заявки вставляються в рядок 2, тобто всередину діапазону,
+      // і захист розширюється сам (див. fixInsertedTopRow_).
+      protectWarn_(
+        sh.getRange(headerRow, col, rows + 1, 1),
+        'службова колонка «' + c.h + '» — заповнює скрипт',
+      );
     }
     let rule = null;
     if (c.list) {
@@ -185,7 +190,9 @@ function applyTable_(sh, cols, headerRow, opts) {
       if (nr)
         rule = SpreadsheetApp.newDataValidation()
           .requireValueInRange(nr, true)
-          .setAllowInvalid(false)
+          // «Відповідальний» може поставити бот іменем з Telegram, навіть якщо менеджера ще немає в «Довідниках»:
+          // тоді лише попередження, а не відмова (інакше «Беру» не спрацює).
+          .setAllowInvalid(c.list === 'LIST_MANAGERS')
           .setHelpText('Оберіть зі списку («Довідники»)')
           .build();
     } else if (c.check) {
@@ -216,11 +223,15 @@ function applyTable_(sh, cols, headerRow, opts) {
     else r.clearDataValidations();
   });
 
-  // Чергування кольорів рядків (лише дані).
+  // Чергування кольорів рядків — теж від рядка заголовка (його колір задано явно й він не зміниться).
   sh.getBandings().forEach(function (b) {
     b.remove();
   });
-  sh.getRange(first, 1, rows, n).applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, false, false);
+  sh.getRange(headerRow, 1, rows + 1, n).applyRowBanding(
+    SpreadsheetApp.BandingTheme.LIGHT_GREY,
+    false,
+    false,
+  );
   sh.getRange(first, 1, rows, n).setVerticalAlignment('middle');
 
   // Автофільтр.
@@ -233,6 +244,8 @@ function applyTable_(sh, cols, headerRow, opts) {
  * зсуваються на рядок 3. Повертаємо рядку 2 оформлення і розширюємо правила.
  */
 function fixInsertedTopRow_(sh, n) {
+  // Умовне форматування, чергування кольорів і захист починаються з рядка заголовка, тож вставка в рядок 2
+  // їх сама розширює. Лишається дати новому рядку формати й перевірки даних (вставлений рядок бере оформлення заголовка).
   const src = sh.getRange(3, 1, 1, n);
   const dst = sh.getRange(2, 1, 1, n);
   dst.clearFormat();
@@ -240,23 +253,6 @@ function fixInsertedTopRow_(sh, n) {
   dst.setBackgrounds(src.getBackgrounds());
   dst.setFontWeight('normal').setFontColor('#000000').setVerticalAlignment('middle').setWrap(false);
   dst.setDataValidations(src.getDataValidations());
-
-  const rules = sh.getConditionalFormatRules().map(function (rule) {
-    const ranges = rule.getRanges().map(function (r) {
-      return r.getRow() === 3 ? sh.getRange(2, r.getColumn(), r.getNumRows() + 1, r.getNumColumns()) : r;
-    });
-    return rule.copy().setRanges(ranges).build();
-  });
-  sh.setConditionalFormatRules(rules);
-
-  sh.getBandings().forEach(function (b) {
-    const r = b.getRange();
-    if (r.getRow() === 3) b.setRange(sh.getRange(2, r.getColumn(), r.getNumRows() + 1, r.getNumColumns()));
-  });
-  sh.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(function (p) {
-    const r = p.getRange();
-    if (r.getRow() === 3) p.setRange(sh.getRange(2, r.getColumn(), r.getNumRows() + 1, r.getNumColumns()));
-  });
 }
 
 // ---------- Журнал ----------
@@ -593,10 +589,11 @@ function setupLeads_(ss) {
   applyTable_(sh, LEAD_COLS, 1);
   const n = LEAD_COLS.length,
     rows = sh.getMaxRows() - 1;
+  // Правила — від рядка 1 (заголовок під них не підпадає), щоб вставка нових заявок у рядок 2 їх розширювала.
   const L = function (k) {
-    return '$' + colLetter_(LC[k]) + '2';
+    return '$' + colLetter_(LC[k]) + '1';
   };
-  const range = sh.getRange(2, 1, rows, n);
+  const range = sh.getRange(1, 1, rows + 1, n);
   const final = 'OR(' + L('status') + '="Оплачено",' + L('status') + '="Відмова",' + L('status') + '="Спам")';
   const cf = function (formula, setter) {
     return setter(
@@ -662,9 +659,9 @@ function setupEquip_(ss) {
   const sh = ensureSheet_(ss, SH.EQUIP);
   ensureHeaders_(sh, EQ_COLS, 1);
   applyTable_(sh, EQ_COLS, 1, { minRows: 500 });
-  const range = sh.getRange(2, 1, sh.getMaxRows() - 1, EQ_COLS.length);
-  const S = '$' + colLetter_(EC.status) + '2',
-    R = '$' + colLetter_(EC.reason) + '2';
+  const range = sh.getRange(1, 1, sh.getMaxRows(), EQ_COLS.length);
+  const S = '$' + colLetter_(EC.status) + '1',
+    R = '$' + colLetter_(EC.reason) + '1';
   sh.setConditionalFormatRules([
     SpreadsheetApp.newConditionalFormatRule()
       .whenFormulaSatisfied(lf_('=AND(' + S + '="Відмова",' + R + '="")'))
@@ -673,7 +670,7 @@ function setupEquip_(ss) {
       .build(),
     SpreadsheetApp.newConditionalFormatRule()
       .whenFormulaSatisfied(
-        lf_('=AND(' + S + '="Нова",ISNUMBER($B2),NOW()-$B2>15/1440,INDIRECT("WORK_OPEN_NOW")=TRUE)'),
+        lf_('=AND(' + S + '="Нова",ISNUMBER($B1),NOW()-$B1>15/1440,INDIRECT("WORK_OPEN_NOW")=TRUE)'),
       )
       .setBackground('#e06666')
       .setFontColor('#ffffff')
