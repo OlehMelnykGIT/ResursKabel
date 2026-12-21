@@ -10,7 +10,7 @@
 2. [ ] **Deploy Hook** (гілка `main`) → Script Properties `VERCEL_DEPLOY_HOOK` → `checkConfig()` ✅.
 3. [ ] **GitHub:** секрет `PUBLIC_GAS_URL` (для job `smoke`); правило для `main` — лише PR з зеленим CI (README, розділ 7, п. 5).
 4. [ ] **Злити гілку `apps-script-crm` у `main`** через PR, коли CI зелений → деплой Production.
-5. [ ] `npm run verify:live` проти https://resers-kabel.vercel.app і чек-лист «Після підключення» (README, розділ 9): заявка з телефона з 2–3 фото, зміна ціни з телефона, `generate_lead` у DebugView, «Виконання» без помилок; через 2–3 дні — час тригерів за добу.
+5. [ ] `npm run verify:live` проти https://resurs-kabel.vercel.app і чек-лист «Після підключення» (README, розділ 9): заявка з телефона з 2–3 фото, зміна ціни з телефона, `generate_lead` у DebugView, «Виконання» без помилок; через 2–3 дні — час тригерів за добу.
 6. [ ] Тестові рядки `[SMOKE]` і заявку з п. 5 — статус «Спам» (smoke уже так пишеться); за бажанням видалити рядки руками.
 
 ## Після MVP

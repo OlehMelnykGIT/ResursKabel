@@ -11,7 +11,7 @@ export default defineConfig({
   retries: 1,
   reporter: [['list']],
   use: {
-    baseURL: process.env.BASE_URL || 'https://resers-kabel.vercel.app',
+    baseURL: process.env.BASE_URL || 'https://resurs-kabel.vercel.app',
     channel: 'chrome',
     locale: 'uk-UA',
   },
