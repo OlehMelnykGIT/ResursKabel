@@ -54,6 +54,12 @@ function handleLead_(b) {
 
   const isEq = !!str_(b.product) || b.group === EQUIP_GROUP_SLUG;
   const lead = buildLead_(b, phone, isEq);
+  // Перевірка на бойовому (npm run smoke:lead): рядок одразу «Спам» з «[SMOKE]», у Telegram — «🧪 SMOKE» без кнопок.
+  // Приймається лише з правильним ключем (перевірено вище) і проходить ті самі ліміти, що й звичайна заявка.
+  if (b.smoke === true) {
+    lead.smoke = true;
+    lead.comment = ('[SMOKE] ' + lead.comment).trim();
+  }
   // Час кроків — у «Журнал», щоб було видно, що гальмує (сайт чекає на відповідь).
   const t0 = Date.now(),
     ms = {};
@@ -77,7 +83,16 @@ function handleLead_(b) {
       log_('ERROR', 'Фото', lead.id + ': папку не створено: ' + e);
     }
   }
-  writeLead_(lead, ms);
+  // Рядок не записався (наприклад, таблиця зайнята довше за хвилину) — заявку не губимо:
+  // повні дані йдуть у Telegram з позначкою «не записано», клієнт отримує номер.
+  let saved = true;
+  try {
+    writeLead_(lead, ms);
+  } catch (e) {
+    saved = false;
+    lead.notSaved = true;
+    log_('ERROR', 'Запис заявки', lead.id + ': ' + e + ' — надсилаю в Telegram з позначкою «не записано»');
+  }
   lap('запис', t);
   if (folder) {
     t = Date.now();
@@ -94,6 +109,11 @@ function handleLead_(b) {
   try {
     sendLeadToTelegram_(lead, photos);
   } catch (e) {
+    if (!saved) {
+      // Ні таблиці, ні Telegram: сказати клієнтові правду, щоб він подзвонив.
+      log_('ERROR', 'Заявку втрачено', lead.id + ': ' + maskPhone_(phone) + ' · Telegram: ' + e.message);
+      return { ok: false, error: 'server' };
+    }
     log_('ERROR', 'Telegram', lead.id + ': ' + e.message + ' — повтор через 5 хв');
     queueTelegram_(lead.id, { need: 'all' });
   }
@@ -301,7 +321,7 @@ function writeLead_(lead, ms) {
     weight: lead.weight,
     pickup: lead.pickup,
     photos: '',
-    status: 'Нова',
+    status: lead.smoke ? 'Спам' : 'Нова',
     comment: cellText_(lead.comment),
     page: cellText_(lead.page),
     modified: lead.created,
@@ -418,6 +438,7 @@ function leadFromRow_(sh, row) {
     pickup: o.pickup === true,
     model: o.model || '',
     comment: o.comment,
+    smoke: /^\[SMOKE\]/.test(String(o.comment || '')),
     page: o.page,
     pagePath: String(o.page || '').split(' · ')[0],
     utm: o.utm,

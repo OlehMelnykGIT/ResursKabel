@@ -61,9 +61,9 @@ function openLink_(lead) {
 function buildLeadMessage_(l) {
   const e = escHtml_;
   const lines = [];
-  lines.push(
-    '🟠 <b>Нова заявка ' + e(l.id) + '</b> · ' + e(l.groupName || (l.kind === 'EQ' ? 'Обладнання' : '')),
-  );
+  const head = l.smoke ? '🧪 SMOKE · <b>тестова заявка ' : '🟠 <b>Нова заявка ';
+  lines.push(head + e(l.id) + '</b> · ' + e(l.groupName || (l.kind === 'EQ' ? 'Обладнання' : '')));
+  if (l.notSaved) lines.push('⚠️ <b>НЕ ЗАПИСАНО В ТАБЛИЦЮ</b> — внесіть вручну');
   const who = [e(fmtPhone_(l.phone))];
   if (l.name) who.push(e(l.name) + (l.typeLabel ? ' (' + e(String(l.typeLabel).toLowerCase()) + ')' : ''));
   if (l.company) who.push('🏢 ' + e(l.company));
@@ -126,7 +126,8 @@ function sendLeadMessage_(lead) {
     text: buildLeadMessage_(lead),
     parse_mode: 'HTML',
     disable_web_page_preview: true,
-    reply_markup: leadKeyboard_(lead, true),
+    // SMOKE — без кнопок; «не записано» — лише без «Беру/Спам» (рядка немає)
+    reply_markup: lead.smoke ? undefined : leadKeyboard_(lead, !lead.notSaved),
   });
   return msg.result && msg.result.message_id;
 }

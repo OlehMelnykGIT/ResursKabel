@@ -701,3 +701,69 @@ test("web app: запам'ятовує адресу /exec; ?action=open не ш�
   assert.match(html, /#gid=\d+"/);
   assert.doesNotMatch(html, /range=/);
 });
+
+test('smoke: true → рядок «Спам» з [SMOKE], у Telegram «🧪 SMOKE» без кнопок; повтор — той самий id', () => {
+  const e = env();
+  const body = lead({ smoke: true, comment: 'перевірка', submissionId: 'smoke-1234-abcd' });
+  const a = post(e, body);
+  assert.equal(a.ok, true);
+  const l = row(e, 'Заявки', 2);
+  assert.equal(l['№'], a.id);
+  assert.equal(l['Статус'], 'Спам');
+  assert.match(String(l['Коментар']), /^\[SMOKE\] перевірка/);
+  const msg = tgBody(tg(e, 'sendMessage').at(-1));
+  assert.match(msg.text, /^🧪 SMOKE/);
+  assert.equal(msg.reply_markup, undefined, 'без кнопок');
+  assert.deepEqual(post(e, body), a, 'повтор з тим самим submissionId');
+  // Без правильного ключа smoke не допомагає
+  assert.deepEqual(post(e, lead({ smoke: true, key: 'wrong' })), { ok: false, error: 'key' });
+  // Звичайна заявка — як і була
+  post(e, lead({ phone: '0671112233' }));
+  assert.equal(row(e, 'Заявки', 2)['Статус'], 'Нова');
+});
+
+test('smoke у повторі з черги: «🧪 SMOKE» і без кнопок (ознака — [SMOKE] у коментарі)', () => {
+  const e = env({ tgDown: true });
+  const r = post(e, lead({ smoke: true }));
+  assert.equal(r.ok, true);
+  e.state.tgDown = false;
+  e.gs.retryTelegramQueue_();
+  const msg = tgBody(tg(e, 'sendMessage').at(-1));
+  assert.match(msg.text, /^🧪 SMOKE/);
+  assert.equal(msg.reply_markup, undefined);
+});
+
+test('рядок не записався → заявка не губиться: Telegram «НЕ ЗАПИСАНО», клієнт отримує номер', () => {
+  const e = env();
+  const lock = e.ctx.LockService.getScriptLock;
+  // Запис рядка чекає блокування 60 с — імітуємо, що таблиця зайнята довше
+  e.ctx.LockService.getScriptLock = () => ({
+    waitLock(ms) {
+      if (ms === 60000) throw new Error('Lock timeout');
+    },
+    tryLock: () => true,
+    releaseLock() {},
+  });
+  const before = e.sheets.get('Заявки').getLastRow();
+  const r = post(e, lead());
+  assert.equal(r.ok, true);
+  assert.match(r.id, /^RK-/);
+  assert.equal(e.sheets.get('Заявки').getLastRow(), before, 'рядка немає');
+  const msg = tgBody(tg(e, 'sendMessage').at(-1));
+  assert.match(msg.text, /НЕ ЗАПИСАНО В ТАБЛИЦЮ/);
+  assert.match(msg.text, /098 989 89 49|0989898949|989/);
+  assert.ok(!JSON.stringify(msg.reply_markup).includes('take:'), 'без «Беру»: рядка немає');
+  // І таблиця, і Telegram недоступні — чесна помилка, щоб клієнт подзвонив
+  e.state.tgDown = true;
+  assert.deepEqual(post(e, lead({ phone: '0671112233' })), { ok: false, error: 'server' });
+  e.ctx.LockService.getScriptLock = lock;
+});
+
+test('дашборд: «Спам» (і smoke) не рахується у зверненнях, типах клієнтів, джерелах і групах', () => {
+  const e = env();
+  const d = e.sheets.get('Дашборд');
+  for (const cell of ['B6', 'B8', 'B9', 'C6', 'C8', 'C9'])
+    assert.match(d.getRange(cell).getFormula(), /"<>Спам"/, cell);
+  for (const cell of ['E6', 'H6']) assert.match(d.getRange(cell).getFormula(), /<> 'Спам'/, cell);
+  assert.match(d.getRange('B41').getFormula(), /"<>Спам"/, 'тижні за джерелами');
+});

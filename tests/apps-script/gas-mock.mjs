@@ -196,6 +196,7 @@ function makeRange(sh, row, col, rows, cols) {
     getNumRows: () => rows,
     getNumColumns: () => cols,
     getSheet: () => sh,
+    offset: (dr, dc, nr = rows, nc = cols) => makeRange(sh, row + dr, col + dc, nr, nc),
     getA1Notation: () => `R${row}C${col}`,
     isPartOfMerge: () => true,
     getDataValidations: () => each(() => null),

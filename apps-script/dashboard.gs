@@ -81,6 +81,8 @@ function setupDashboard_(ss) {
   const st = function (s) {
     return ',' + N + ',"' + s.replace(/"/g, '""') + '"';
   };
+  // «Спам» (і тестові заявки smoke, що пишуться зі статусом «Спам») у статистику не потрапляє.
+  const noSpam = ',' + N + ',"<>Спам"';
   const stages = ["Зв'язались", 'Оцінено', 'Узгоджено', 'Оплачено'];
   const fromStage = function (col, i) {
     return stages
@@ -93,14 +95,14 @@ function setupDashboard_(ss) {
 
   const rows = [
     [
-      'Звернення (метал)',
+      'Звернення (метал, без спаму)',
       function (c) {
-        return '=' + cnt(c);
+        return '=' + cnt(c, noSpam);
       },
       '0',
     ],
     [
-      '  з них спам',
+      '  спам і тестові (не враховано)',
       function (c) {
         return '=' + cnt(c, st('Спам'));
       },
@@ -109,14 +111,14 @@ function setupDashboard_(ss) {
     [
       '  фізособи',
       function (c) {
-        return '=' + cnt(c, ',' + Q('type') + ',"Фізособа"');
+        return '=' + cnt(c, ',' + Q('type') + ',"Фізособа"' + noSpam);
       },
       '0',
     ],
     [
       '  компанії',
       function (c) {
-        return '=' + cnt(c, ',' + Q('type') + ',"Компанія"');
+        return '=' + cnt(c, ',' + Q('type') + ',"Компанія"' + noSpam);
       },
       '0',
     ],
@@ -308,7 +310,7 @@ function setupDashboard_(ss) {
       'За джерелами (місяць)',
       query(
         L('source') + ', count(A)',
-        per(L('created')) + ' and A is not null',
+        per(L('created')) + ' and A is not null and ' + L('status') + " <> 'Спам'",
         L('source'),
         'count(A) desc',
         L('source') + " 'Джерело', count(A) 'Звернень'",
@@ -319,7 +321,7 @@ function setupDashboard_(ss) {
       'За групами (місяць)',
       query(
         L('group') + ', count(A)',
-        per(L('created')) + ' and A is not null',
+        per(L('created')) + ' and A is not null and ' + L('status') + " <> 'Спам'",
         L('group'),
         'count(A) desc',
         L('group') + " 'Що здає', count(A) 'Звернень'",
@@ -390,6 +392,7 @@ function setupDashboard_(ss) {
           colL +
           '$' +
           T1 +
+          noSpam +
           ')',
       );
     });
