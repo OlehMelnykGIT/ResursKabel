@@ -5,6 +5,7 @@
  */
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { applyEnvAliases } from './env-aliases.mjs';
 
 export const ROOT = resolve(import.meta.dirname, '../..');
 
@@ -13,7 +14,11 @@ export function loadEnv(): void {
     const p = resolve(ROOT, f);
     if (existsSync(p)) process.loadEnvFile(p);
   }
+  aliasesUsed = applyEnvAliases();
 }
+
+/** Які змінні задано без префікса PUBLIC_ (для лога check-env). */
+export let aliasesUsed: string[] = [];
 
 export const env = (k: string): string => (process.env[k] ?? '').trim();
 

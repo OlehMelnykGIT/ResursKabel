@@ -3,7 +3,7 @@
  * Без PUBLIC_GAS_URL або PUBLIC_FORM_KEY збірка ПАДАЄ — на сайті не повинно бути форми,
  * що мовчки нікуди не шле. Аварійний режим без форми — PUBLIC_FORM_DISABLED=1 (README → «Відкат»).
  */
-import { env, GAS_URL_RE, loadEnv } from './lib/env';
+import { aliasesUsed, env, GAS_URL_RE, loadEnv } from './lib/env';
 
 loadEnv();
 const gas = env('PUBLIC_GAS_URL');
@@ -11,7 +11,10 @@ const key = env('PUBLIC_FORM_KEY');
 const disabled = env('PUBLIC_FORM_DISABLED') === '1';
 const where = env('VERCEL_ENV') ? `Vercel ${env('VERCEL_ENV')}` : 'локально';
 
-const show = (k: string, extra = '') => console.log(`  ${k.padEnd(26)} ${env(k) ? 'задано' : '—'}${extra}`);
+const show = (k: string, extra = '') => {
+  const alias = aliasesUsed.includes(k.replace(/^PUBLIC_/, '')) ? ` (з ${k.replace(/^PUBLIC_/, '')})` : '';
+  console.log(`  ${k.padEnd(26)} ${env(k) ? 'задано' + alias : '—'}${extra}`);
+};
 console.log(`check-env (${where}):`);
 show('PUBLIC_GAS_URL', gas && !GAS_URL_RE.test(gas) ? '  ⚠ не схоже на …/macros/s/<ID>/exec' : '');
 show('PUBLIC_FORM_KEY', key && key.length < 16 ? '  ⚠ коротший за 16 символів' : '');
