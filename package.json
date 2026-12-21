@@ -11,21 +11,28 @@
     "dev": "astro dev",
     "build": "tsx scripts/sync-prices.ts && astro check && astro build && tsx scripts/prune-assets.ts && tsx scripts/build-vercel.ts --check && tsx scripts/check-urls.ts",
     "build:fast": "astro build && tsx scripts/prune-assets.ts",
+    "build:vercel": "tsx scripts/check-env.ts && tsx scripts/sync-prices.ts && astro build && tsx scripts/prune-assets.ts",
+    "build:hosting": "npm run build && tsx scripts/build-htaccess.ts && npm run test:apache",
     "preview": "astro preview",
-    "check": "astro check",
+    "check:fast": "prettier --check . && eslint . && npm run -s test:unit",
+    "check": "npm run -s check:fast && npm run -s test:gas && npm run -s build",
+    "smoke": "tsx scripts/gas-smoke.ts",
+    "smoke:lead": "tsx scripts/smoke-lead.ts",
+    "verify:live": "playwright test -c playwright.live.config.ts",
+    "gas:push": "tsx scripts/gas-push.ts",
+    "check:env": "tsx scripts/check-env.ts",
     "check:urls": "tsx scripts/check-urls.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:apache": "tsx scripts/build-htaccess.ts && bash scripts/test-apache.sh",
-    "build:vercel": "tsx scripts/sync-prices.ts && astro build && tsx scripts/prune-assets.ts",
-    "build:hosting": "npm run build && tsx scripts/build-htaccess.ts && npm run test:apache",
-    "gen:vercel": "tsx scripts/build-vercel.ts",
-    "test:e2e": "playwright test",
+    "test:unit": "node --test tests/unit/*.test.ts",
     "test:gas": "node --test tests/apps-script/*.test.mjs",
+    "test:e2e": "playwright test",
+    "test:apache": "tsx scripts/build-htaccess.ts && bash scripts/test-apache.sh",
     "test": "npm run test:unit && npm run test:gas && npm run test:e2e",
+    "gen:vercel": "tsx scripts/build-vercel.ts",
     "sync:prices": "tsx scripts/sync-prices.ts --strict",
-    "test:unit": "node --test tests/unit/*.test.ts"
+    "prepare": "simple-git-hooks"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
@@ -49,13 +56,28 @@
     "eslint": "^10.17.0",
     "eslint-plugin-astro": "^3.2.3",
     "globals": "^17.15.0",
+    "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
+    "simple-git-hooks": "^2.14.0",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0"
   },
   "overrides": {
     "@astrojs/language-server": "2.16.16"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "npx lint-staged && npm run -s test:unit",
+    "pre-push": "bash scripts/pre-push.sh"
+  },
+  "lint-staged": {
+    "*.{ts,mjs,js,astro}": [
+      "prettier --write",
+      "eslint --fix --no-warn-ignored"
+    ],
+    "*.{json,css,yml,yaml}": [
+      "prettier --write"
+    ]
   }
 }

@@ -1,72 +1,72 @@
-id,група,назва_uk,назва_ru,ціна,ціна_від,ціна_до,примітка_uk,примітка_ru,порядок,показувати,на_головну,на_картці,Дата оновлення,23.11.2026
-cable-01,pryiom-kabeliu,Мідний кабель в ізоляції,Медный кабель,,80,200,,,1,так,так,так
-cable-02,pryiom-kabeliu,Автомобільна проводка,Автомобильная проводка,,190,270,,,2,так,так,ні
-cable-03,pryiom-kabeliu,Броньований мідний кабель,Бронированный медный кабель,,100,190,,,3,так,ні,ні
-cable-04,pryiom-kabeliu,Кабель з малим вмістом міді,Кабель с низким содержанием меди,,50,100,,,4,так,ні,ні
-cable-05,pryiom-kabeliu,Зварювальний,Сварочный кабель,,150,300,,,5,так,ні,ні
-cable-06,pryiom-kabeliu,Побутовий кабель,Бытовой кабель,,100,200,,,6,так,ні,ні
-cable-07,pryiom-kabeliu,Телефонний кабель,Телефонный кабель,,70,150,,,7,так,ні,ні
-cable-08,pryiom-kabeliu,Товстий алюмінієвий кабель,Силовой алюминиевый кабель,,20,50,,,8,так,ні,ні
-cable-09,pryiom-kabeliu,Одножильний алюмінієвий кабель,Алюминиевый кабель,,30,80,,,9,так,так,ні
-cable-10,pryiom-kabeliu,Багатожильний алюмінієвий кабель,Многожильный алюминиевый кабель,,20,50,,,10,так,ні,ні
-cable-11,pryiom-kabeliu,Силовий алюмінієвий кабель,Малый алюминиевый кабель,,20,30,,,11,так,ні,ні
-cable-12,pryiom-kabeliu,Кабель АВВГ,Кабель АВВГ,,30,70,,,12,так,ні,ні
-cable-13,pryiom-kabeliu,Кабель АВБбШв,Кабель АВБбШв,,25,70,,,13,так,ні,ні
-cable-14,pryiom-kabeliu,Провід СІП,Провод СИП,,30,100,,,14,так,ні,ні
-cable-15,pryiom-kabeliu,Броньований алюмінієвий кабель,Бронированный алюминиевый кабель,,20,45,,,15,так,ні,ні
-cable-16,pryiom-kabeliu,Посріблені проводи,Посеребренные провода,,,,,,16,так,ні,ні
-trans-01,pryiom-transformatoriv,Трансформатор мідний сухий,Трансформатор медный сухой,,65,70,,,1,так,так,так
-trans-02,pryiom-transformatoriv,Трансформатор мідний масляний,Трансформатор медный масляный,,50,55,,,2,так,ні,ні
-trans-03,pryiom-transformatoriv,Трансформатор алюмінієвий сухий,Трансформатор алюминиевый сухой,,30,35,,,3,так,ні,ні
-trans-04,pryiom-transformatoriv,Трансформатор алюмінієвий масляний,Трансформатор алюминиевый масляный,,25,30,,,4,так,ні,ні
-trans-05,pryiom-transformatoriv,Силовий трансформатор мідний,Силовой трансформатор медный,,50,70,,,5,так,ні,ні
-trans-06,pryiom-transformatoriv,Промисловий трансформатор,Промышленный трансформатор,,40,70,,,6,так,ні,ні
-trans-07,pryiom-transformatoriv,Високовольтний трансформатор,Высоковольтный трансформатор,,,,За аналізом,По анализу,7,так,ні,ні
-trans-08,pryiom-transformatoriv,Низьковольтний трансформатор,Низковольтный трансформатор,,40,70,,,8,так,ні,ні
-trans-09,pryiom-transformatoriv,Зварювальний трансформатор,Сварочный трансформатор,,35,65,,,9,так,ні,ні
-trans-10,pryiom-transformatoriv,Малий трансформатор,Малый трансформатор,,30,60,,,10,так,ні,ні
-trans-11,pryiom-transformatoriv,Трансформатор без корпусу,Трансформатор без корпуса,,60,100,,,11,так,ні,ні
-trans-12,pryiom-transformatoriv,Мідна обмотка трансформатора,Медная обмотка трансформатора,,325,350,,,12,так,ні,ні
-trans-13,pryiom-transformatoriv,Алюмінієва обмотка трансформатора,Алюминиевая обмотка трансформатора,,90,125,,,13,так,ні,ні
-motor-01,pryiom-elektrodvyhuniv,Електродвигун з мідною обмоткою,Электродвигатель с медной обмоткой,,35,45,,,1,так,так,так
-motor-02,pryiom-elektrodvyhuniv,Електродвигун з алюмінієвою обмоткою,Электродвигатель с алюминиевой обмоткой,,20,25,,,2,так,ні,ні
-motor-03,pryiom-elektrodvyhuniv,Промислові електродвигуни мідні,Промышленные электродвигатели медные,,35,45,,,3,так,ні,ні
-motor-04,pryiom-elektrodvyhuniv,Великогабаритні електродвигуни,Крупногабаритные электродвигатели,,30,40,,,4,так,ні,ні
-motor-05,pryiom-elektrodvyhuniv,Малогабаритні електродвигуни,Малогабаритные электродвигатели,,25,35,,,5,так,ні,ні
-motor-06,pryiom-elektrodvyhuniv,Трифазні електродвигуни,Трехфазные электродвигатели,,35,40,,,6,так,ні,ні
-motor-07,pryiom-elektrodvyhuniv,Однофазні електродвигуни,Однофазные электродвигатели,,30,40,,,7,так,ні,ні
-motor-08,pryiom-elektrodvyhuniv,Асинхронні електродвигуни,Асинхронные электродвигатели,,35,40,,,8,так,ні,ні
-motor-09,pryiom-elektrodvyhuniv,Двигуни постійного струму,Двигатели постоянного тока,,35,50,,,9,так,ні,ні
-motor-10,pryiom-elektrodvyhuniv,Двигуни від насосів,Двигатели от насосов,,25,40,,,10,так,ні,ні
-motor-11,pryiom-elektrodvyhuniv,Двигуни від компресорів,Двигатели от компрессоров,,25,40,,,11,так,ні,ні
-motor-12,pryiom-elektrodvyhuniv,Двигуни від вентиляції,Двигатели от вентиляции,,25,45,,,12,так,ні,ні
-motor-13,pryiom-elektrodvyhuniv,Двигуни від верстатів,Двигатели от станков,,35,45,,,13,так,ні,ні
-motor-14,pryiom-elektrodvyhuniv,Двигуни від побутової техніки,Двигатели от бытовой техники,,15,30,,,14,так,ні,ні
-motor-15,pryiom-elektrodvyhuniv,Електродвигуни з редуктором,Электродвигатели с редуктором,,20,35,,,15,так,ні,ні
-motor-16,pryiom-elektrodvyhuniv,Мотор-редуктори,Мотор-редукторы,,20,35,,,16,так,ні,ні
-motor-17,pryiom-elektrodvyhuniv,Статор з мідною обмоткою,Статор с медной обмоткой,,50,100,,,17,так,ні,ні
-motor-18,pryiom-elektrodvyhuniv,Статор з алюмінієвою обмоткою,Статор с алюминиевой обмоткой,,20,40,,,18,так,ні,ні
-motor-19,pryiom-elektrodvyhuniv,Мідна обмотка електродвигуна,Медная обмотка электродвигателя,,325,350,,,19,так,ні,ні
-motor-20,pryiom-elektrodvyhuniv,Ротор електродвигуна,Ротор электродвигателя,,10,20,,,20,так,ні,ні
-motor-21,pryiom-elektrodvyhuniv,Якір електродвигуна,Якорь электродвигателя,,30,60,,,21,так,ні,ні
-motor-22,pryiom-elektrodvyhuniv,Електродвигун розібраний,Электродвигатель разобранный,,,,За складом,По составу,22,так,ні,ні
-metal-01,pryiom-kolorovykh-metaliv,Мідь 1,Медь 1,500,,,,,1,так,ні,ні
-metal-02,pryiom-kolorovykh-metaliv,Мідь,Медь,465,,,,,2,так,так,так
-metal-03,pryiom-kolorovykh-metaliv,Мідь фосфориста,Медь фосфористая,645,,,,,3,так,ні,ні
-metal-04,pryiom-kolorovykh-metaliv,Стружка мідна,Медная стружка,419,,,,,4,так,ні,ні
-metal-05,pryiom-kolorovykh-metaliv,Латунь,Латунь,317,,,,,5,так,так,ні
-metal-06,pryiom-kolorovykh-metaliv,"Стружка латунна, бронзова","Стружка латунная, бронзовая",310,,,,,6,так,ні,ні
-metal-07,pryiom-kolorovykh-metaliv,Радіатори мідно-латунні,Радиаторы медно-латунные,317,,,,,7,так,ні,ні
-metal-08,pryiom-kolorovykh-metaliv,МН трубка,МН трубка,245,,,,,8,так,ні,ні
-metal-09,pryiom-kolorovykh-metaliv,МНЖ трубка,МНЖ трубка,245,,,,,9,так,ні,ні
-metal-10,pryiom-kolorovykh-metaliv,БрАЖ,БрАЖ,325,,,,,10,так,ні,ні
-metal-11,pryiom-kolorovykh-metaliv,ОЦС,ОЦС,347,,,,,11,так,ні,ні
-metal-12,pryiom-kolorovykh-metaliv,Алюміній побутовий,Алюминий бытовой,72,,,,,12,так,ні,ні
-metal-13,pryiom-kolorovykh-metaliv,Алюміній харчовий,Алюминий пищевой,122,,,,,13,так,ні,ні
-metal-14,pryiom-kolorovykh-metaliv,Алюміній електротехнічний провід,Алюминий электротехнический провод,123,,,,,14,так,ні,ні
-metal-15,pryiom-kolorovykh-metaliv,Алюміній профіль,Алюминиевый профиль,110,,,,,15,так,ні,ні
-metal-16,pryiom-kolorovykh-metaliv,Алюмінієві диски,Алюминиевые диски,100,,,,,16,так,ні,ні
-metal-17,pryiom-kolorovykh-metaliv,Свинець кабельний,Свинец кабельный,69,,,,,17,так,ні,ні
-metal-18,pryiom-kolorovykh-metaliv,Свинець лиття,Свинец литьё,67,,,,,18,так,ні,ні
-escrap-01,pryiom-elektrotekhnichnoho-brukhtu,Мідь електротехнічна,Медь электротехническая,,490,530,,,1,так,так,так
-escrap-02,pryiom-elektrotekhnichnoho-brukhtu,Алюміній електротехнічний,Алюминий электротехнический,,120,150,,,2,так,ні,ні
+id,group,name_uk,name_ru,price,price_from,price_to,note_uk,note_ru,show,home,card,sort
+cable-01,pryiom-kabeliu,Мідний кабель в ізоляції,Медный кабель,,80,200,,,true,true,true,1
+cable-02,pryiom-kabeliu,Автомобільна проводка,Автомобильная проводка,,190,270,,,true,true,false,2
+cable-03,pryiom-kabeliu,Броньований мідний кабель,Бронированный медный кабель,,100,190,,,true,false,false,3
+cable-04,pryiom-kabeliu,Кабель з малим вмістом міді,Кабель с низким содержанием меди,,50,100,,,true,false,false,4
+cable-05,pryiom-kabeliu,Зварювальний,Сварочный кабель,,150,300,,,true,false,false,5
+cable-06,pryiom-kabeliu,Побутовий кабель,Бытовой кабель,,100,200,,,true,false,false,6
+cable-07,pryiom-kabeliu,Телефонний кабель,Телефонный кабель,,70,150,,,true,false,false,7
+cable-08,pryiom-kabeliu,Товстий алюмінієвий кабель,Силовой алюминиевый кабель,,20,50,,,true,false,false,8
+cable-09,pryiom-kabeliu,Одножильний алюмінієвий кабель,Алюминиевый кабель,,30,80,,,true,true,false,9
+cable-10,pryiom-kabeliu,Багатожильний алюмінієвий кабель,Многожильный алюминиевый кабель,,20,50,,,true,false,false,10
+cable-11,pryiom-kabeliu,Силовий алюмінієвий кабель,Малый алюминиевый кабель,,20,30,,,true,false,false,11
+cable-12,pryiom-kabeliu,Кабель АВВГ,Кабель АВВГ,,30,70,,,true,false,false,12
+cable-13,pryiom-kabeliu,Кабель АВБбШв,Кабель АВБбШв,,25,70,,,true,false,false,13
+cable-14,pryiom-kabeliu,Провід СІП,Провод СИП,,30,100,,,true,false,false,14
+cable-15,pryiom-kabeliu,Броньований алюмінієвий кабель,Бронированный алюминиевый кабель,,20,45,,,true,false,false,15
+cable-16,pryiom-kabeliu,Посріблені проводи,Посеребренные провода,,,,Договірна,Договорная,true,false,false,16
+trans-01,pryiom-transformatoriv,Трансформатор мідний сухий,Трансформатор медный сухой,,65,70,,,true,true,true,1
+trans-02,pryiom-transformatoriv,Трансформатор мідний масляний,Трансформатор медный масляный,,50,55,,,true,false,false,2
+trans-03,pryiom-transformatoriv,Трансформатор алюмінієвий сухий,Трансформатор алюминиевый сухой,,30,35,,,true,false,false,3
+trans-04,pryiom-transformatoriv,Трансформатор алюмінієвий масляний,Трансформатор алюминиевый масляный,,25,30,,,true,false,false,4
+trans-05,pryiom-transformatoriv,Силовий трансформатор мідний,Силовой трансформатор медный,,50,70,,,true,false,false,5
+trans-06,pryiom-transformatoriv,Промисловий трансформатор,Промышленный трансформатор,,40,70,,,true,false,false,6
+trans-07,pryiom-transformatoriv,Високовольтний трансформатор,Высоковольтный трансформатор,,,,За аналізом,По анализу,true,false,false,7
+trans-08,pryiom-transformatoriv,Низьковольтний трансформатор,Низковольтный трансформатор,,40,70,,,true,false,false,8
+trans-09,pryiom-transformatoriv,Зварювальний трансформатор,Сварочный трансформатор,,35,65,,,true,false,false,9
+trans-10,pryiom-transformatoriv,Малий трансформатор,Малый трансформатор,,30,60,,,true,false,false,10
+trans-11,pryiom-transformatoriv,Трансформатор без корпусу,Трансформатор без корпуса,,60,100,,,true,false,false,11
+trans-12,pryiom-transformatoriv,Мідна обмотка трансформатора,Медная обмотка трансформатора,,325,350,,,true,false,false,12
+trans-13,pryiom-transformatoriv,Алюмінієва обмотка трансформатора,Алюминиевая обмотка трансформатора,,90,125,,,true,false,false,13
+motor-01,pryiom-elektrodvyhuniv,Електродвигун з мідною обмоткою,Электродвигатель с медной обмоткой,,35,45,,,true,true,true,1
+motor-02,pryiom-elektrodvyhuniv,Електродвигун з алюмінієвою обмоткою,Электродвигатель с алюминиевой обмоткой,,20,25,,,true,false,false,2
+motor-03,pryiom-elektrodvyhuniv,Промислові електродвигуни мідні,Промышленные электродвигатели медные,,35,45,,,true,false,false,3
+motor-04,pryiom-elektrodvyhuniv,Великогабаритні електродвигуни,Крупногабаритные электродвигатели,,30,40,,,true,false,false,4
+motor-05,pryiom-elektrodvyhuniv,Малогабаритні електродвигуни,Малогабаритные электродвигатели,,25,35,,,true,false,false,5
+motor-06,pryiom-elektrodvyhuniv,Трифазні електродвигуни,Трехфазные электродвигатели,,35,40,,,true,false,false,6
+motor-07,pryiom-elektrodvyhuniv,Однофазні електродвигуни,Однофазные электродвигатели,,30,40,,,true,false,false,7
+motor-08,pryiom-elektrodvyhuniv,Асинхронні електродвигуни,Асинхронные электродвигатели,,35,40,,,true,false,false,8
+motor-09,pryiom-elektrodvyhuniv,Двигуни постійного струму,Двигатели постоянного тока,,35,50,,,true,false,false,9
+motor-10,pryiom-elektrodvyhuniv,Двигуни від насосів,Двигатели от насосов,,25,40,,,true,false,false,10
+motor-11,pryiom-elektrodvyhuniv,Двигуни від компресорів,Двигатели от компрессоров,,25,40,,,true,false,false,11
+motor-12,pryiom-elektrodvyhuniv,Двигуни від вентиляції,Двигатели от вентиляции,,25,45,,,true,false,false,12
+motor-13,pryiom-elektrodvyhuniv,Двигуни від верстатів,Двигатели от станков,,35,45,,,true,false,false,13
+motor-14,pryiom-elektrodvyhuniv,Двигуни від побутової техніки,Двигатели от бытовой техники,,15,30,,,true,false,false,14
+motor-15,pryiom-elektrodvyhuniv,Електродвигуни з редуктором,Электродвигатели с редуктором,,20,35,,,true,false,false,15
+motor-16,pryiom-elektrodvyhuniv,Мотор-редуктори,Мотор-редукторы,,20,35,,,true,false,false,16
+motor-17,pryiom-elektrodvyhuniv,Статор з мідною обмоткою,Статор с медной обмоткой,,50,100,,,true,false,false,17
+motor-18,pryiom-elektrodvyhuniv,Статор з алюмінієвою обмоткою,Статор с алюминиевой обмоткой,,20,40,,,true,false,false,18
+motor-19,pryiom-elektrodvyhuniv,Мідна обмотка електродвигуна,Медная обмотка электродвигателя,,325,350,,,true,false,false,19
+motor-20,pryiom-elektrodvyhuniv,Ротор електродвигуна,Ротор электродвигателя,,10,20,,,true,false,false,20
+motor-21,pryiom-elektrodvyhuniv,Якір електродвигуна,Якорь электродвигателя,,30,60,,,true,false,false,21
+motor-22,pryiom-elektrodvyhuniv,Електродвигун розібраний,Электродвигатель разобранный,,,,За складом,По составу,true,false,false,22
+metal-01,pryiom-kolorovykh-metaliv,Мідь 1,Медь 1,500,,,,,true,false,false,1
+metal-02,pryiom-kolorovykh-metaliv,Мідь,Медь,465,,,,,true,true,true,2
+metal-03,pryiom-kolorovykh-metaliv,Мідь фосфориста,Медь фосфористая,645,,,,,true,false,false,3
+metal-04,pryiom-kolorovykh-metaliv,Стружка мідна,Медная стружка,419,,,,,true,false,false,4
+metal-05,pryiom-kolorovykh-metaliv,Латунь,Латунь,317,,,,,true,true,false,5
+metal-06,pryiom-kolorovykh-metaliv,"Стружка латунна, бронзова","Стружка латунная, бронзовая",310,,,,,true,false,false,6
+metal-07,pryiom-kolorovykh-metaliv,Радіатори мідно-латунні,Радиаторы медно-латунные,317,,,,,true,false,false,7
+metal-08,pryiom-kolorovykh-metaliv,МН трубка,МН трубка,245,,,,,true,false,false,8
+metal-09,pryiom-kolorovykh-metaliv,МНЖ трубка,МНЖ трубка,245,,,,,true,false,false,9
+metal-10,pryiom-kolorovykh-metaliv,БрАЖ,БрАЖ,325,,,,,true,false,false,10
+metal-11,pryiom-kolorovykh-metaliv,ОЦС,ОЦС,347,,,,,true,false,false,11
+metal-12,pryiom-kolorovykh-metaliv,Алюміній побутовий,Алюминий бытовой,72,,,,,true,false,false,12
+metal-13,pryiom-kolorovykh-metaliv,Алюміній харчовий,Алюминий пищевой,122,,,,,true,false,false,13
+metal-14,pryiom-kolorovykh-metaliv,Алюміній електротехнічний провід,Алюминий электротехнический провод,123,,,,,true,false,false,14
+metal-15,pryiom-kolorovykh-metaliv,Алюміній профіль,Алюминиевый профиль,110,,,,,true,false,false,15
+metal-16,pryiom-kolorovykh-metaliv,Алюмінієві диски,Алюминиевые диски,100,,,,,true,false,false,16
+metal-17,pryiom-kolorovykh-metaliv,Свинець кабельний,Свинец кабельный,69,,,,,true,false,false,17
+metal-18,pryiom-kolorovykh-metaliv,Свинець лиття,Свинец литьё,67,,,,,true,false,false,18
+escrap-01,pryiom-elektrotekhnichnoho-brukhtu,Мідь електротехнічна,Медь электротехническая,,490,530,,,true,true,true,1
+escrap-02,pryiom-elektrotekhnichnoho-brukhtu,Алюміній електротехнічний,Алюминий электротехнический,,120,150,,,true,false,false,2

@@ -9,8 +9,16 @@
 import { Icon } from 'astro-icon/components';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
-import { getServices, getSite, telegramHref, viberHref, whatsappHref } from '~/lib/data';
-import { GAS_URL, TURNSTILE_SITEKEY } from '~/config';
+import {
+  getServices,
+  getSite,
+  primaryPhone,
+  telegramHref,
+  telHref,
+  viberHref,
+  whatsappHref,
+} from '~/lib/data';
+import { FORM_DISABLED, FORM_KEY, GAS_URL, TURNSTILE_SITEKEY } from '~/config';
 
 interface Props {
   lang: Lang;
@@ -54,10 +62,14 @@ const msgs = {
   success: t('form.success'),
   testMode: t('form.testMode'),
   error: t('form.error'),
+  server: t('form.errServer'),
   tooMany: t('form.errTooMany'),
   tooBig: t('form.errTooBig'),
   phone: t('form.errPhone'),
   phoneEmpty: t('form.errPhoneEmpty'),
+  files: t('form.errFiles'),
+  fileType: t('form.errFileType'),
+  rate: t('form.errRate'),
   selected: t('form.selected'),
 };
 const radio = 'size-5 accent-copper';
@@ -67,316 +79,314 @@ const chip = [
     ? 'border-white/20 has-checked:border-copper'
     : 'border-graphite/20 bg-white has-checked:border-copper',
 ];
+const phoneHref = telHref(primaryPhone(site));
 ---
 
-<form
-  action={GAS_URL || undefined}
-  method="post"
-  class:list={['lead-form', dark ? 'dark' : 'light']}
-  data-lead-form
-  data-loc="form"
-  data-endpoint={GAS_URL}
-  data-steps={isEquipment ? undefined : ''}
-  data-msgs={JSON.stringify(msgs)}
-  aria-labelledby={title ? id('title') : undefined}
-  novalidate
->
-  {title && (
-    <H id={id('title')} class:list={['text-2xl lg:text-[1.75rem]', dark ? 'text-white' : 'text-graphite']}>
-      {title}
-    </H>
-  )}
-  {subtitle && <p class:list={['mt-2', dark ? 'text-white/75' : 'text-steel-ink']}>{subtitle}</p>}
-
-  <input type="hidden" name="lang" value={lang} />
-  <input type="hidden" name="page" value={Astro.url.pathname} />
-  <input type="hidden" name="product" value={product ?? ''} />
-  <input type="hidden" name="utm_source" value="" />
-  <input type="hidden" name="utm_medium" value="" />
-  <input type="hidden" name="utm_campaign" value="" />
-  <input type="hidden" name="utm_term" value="" />
-  <input type="hidden" name="utm_content" value="" />
-  <input type="hidden" name="referrer" value="" />
-
-  <!-- Honeypot від спаму: людина це поле не бачить і не заповнює -->
-  <div class="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
-    <label for={id('website')}>{t('form.honeypot')}</label>
-    <input type="text" id={id('website')} name="website" tabindex="-1" autocomplete="off" />
+{FORM_DISABLED && (
+  <div class:list={['lead-form', dark ? 'dark' : 'light']} data-form-disabled>
+    {title && (
+      <H class:list={['text-2xl lg:text-[1.75rem]', dark ? 'text-white' : 'text-graphite']}>{title}</H>
+    )}
+    <p class:list={['mt-4 font-semibold', dark ? 'text-white' : 'text-graphite']}>
+      {t('form.disabledTitle')}
+    </p>
+    <p class:list={['mt-2', muted]}>{t('form.disabledText')}</p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <a href={phoneHref} class="btn btn-primary">
+        <Icon name="lucide:phone" class="size-5" aria-hidden="true" />
+        {t('form.call')}
+      </a>
+      <a href={viberHref(site.socials.viber)} class="btn btn-viber">
+        <Icon name="lucide:message-circle" class="size-5" aria-hidden="true" />
+        Viber
+      </a>
+      <a
+        href={telegramHref(site.socials.telegram)}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="btn btn-telegram"
+      >
+        <Icon name="lucide:send" class="size-5" aria-hidden="true" />
+        Telegram
+      </a>
+    </div>
   </div>
+)}
 
-  {!isEquipment && (
-    <fieldset class="lead-step mt-6" data-step="1">
-      <legend class:list={['lead-step-title text-sm font-semibold tracking-wide uppercase', muted]}>
-        {t('form.step1')}
-      </legend>
-      <div class="mt-3 grid gap-4 sm:grid-cols-2">
-        <div class="sm:col-span-2">
-          <label class="field-label" for={id('group')}>
-            {t('form.material')}
-          </label>
-          <select class="field" id={id('group')} name="group">
-            <option value="">{t('form.materialPlaceholder')}</option>
-            {services.map((s) => (
-              <option value={s.slug} selected={s.slug === material}>
-                {s.i18n[lang].name}
+{!FORM_DISABLED && (
+  <form
+    action={GAS_URL || undefined}
+    method="post"
+    class:list={['lead-form', dark ? 'dark' : 'light']}
+    data-lead-form
+    data-loc="form"
+    data-endpoint={GAS_URL}
+    data-key={FORM_KEY}
+    data-steps={isEquipment ? undefined : ''}
+    data-msgs={JSON.stringify(msgs)}
+    aria-labelledby={title ? id('title') : undefined}
+    novalidate
+  >
+    {title && (
+      <H id={id('title')} class:list={['text-2xl lg:text-[1.75rem]', dark ? 'text-white' : 'text-graphite']}>
+        {title}
+      </H>
+    )}
+    {subtitle && <p class:list={['mt-2', dark ? 'text-white/75' : 'text-steel-ink']}>{subtitle}</p>}
+
+    <input type="hidden" name="lang" value={lang} />
+    <input type="hidden" name="key" value={FORM_KEY} />
+    <input type="hidden" name="page" value={Astro.url.pathname} />
+    <input type="hidden" name="product" value={product ?? ''} />
+    <input type="hidden" name="utm_source" value="" />
+    <input type="hidden" name="utm_medium" value="" />
+    <input type="hidden" name="utm_campaign" value="" />
+    <input type="hidden" name="utm_term" value="" />
+    <input type="hidden" name="utm_content" value="" />
+    <input type="hidden" name="referrer" value="" />
+
+    <!-- Honeypot від спаму: людина це поле не бачить і не заповнює -->
+    <div class="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+      <label for={id('website')}>{t('form.honeypot')}</label>
+      <input type="text" id={id('website')} name="website" tabindex="-1" autocomplete="off" />
+    </div>
+
+    {!isEquipment && (
+      <fieldset class="lead-step mt-6" data-step="1">
+        <legend class:list={['lead-step-title text-sm font-semibold tracking-wide uppercase', muted]}>
+          {t('form.step1')}
+        </legend>
+        <div class="mt-3 grid gap-4 sm:grid-cols-2">
+          <div class="sm:col-span-2">
+            <label class="field-label" for={id('group')}>
+              {t('form.material')}
+            </label>
+            <select class="field" id={id('group')} name="group">
+              <option value="">{t('form.materialPlaceholder')}</option>
+              {services.map((s) => (
+                <option value={s.slug} selected={s.slug === material}>
+                  {s.i18n[lang].name}
+                </option>
+              ))}
+              <option value="pererobka" selected={material === 'pererobka'}>
+                {t('form.materialTolling')}
               </option>
-            ))}
-            <option value="pererobka" selected={material === 'pererobka'}>
-              {t('form.materialTolling')}
-            </option>
-            <option value="equipment">{t('form.materialEquipment')}</option>
-            <option value="other">{t('form.materialOther')}</option>
-          </select>
-        </div>
+              <option value="equipment">{t('form.materialEquipment')}</option>
+              <option value="other">{t('form.materialOther')}</option>
+            </select>
+          </div>
 
-        <div class="sm:col-span-2" data-photos-field>
-          <span class="field-label" id={id('photos-label')}>
-            {t('form.photos')}
-          </span>
-          <label
-            for={id('photos')}
-            class:list={[
-              'flex min-h-14 cursor-pointer items-center gap-3 rounded-[0.625rem] border-[1.5px] border-dashed px-4 py-3 transition-colors focus-within:outline-3 focus-within:outline-copper',
-              dark
-                ? 'border-white/25 hover:border-copper'
-                : 'border-graphite/25 bg-white hover:border-copper-ink',
-            ]}
-          >
-            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-copper/15 text-copper">
-              <Icon name="lucide:camera" class="size-5" aria-hidden="true" />
+          <div class="sm:col-span-2" data-photos-field>
+            <span class="field-label" id={id('photos-label')}>
+              {t('form.photos')}
             </span>
-            <span>
-              <span class="block font-semibold" data-photos-label>
-                {t('form.photosButton')}
+            <label
+              for={id('photos')}
+              class:list={[
+                'flex min-h-14 cursor-pointer items-center gap-3 rounded-[0.625rem] border-[1.5px] border-dashed px-4 py-3 transition-colors focus-within:outline-3 focus-within:outline-copper',
+                dark
+                  ? 'border-white/25 hover:border-copper'
+                  : 'border-graphite/25 bg-white hover:border-copper-ink',
+              ]}
+            >
+              <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-copper/15 text-copper">
+                <Icon name="lucide:camera" class="size-5" aria-hidden="true" />
               </span>
-              <span class:list={['block text-sm', muted]}>{t('form.photosHint')}</span>
+              <span>
+                <span class="block font-semibold" data-photos-label>
+                  {t('form.photosButton')}
+                </span>
+                <span class:list={['block text-sm', muted]}>{t('form.photosHint')}</span>
+              </span>
+            </label>
+            {/* accept="image/*" без жорсткого capture — телефон запропонує і камеру, і галерею */}
+            <input
+              id={id('photos')}
+              type="file"
+              accept="image/*"
+              multiple
+              class="sr-only"
+              aria-labelledby={id('photos-label')}
+              data-photos
+            />
+            <noscript>
+              <p class:list={['mt-2 text-sm', muted]}>{t('form.noscriptPhotos')}</p>
+            </noscript>
+          </div>
+
+          <div>
+            <label class="field-label" for={id('weight')}>
+              {t('form.weight')}
+            </label>
+            <input
+              class="field"
+              id={id('weight')}
+              name="weight"
+              type="text"
+              inputmode="decimal"
+              maxlength="60"
+              placeholder={t('form.weightPlaceholder')}
+            />
+          </div>
+          <div>
+            <label class="field-label" for={id('city')}>
+              {t('form.city')}
+            </label>
+            <input
+              class="field"
+              id={id('city')}
+              name="city"
+              type="text"
+              autocomplete="address-level2"
+              maxlength="120"
+              placeholder={t('form.cityPlaceholder')}
+            />
+          </div>
+          <fieldset class="sm:col-span-2">
+            <legend class="field-label">{t('form.pickup')}</legend>
+            <div class="grid grid-cols-2 gap-2 sm:max-w-sm">
+              <label class:list={chip}>
+                <input type="radio" name="pickup" value="yes" class={radio} />
+                {t('form.yes')}
+              </label>
+              <label class:list={chip}>
+                <input type="radio" name="pickup" value="no" class={radio} checked />
+                {t('form.no')}
+              </label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="lead-js-only mt-5">
+          <button type="button" class="btn btn-primary btn-lg w-full sm:w-auto" data-next>
+            {t('form.next')}
+            <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
+          </button>
+        </div>
+      </fieldset>
+    )}
+
+    <fieldset class="lead-step mt-6" data-step="2">
+      {!isEquipment && (
+        <legend class:list={['lead-step-title text-sm font-semibold tracking-wide uppercase', muted]}>
+          {t('form.step2')}
+        </legend>
+      )}
+      <div class="mt-3 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label class="field-label" for={id('phone')}>
+            {t('form.phone')}{' '}
+            <span aria-hidden="true" class="text-copper">
+              *
             </span>
           </label>
-          {/* accept="image/*" без жорсткого capture — телефон запропонує і камеру, і галерею */}
           <input
-            id={id('photos')}
-            type="file"
-            accept="image/*"
-            multiple
-            class="sr-only"
-            aria-labelledby={id('photos-label')}
-            data-photos
+            class="field tabular"
+            id={id('phone')}
+            name="phone"
+            type="tel"
+            inputmode="tel"
+            autocomplete="tel"
+            placeholder="+38 (0__) ___ __ __"
+            pattern="\+38 \(0\d{2}\) \d{3} \d{2} \d{2}"
+            maxlength="19"
+            required
+            aria-describedby={`${id('phone-error')} ${id('phone-hint')}`}
+            data-phone-mask
           />
-          <noscript>
-            <p class:list={['mt-2 text-sm', muted]}>{t('form.noscriptPhotos')}</p>
-          </noscript>
+          <p id={id('phone-error')} class="field-error mt-1.5" data-phone-error hidden></p>
+          <p id={id('phone-hint')} class:list={['mt-1 text-sm', muted]}>
+            {t('form.phoneHint')}
+          </p>
+        </div>
+        <div>
+          <label class="field-label" for={id('name')}>
+            {t('form.name')}
+          </label>
+          <input class="field" id={id('name')} name="name" type="text" autocomplete="name" maxlength="80" />
         </div>
 
-        <div>
-          <label class="field-label" for={id('weight')}>
-            {t('form.weight')}
-          </label>
-          <input
-            class="field"
-            id={id('weight')}
-            name="weight"
-            type="text"
-            inputmode="decimal"
-            maxlength="60"
-            placeholder={t('form.weightPlaceholder')}
-          />
-        </div>
-        <div>
-          <label class="field-label" for={id('city')}>
-            {t('form.city')}
-          </label>
-          <input
-            class="field"
-            id={id('city')}
-            name="city"
-            type="text"
-            autocomplete="address-level2"
-            maxlength="120"
-            placeholder={t('form.cityPlaceholder')}
-          />
-        </div>
         <fieldset class="sm:col-span-2">
-          <legend class="field-label">{t('form.pickup')}</legend>
-          <div class="grid grid-cols-2 gap-2 sm:max-w-sm">
+          <legend class="field-label">{t('form.clientType')}</legend>
+          <div class="grid grid-cols-2 gap-2 sm:max-w-md">
             <label class:list={chip}>
-              <input type="radio" name="pickup" value="yes" class={radio} />
-              {t('form.yes')}
+              <input
+                type="radio"
+                name="clientType"
+                value="private"
+                class={radio}
+                checked={clientType === 'private'}
+              />
+              {t('form.private')}
             </label>
             <label class:list={chip}>
-              <input type="radio" name="pickup" value="no" class={radio} checked />
-              {t('form.no')}
+              <input
+                type="radio"
+                name="clientType"
+                value="company"
+                class={radio}
+                checked={clientType === 'company'}
+              />
+              {t('form.company')}
             </label>
           </div>
         </fieldset>
-      </div>
-      <div class="lead-js-only mt-5">
-        <button type="button" class="btn btn-primary btn-lg w-full sm:w-auto" data-next>
-          {t('form.next')}
-          <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
-        </button>
-      </div>
-    </fieldset>
-  )}
-
-  <fieldset class="lead-step mt-6" data-step="2">
-    {!isEquipment && (
-      <legend class:list={['lead-step-title text-sm font-semibold tracking-wide uppercase', muted]}>
-        {t('form.step2')}
-      </legend>
-    )}
-    <div class="mt-3 grid gap-4 sm:grid-cols-2">
-      <div>
-        <label class="field-label" for={id('phone')}>
-          {t('form.phone')}{' '}
-          <span aria-hidden="true" class="text-copper">
-            *
-          </span>
-        </label>
-        <input
-          class="field tabular"
-          id={id('phone')}
-          name="phone"
-          type="tel"
-          inputmode="tel"
-          autocomplete="tel"
-          placeholder="+38 (0__) ___ __ __"
-          pattern="\+38 \(0\d{2}\) \d{3} \d{2} \d{2}"
-          maxlength="19"
-          required
-          aria-describedby={`${id('phone-error')} ${id('phone-hint')}`}
-          data-phone-mask
-        />
-        <p id={id('phone-error')} class="field-error mt-1.5" data-phone-error hidden></p>
-        <p id={id('phone-hint')} class:list={['mt-1 text-sm', muted]}>
-          {t('form.phoneHint')}
-        </p>
-      </div>
-      <div>
-        <label class="field-label" for={id('name')}>
-          {t('form.name')}
-        </label>
-        <input class="field" id={id('name')} name="name" type="text" autocomplete="name" maxlength="80" />
-      </div>
-
-      <fieldset class="sm:col-span-2">
-        <legend class="field-label">{t('form.clientType')}</legend>
-        <div class="grid grid-cols-2 gap-2 sm:max-w-md">
-          <label class:list={chip}>
-            <input
-              type="radio"
-              name="clientType"
-              value="private"
-              class={radio}
-              checked={clientType === 'private'}
-            />
-            {t('form.private')}
-          </label>
-          <label class:list={chip}>
-            <input
-              type="radio"
-              name="clientType"
-              value="company"
-              class={radio}
-              checked={clientType === 'company'}
-            />
-            {t('form.company')}
-          </label>
-        </div>
-      </fieldset>
-      <div class="sm:col-span-2" data-company-field>
-        <label class="field-label" for={id('company')}>
-          {t('form.companyName')}
-        </label>
-        <input
-          class="field"
-          id={id('company')}
-          name="company"
-          type="text"
-          autocomplete="organization"
-          maxlength="150"
-        />
-      </div>
-      {isEquipment && (
-        <div class="sm:col-span-2">
-          <label class="field-label" for={id('city')}>
-            {t('form.city')}
+        <div class="sm:col-span-2" data-company-field>
+          <label class="field-label" for={id('company')}>
+            {t('form.companyName')}
           </label>
           <input
             class="field"
-            id={id('city')}
-            name="city"
+            id={id('company')}
+            name="company"
             type="text"
-            autocomplete="address-level2"
-            maxlength="120"
-            placeholder={t('form.cityPlaceholder')}
+            autocomplete="organization"
+            maxlength="150"
           />
         </div>
-      )}
-      <div class="sm:col-span-2">
-        <label class="field-label" for={id('comment')}>
-          {t('form.comment')}
-        </label>
-        <textarea
-          class="field min-h-24"
-          id={id('comment')}
-          name="comment"
-          rows="3"
-          maxlength="1000"
-          placeholder={t('form.commentPlaceholder')}
-        ></textarea>
+        {isEquipment && (
+          <div class="sm:col-span-2">
+            <label class="field-label" for={id('city')}>
+              {t('form.city')}
+            </label>
+            <input
+              class="field"
+              id={id('city')}
+              name="city"
+              type="text"
+              autocomplete="address-level2"
+              maxlength="120"
+              placeholder={t('form.cityPlaceholder')}
+            />
+          </div>
+        )}
+        <div class="sm:col-span-2">
+          <label class="field-label" for={id('comment')}>
+            {t('form.comment')}
+          </label>
+          <textarea
+            class="field min-h-24"
+            id={id('comment')}
+            name="comment"
+            rows="3"
+            maxlength="1000"
+            placeholder={t('form.commentPlaceholder')}
+          ></textarea>
+        </div>
       </div>
-    </div>
 
-    {TURNSTILE_SITEKEY && (
-      <>
-        <div class="cf-turnstile mt-4" data-sitekey={TURNSTILE_SITEKEY} data-language={lang} />
-        <script is:inline async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js" />
-      </>
-    )}
-    <p class="form-error mt-4" data-form-error role="alert" hidden></p>
-
-    <div class="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center">
-      {!isEquipment && (
-        <button type="button" class="btn btn-ghost lead-js-only order-2 sm:order-none" data-back>
-          <Icon name="lucide:arrow-left" class="size-5" aria-hidden="true" />
-          {t('form.back')}
-        </button>
+      {TURNSTILE_SITEKEY && (
+        <>
+          <div class="cf-turnstile mt-4" data-sitekey={TURNSTILE_SITEKEY} data-language={lang} />
+          <script is:inline async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js" />
+        </>
       )}
-      <button type="submit" class="btn btn-primary btn-lg" data-submit>
-        <Icon name="lucide:send" class="size-5" aria-hidden="true" data-icon-idle="" />
-        <Icon
-          name="lucide:loader-circle"
-          class="size-5 animate-spin motion-reduce:animate-none"
-          aria-hidden="true"
-          data-icon-busy=""
-          {...{ hidden: true }}
-        />
-        <span data-submit-text>{t('form.submit')}</span>
-      </button>
-    </div>
-    <p class:list={['mt-4 text-sm', muted]}>
-      {t('form.consent')}{' '}
-      <a class="link" href={localizePath('/terms', lang)}>
-        {t('form.consentLink')}
-      </a>
-      .
-    </p>
-  </fieldset>
-
-  <div
-    class="mt-5 hidden items-start gap-3 rounded-xl p-4 data-[state=success]:flex data-[state=success]:bg-success/12 data-[state=success]:text-success data-[state=test]:flex data-[state=test]:bg-copper/12 data-[state=test]:text-copper-ink"
-    data-success
-    role="status"
-    aria-live="polite"
-  >
-    <Icon name="lucide:circle-check" class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-    <p class:list={['font-semibold', dark ? 'text-white' : 'text-graphite']} data-success-text></p>
-  </div>
-
-  {showMessengers && (
-    <div class:list={['mt-6 border-t pt-5', dark ? 'border-white/10' : 'border-graphite/10']}>
-      <p class:list={['text-sm', muted]}>{t('form.orMessenger')}</p>
-      <div class="mt-3 flex flex-wrap gap-2">
+      <p class="form-error mt-4" data-form-error role="alert" hidden></p>
+      <!-- Збій на сервері або мережі: готові посилання, щоб клієнт не пішов ні з чим -->
+      <div class="mt-3 flex flex-wrap gap-2" data-form-fallback hidden>
+        <a href={phoneHref} class="btn btn-primary btn-sm">
+          <Icon name="lucide:phone" class="size-4" aria-hidden="true" />
+          {t('form.call')}
+        </a>
         <a href={viberHref(site.socials.viber)} class="btn btn-viber btn-sm">
           <Icon name="lucide:message-circle" class="size-4" aria-hidden="true" />
           Viber
@@ -390,21 +400,79 @@ const chip = [
           <Icon name="lucide:send" class="size-4" aria-hidden="true" />
           Telegram
         </a>
-        <a
-          href={whatsappHref(site.socials.whatsapp)}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="btn btn-whatsapp btn-sm"
-          data-after-success
-          hidden
-        >
-          <Icon name="lucide:message-square" class="size-4" aria-hidden="true" />
-          WhatsApp
-        </a>
       </div>
+
+      <div class="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center">
+        {!isEquipment && (
+          <button type="button" class="btn btn-ghost lead-js-only order-2 sm:order-none" data-back>
+            <Icon name="lucide:arrow-left" class="size-5" aria-hidden="true" />
+            {t('form.back')}
+          </button>
+        )}
+        <button type="submit" class="btn btn-primary btn-lg" data-submit>
+          <Icon name="lucide:send" class="size-5" aria-hidden="true" data-icon-idle="" />
+          <Icon
+            name="lucide:loader-circle"
+            class="size-5 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+            data-icon-busy=""
+            {...{ hidden: true }}
+          />
+          <span data-submit-text>{t('form.submit')}</span>
+        </button>
+      </div>
+      <p class:list={['mt-4 text-sm', muted]}>
+        {t('form.consent')}{' '}
+        <a class="link" href={localizePath('/terms', lang)}>
+          {t('form.consentLink')}
+        </a>
+        .
+      </p>
+    </fieldset>
+
+    <div
+      class="mt-5 hidden items-start gap-3 rounded-xl p-4 data-[state=success]:flex data-[state=success]:bg-success/12 data-[state=success]:text-success data-[state=test]:flex data-[state=test]:bg-copper/12 data-[state=test]:text-copper-ink"
+      data-success
+      role="status"
+      aria-live="polite"
+    >
+      <Icon name="lucide:circle-check" class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+      <p class:list={['font-semibold', dark ? 'text-white' : 'text-graphite']} data-success-text></p>
     </div>
-  )}
-</form>
+
+    {showMessengers && (
+      <div class:list={['mt-6 border-t pt-5', dark ? 'border-white/10' : 'border-graphite/10']}>
+        <p class:list={['text-sm', muted]}>{t('form.orMessenger')}</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <a href={viberHref(site.socials.viber)} class="btn btn-viber btn-sm">
+            <Icon name="lucide:message-circle" class="size-4" aria-hidden="true" />
+            Viber
+          </a>
+          <a
+            href={telegramHref(site.socials.telegram)}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-telegram btn-sm"
+          >
+            <Icon name="lucide:send" class="size-4" aria-hidden="true" />
+            Telegram
+          </a>
+          <a
+            href={whatsappHref(site.socials.whatsapp)}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-whatsapp btn-sm"
+            data-after-success
+            hidden
+          >
+            <Icon name="lucide:message-square" class="size-4" aria-hidden="true" />
+            WhatsApp
+          </a>
+        </div>
+      </div>
+    )}
+  </form>
+)}
 
 <script>
   import '~/scripts/lead-form';

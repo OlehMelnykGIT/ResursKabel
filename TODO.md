@@ -2,6 +2,26 @@
 
 Нічого з переліченого не вигадувалося. Там, де даних бракує або вони суперечать одне одному, на сайті стоїть найбезпечніший варіант (або блок прихований), а питання записано тут.
 
+## MVP — лишилось
+
+Мета MVP: сайт на Vercel приймає заявки й показує ціни з таблиці. Код готовий; лишились дії людини (покроково — README, розділи 7 і 9).
+
+1. [ ] **Vercel → Environment Variables** (Production, Preview, Development — однаково): `PUBLIC_GAS_URL`, `PUBLIC_FORM_KEY` → Redeploy. Без них `build:vercel` тепер падає (так задумано).
+2. [ ] **Deploy Hook** (гілка `main`) → Script Properties `VERCEL_DEPLOY_HOOK` → `checkConfig()` ✅.
+3. [ ] **GitHub:** секрет `PUBLIC_GAS_URL` (для job `smoke`); правило для `main` — лише PR з зеленим CI (README, розділ 7, п. 5).
+4. [ ] **Злити гілку `apps-script-crm` у `main`** через PR, коли CI зелений → деплой Production.
+5. [ ] `npm run verify:live` проти https://resers-kabel.vercel.app і чек-лист «Після підключення» (README, розділ 9): заявка з телефона з 2–3 фото, зміна ціни з телефона, `generate_lead` у DebugView, «Виконання» без помилок; через 2–3 дні — час тригерів за добу.
+6. [ ] Тестові рядки `[SMOKE]` і заявку з п. 5 — статус «Спам» (smoke уже так пишеться); за бажанням видалити рядки руками.
+
+## Після MVP
+
+- **`PUBLIC_SITE_ENV=production`** (зняти `noindex`): заголовок `X-Robots-Tag` стоїть у `vercel.json`, який Vercel читає **до** збірки й який генерує `scripts/build-vercel.ts` для всіх середовищ разом. Перемикач за змінною — це окремий конфіг для production або `vercel.ts`, а не 10 рядків. Робити разом із перенесенням домену resurskabel.com.ua і переходом із тарифу Hobby (некомерційний) на Pro.
+- **`verify:live` у CI** окремим job на `deployment_status` від Vercel GitHub integration (зараз — вручну за чек-листом).
+- **Turnstile:** ключі Cloudflare → `PUBLIC_TURNSTILE_SITEKEY` (Vercel) і `TURNSTILE_SECRET` (Script Properties). Код є.
+- **«Зараз працюємо»** з `?action=status` (графік у таблиці), коли власник підтвердить графік (`HOURS_CONFIRMED`).
+- Скрипт `test:e2e:local`, що сам збирає без бойових змінних (зараз — команда в README, розділ 8).
+- Перехід на KeyCRM, якщо заявок > 50–80/міс. (мапінг полів — `apps-script/TODO.md`).
+
 ## Від власника
 
 ### Потрібно до запуску
@@ -48,9 +68,9 @@
 
 ## Перед заливкою
 
-25. Розгорнути Apps Script (`apps-script/README.md`), заповнити властивості, імпортувати прайс. Перевірити на **тестовій копії** таблиці: `testPrices_`, `testLead_`.
-26. На Vercel задати `PUBLIC_GAS_URL` (для прев'ю — тестова таблиця) і Deploy Hook; надіслати тестову заявку з фото з <https://resers-kabel.vercel.app>: рядок у таблиці, папка з фото на Диску, повідомлення в Telegram, кнопка «Беру» записує відповідального.
-27. У `.env` — бойовий `PUBLIC_GAS_URL`; `npm run build:hosting` без помилок (збірка, `.htaccess`, Apache-тест, `/dev` у збірці немає).
+25. Apps Script розгорнуто й прив'язано до «Ресурс Кабель — CRM»; оновлення — лише `npm run gas:push`. Середовище одне (та сама таблиця для Vercel і хостингу); тестова копія — лише для `runTests`.
+26. Vercel — див. «MVP — лишилось».
+27. У `.env.local` — бойові `PUBLIC_GAS_URL` і `PUBLIC_FORM_KEY`; `npm run build:hosting` без помилок (збірка, `.htaccess`, Apache-тест, `/dev` у збірці немає).
 28. Бекап поточного сайту в панелі Ukraine.com.ua. Далі заливка за README, розділ 5.
 
 ## Після заливки

@@ -78,7 +78,11 @@ test.describe('Форма заявки', () => {
     await page.route(`${MOCK}**`, async (route) => {
       contentType = route.request().headers()['content-type'] ?? '';
       body = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"id":"RK-2026-0001"}',
+      });
     });
 
     await page.goto('/?utm_source=google&utm_medium=cpc&utm_campaign=kabel');
@@ -101,27 +105,55 @@ test.describe('Форма заявки', () => {
 
     await expect(form.locator('[data-success]')).toContainText('Дякуємо');
     expect(contentType).toContain('text/plain');
+    // Тіло — контракт API (apps-script/README.md → «Контракт API»)
     const b = body as unknown as {
+      action: string;
+      key: string;
+      hp: string;
       phone: string;
       group: string;
-      groupName: string;
       city: string;
-      pickup: string;
-      utm_source: string;
-      utm_campaign: string;
+      pickup: boolean;
+      type: string;
+      utm: Record<string, string>;
       lang: string;
       page: string;
-      photos: { name: string; type: string; size: number; data: string }[];
+      photos: { name: string; mime: string; data: string }[];
     };
-    expect(b.phone).toBe('+38 (050) 111 22 33');
+    expect(b.action).toBe('lead');
+    expect(typeof b.key).toBe('string');
+    expect(b.hp).toBe('');
+    expect(b.phone).toBe('+380501112233');
     expect(b.group).toBe('pryiom-kolorovykh-metaliv');
-    expect(b.groupName).toBeTruthy();
     expect(b.city).toBe('Бровари');
-    expect(b.pickup).toBe('yes');
-    expect(b.utm_source).toBe('google');
-    expect(b.utm_campaign).toBe('kabel');
+    expect(b.pickup).toBe(true);
+    expect(b.type).toBe('person');
+    expect(b.utm).toEqual({ source: 'google', medium: 'cpc', campaign: 'kabel', term: '', content: '' });
     expect(b.lang).toBe('uk');
     expect(b.page).toBe('/price');
+    expect(b.photos[0]!.mime).toBe('image/jpeg');
+    expect(Object.keys(b).sort()).toEqual([
+      'action',
+      'city',
+      'comment',
+      'company',
+      'group',
+      'hp',
+      'key',
+      'lang',
+      'name',
+      'page',
+      'phone',
+      'photos',
+      'pickup',
+      'product',
+      'referrer',
+      'submissionId',
+      'turnstile',
+      'type',
+      'utm',
+      'weight',
+    ]);
 
     // Фото стиснуте: довша сторона ≤ 1600 px, JPEG, менше за оригінал
     expect(b.photos).toHaveLength(1);
@@ -137,7 +169,7 @@ test.describe('Форма заявки', () => {
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: '{"ok":false,"error":"rate_limited"}',
+        body: '{"ok":false,"error":"server"}',
       }),
     );
     await page.goto('/ru/price');
@@ -148,7 +180,78 @@ test.describe('Форма заявки', () => {
     await form.locator('[data-submit]').click();
     await expect(form.locator('[data-form-error]')).toBeVisible();
     await expect(form.locator('[data-form-error]')).toContainText('Не удалось');
+    // Готові посилання: подзвонити, Viber, Telegram
+    const fb = form.locator('[data-form-fallback]');
+    await expect(fb).toBeVisible();
+    await expect(fb.locator('a[href^="tel:+380"]')).toBeVisible();
+    await expect(fb.locator('a[href^="viber://"]')).toBeVisible();
+    await expect(fb.locator('a[href*="t.me"]')).toBeVisible();
     await expect(page).toHaveURL(/\/ru\/price$/);
+  });
+
+  test('збій мережі — ті самі посилання; помилка телефону їх не показує', async ({ page }) => {
+    let mode: 'abort' | 'phone' = 'abort';
+    await page.route(`${MOCK}**`, (route) =>
+      mode === 'abort'
+        ? route.abort('failed')
+        : route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: '{"ok":false,"error":"phone"}',
+          }),
+    );
+    await page.goto('/price');
+    const form = pageForm(page);
+    await form.evaluate((f, url) => ((f as HTMLFormElement).dataset.endpoint = url), MOCK);
+    await form.locator('[data-next]').click();
+    await form.locator('input[name=phone]').pressSequentially('671234567');
+    await form.locator('[data-submit]').click();
+    await expect(form.locator('[data-form-fallback]')).toBeVisible();
+    await expect(form.locator('[data-submit]')).toBeEnabled();
+    mode = 'phone';
+    await form.locator('[data-submit]').click();
+    await expect(form.locator('[data-phone-error]')).toBeVisible();
+    await expect(form.locator('[data-form-fallback]')).toBeHidden();
+  });
+
+  test('поки йде запит — «Надсилаємо… до 30 секунд», кнопка неактивна', async ({ page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    await page.route(`${MOCK}**`, async (route) => {
+      await gate;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"id":"RK-2026-0001"}',
+      });
+    });
+    await page.goto('/price');
+    const form = pageForm(page);
+    await form.evaluate((f, url) => ((f as HTMLFormElement).dataset.endpoint = url), MOCK);
+    await form.locator('[data-next]').click();
+    await form.locator('input[name=phone]').pressSequentially('671234567');
+    await form.locator('[data-submit]').click();
+    await expect(form.locator('[data-submit]')).toBeDisabled();
+    await expect(form.locator('[data-submit-text]')).toContainText('до 30 секунд');
+    release();
+    await expect(form.locator('[data-success]')).toContainText('Дякуємо');
+  });
+
+  test('коди помилок API: rate і phone — свої повідомлення', async ({ page }) => {
+    let reply = '{"ok":false,"error":"rate"}';
+    await page.route(`${MOCK}**`, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: reply }),
+    );
+    await page.goto('/price');
+    const form = pageForm(page);
+    await form.evaluate((f, url) => ((f as HTMLFormElement).dataset.endpoint = url), MOCK);
+    await form.locator('[data-next]').click();
+    await form.locator('input[name=phone]').pressSequentially('671234567');
+    await form.locator('[data-submit]').click();
+    await expect(form.locator('[data-form-error]')).toContainText('кілька заявок');
+    reply = '{"ok":false,"error":"phone"}';
+    await form.locator('[data-submit]').click();
+    await expect(form.locator('[data-phone-error]')).toBeVisible();
   });
 
   test('без JavaScript усі поля видно одразу', async ({ browser }) => {

@@ -1,0 +1,58 @@
+# Перевірки на push і PR у main. Злиття в main — лише з зеленим CI (README → «Як ми перевіряємо зміни»).
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
+
+jobs:
+  check:
+    name: check + e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Без PUBLIC_GAS_URL: збірка в тестовому режимі з content/prices.json (e2e мокають Apps Script)
+      - run: npm run check
+      - name: Playwright e2e (моки GAS)
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
+
+  smoke:
+    name: smoke (живий Apps Script, лише GET)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: npm run smoke
+        env:
+          PUBLIC_GAS_URL: ${{ secrets.PUBLIC_GAS_URL }}
+        run: |
+          if [ -z "$PUBLIC_GAS_URL" ]; then
+            echo "::error::Немає секрету PUBLIC_GAS_URL (GitHub → Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+          npm run smoke

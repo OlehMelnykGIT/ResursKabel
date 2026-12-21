@@ -20,6 +20,9 @@ const visible = data.items.filter((i) => i.visible);
 /** Дата оновлення цін, «РРРР-ММ-ДД». */
 export const pricesUpdatedAt = data.updatedAt;
 
+/** Повний час оновлення (ISO), якщо прайс прийшов із таблиці; інакше — порожньо. */
+export const pricesUpdatedAtIso = data.updatedAtIso ?? '';
+
 /** Чи старі ціни на момент збірки (у браузері перевіряється ще раз). */
 export const pricesStaleAtBuild = isStale(data.updatedAt);
 

@@ -11,6 +11,22 @@ const CABLE = '/service/pryiom-kabeliu';
 const row = (page: Page, id: string) => page.locator(`main [data-price-id="${id}"]`).first();
 const stale = (page: Page) => page.locator('[data-prices-stale]').first();
 
+type Item = { id: string; price: number | null; price_from: number | null; price_to: number | null } & Record<
+  string,
+  unknown
+>;
+/** Внутрішній формат (content/prices.json) → відповідь Apps Script за контрактом API. */
+const toApi = (items: Item[], updatedAt: string) => ({
+  ok: true,
+  updatedAt,
+  groups: [],
+  items: items.map(({ price_from, price_to, visible: _v, ...i }) => ({
+    ...i,
+    priceFrom: price_from,
+    priceTo: price_to,
+  })),
+});
+
 async function withGas(page: Page, body: unknown, status = 200) {
   await page.addInitScript((url) => ((window as { rkGasUrl?: string }).rkGasUrl = url), MOCK);
   await page.route(`${MOCK}?action=prices`, (r) =>
@@ -50,7 +66,7 @@ test.describe('Прайс', () => {
         note: { uk: 'За аналізом', ru: 'По анализу' },
       },
     );
-    await withGas(page, { ok: true, updatedAt: '2030-01-01', items });
+    await withGas(page, toApi(items, '2030-01-01T09:30:00+02:00'));
     await page.goto(CABLE);
     await expect(row(page, 'cable-01').locator('[data-price-cell]')).toHaveText('95–200 грн/кг');
     await expect(row(page, 'cable-02').locator('[data-price-cell]')).toHaveText('За аналізом');
@@ -59,11 +75,13 @@ test.describe('Прайс', () => {
   });
 
   test('помилка або старіша дата з таблиці — лишаються ціни зі збірки', async ({ page }) => {
-    await withGas(page, {
-      ok: true,
-      updatedAt: '2020-01-01',
-      items: built.items.map((i: object) => ({ ...i, price: 1, price_from: null, price_to: null })),
-    });
+    await withGas(
+      page,
+      toApi(
+        built.items.map((i: Item) => ({ ...i, price: 1, price_from: null, price_to: null })),
+        '2020-01-01T09:30:00+02:00',
+      ),
+    );
     await page.goto('/ru' + CABLE);
     await page.waitForTimeout(2500);
     await expect(row(page, 'cable-01').locator('[data-price-cell]')).toHaveText('80–200 грн/кг');

@@ -1,0 +1,24 @@
+/**
+ * Змінні для скриптів у Node (Astro/Vite завантажує їх для збірки сам).
+ * Пріоритет: змінні середовища (Vercel, CI) → .env.local (`npx vercel env pull .env.local`) → .env.
+ * process.loadEnvFile не перезаписує вже задані змінні, тому .env.local читається першим.
+ */
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export const ROOT = resolve(import.meta.dirname, '../..');
+
+export function loadEnv(): void {
+  for (const f of ['.env.local', '.env']) {
+    const p = resolve(ROOT, f);
+    if (existsSync(p)) process.loadEnvFile(p);
+  }
+}
+
+export const env = (k: string): string => (process.env[k] ?? '').trim();
+
+/** URL web app: https://script.google.com/macros/s/<ID розгортання>/exec */
+export const GAS_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/([\w-]+)\/exec$/;
+
+export const withAction = (url: string, action: string) =>
+  `${url}${url.includes('?') ? '&' : '?'}action=${action}`;
