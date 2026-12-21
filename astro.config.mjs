@@ -4,6 +4,10 @@ import tailwindcss from '@tailwindcss/vite';
 import sitemap from '@astrojs/sitemap';
 import icon from 'astro-icon';
 import { readFileSync } from 'node:fs';
+import { applyEnvAliases } from './scripts/lib/env-aliases.mjs';
+
+// GAS_URL / FORM_KEY без префікса (Vercel) → PUBLIC_*, до того як Vite збере import.meta.env
+applyEnvAliases();
 
 const SITE = 'https://resurskabel.com.ua';
 /** `astro dev` (а не build/preview/check) */

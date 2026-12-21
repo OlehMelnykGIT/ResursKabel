@@ -191,10 +191,10 @@ Vercel — тимчасовий показ і бойовий стенд форм
    - `PUBLIC_FORM_KEY` — те саме значення, що `FORM_KEY` у Script Properties;
    - `PUBLIC_TURNSTILE_SITEKEY` — лише якщо ввімкнено Turnstile.
 
-   Потім Deployments → останній → Redeploy.
+   Можна й без префікса — `GAS_URL`, `FORM_KEY`, `TURNSTILE_SITEKEY`, `FORM_DISABLED` (якщо Vercel не пропускає `PUBLIC_*`): збірка сама копіює їх у `PUBLIC_*` (`scripts/lib/env-aliases.mjs`), у лозі `check-env` буде «задано (з GAS_URL)». Потім Deployments → останній → Redeploy.
 2. **Локально:** `npx vercel login` → `npx vercel link` → `npx vercel env pull .env.local`. Файли `.env*` (крім `.env.example`) — у `.gitignore`.
 3. **Deploy Hook:** Vercel → Settings → Git → Deploy Hooks → назва `sheet`, гілка `main` → Create → скопіюйте URL → Apps Script → Налаштування проєкту → Властивості скрипту → `VERCEL_DEPLOY_HOOK`. Перевірка: меню таблиці «Ресурс Кабель» → «Перевірити налаштування» (`checkConfig()`), рядок Deploy Hook має бути ✅.
-4. **GitHub Secrets** (для CI): GitHub → Settings → Secrets and variables → Actions → New repository secret → `PUBLIC_GAS_URL`.
+4. **GitHub Secrets** (для CI): GitHub → Settings → Secrets and variables → Actions → New repository secret → `GAS_URL` (або `PUBLIC_GAS_URL`) = URL web app.
 5. **Захист `main`:** GitHub → Settings → Branches → Add branch ruleset (або «Add rule») → `main` → «Require a pull request before merging» + «Require status checks to pass» → `check + e2e` і `smoke (живий Apps Script, лише GET)` → Save. (Не ввімкнено — це робить власник репозиторію.)
 
 ## 8. Як ми перевіряємо зміни

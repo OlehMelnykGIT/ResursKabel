@@ -49,10 +49,10 @@ jobs:
       - run: npm ci
       - name: npm run smoke
         env:
-          PUBLIC_GAS_URL: ${{ secrets.PUBLIC_GAS_URL }}
+          PUBLIC_GAS_URL: ${{ secrets.PUBLIC_GAS_URL || secrets.GAS_URL }}
         run: |
           if [ -z "$PUBLIC_GAS_URL" ]; then
-            echo "::error::Немає секрету PUBLIC_GAS_URL (GitHub → Settings → Secrets and variables → Actions)"
+            echo "::error::Немає секрету GAS_URL або PUBLIC_GAS_URL (GitHub → Settings → Secrets and variables → Actions → New repository secret)"
             exit 1
           fi
           npm run smoke
