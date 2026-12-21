@@ -400,3 +400,40 @@ function alert_(msg) {
     console.log(msg);
   }
 }
+
+// ---- Формули в правилах перевірки, умовному форматуванні й фільтрах ----
+// Їх Google розбирає в локалі таблиці: в українській (як і в більшості європейських) аргументи
+// розділяються «;», в англійській — «,». Те саме з setFormula(): у таблиці з українською локаллю
+// формули з «,» дають #ERROR!. Тому всі формули в коді пишемо з «,» і пропускаємо через lf_().
+let LOCALE_SEMICOLON_ = null;
+function localeUsesSemicolon_() {
+  if (LOCALE_SEMICOLON_ === null) {
+    let loc = 'en_US';
+    try {
+      loc = String(ss_().getSpreadsheetLocale() || 'en_US');
+    } catch (e) {
+      /* без таблиці — як en_US */
+    }
+    // Мови, де десятковий розділювач — крапка, а отже аргументи формул — через кому.
+    LOCALE_SEMICOLON_ = !/^(en|ja|zh|ko|th|he|iw|hi|ms|fil|tl|sw|ga|my|km|lo)(_|$)/i.test(loc);
+  }
+  return LOCALE_SEMICOLON_;
+}
+/** Формула з «,» → у формі для локалі таблиці (коми поза рядками в лапках стають «;»). */
+function lf_(formula) {
+  if (!localeUsesSemicolon_()) return formula;
+  let out = '',
+    inStr = false;
+  for (let i = 0; i < formula.length; i++) {
+    const ch = formula.charAt(i);
+    if (ch === '"') inStr = !inStr;
+    out += !inStr && ch === ',' ? ';' : ch;
+  }
+  return out;
+}
+/** lf_ для двовимірного масиву формул (setFormulas). */
+function lfAll_(rows) {
+  return rows.map(function (r) {
+    return r.map(lf_);
+  });
+}

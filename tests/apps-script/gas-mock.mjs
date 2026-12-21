@@ -302,7 +302,7 @@ export function formatDate(d, tz, pattern) {
  * Середовище: таблиця, властивості, кеш, Drive, мережа.
  * fetchHandler(url, opts) → {code, body} — відповіді Telegram/Vercel/Turnstile.
  */
-export function makeEnv({ props = {}, fetchHandler, order = 'alpha' } = {}) {
+export function makeEnv({ props = {}, fetchHandler, order = 'alpha', locale = 'en_US' } = {}) {
   let nextSheetId = 100;
   const sheets = new Map();
   const named = new Map();
@@ -314,6 +314,7 @@ export function makeEnv({ props = {}, fetchHandler, order = 'alpha' } = {}) {
     setNamedRange: (n, r) => named.set(n, r),
     getRangeByName: (n) => named.get(n) ?? null,
     getId: () => 'SS_ID',
+    getSpreadsheetLocale: () => locale,
     getUrl: () => 'https://docs.google.com/spreadsheets/d/SS_ID/edit',
     getName: () => 'Ресурс Кабель — CRM',
     setActiveSheet: () => ss,

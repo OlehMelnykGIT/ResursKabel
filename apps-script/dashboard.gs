@@ -36,14 +36,16 @@ function setupDashboard_(ss) {
     months.push(['=TEXT(EDATE(DATE(YEAR(TODAY()),MONTH(TODAY()),1),-' + i + '),"yyyy-mm")']);
     weeks.push(['=TEXT(TODAY()-WEEKDAY(TODAY(),3)-' + 7 * i + ',"yyyy-mm-dd")']);
   }
-  sh.getRange('X2:X13').setFormulas(months);
-  sh.getRange('Y2:Y13').setFormulas(weeks);
-  sh.getRange('Z2:Z5').setFormulas([
-    ['=DATE(VALUE(LEFT($B$2,4)),VALUE(RIGHT($B$2,2)),1)'],
-    ['=EDATE($Z$2,1)'],
-    ['=DATE(VALUE(LEFT($B$3,4)),VALUE(MID($B$3,6,2)),VALUE(RIGHT($B$3,2)))'],
-    ['=$Z$4+7'],
-  ]);
+  sh.getRange('X2:X13').setFormulas(lfAll_(months));
+  sh.getRange('Y2:Y13').setFormulas(lfAll_(weeks));
+  sh.getRange('Z2:Z5').setFormulas(
+    lfAll_([
+      ['=DATE(VALUE(LEFT($B$2,4)),VALUE(RIGHT($B$2,2)),1)'],
+      ['=EDATE($Z$2,1)'],
+      ['=DATE(VALUE(LEFT($B$3,4)),VALUE(MID($B$3,6,2)),VALUE(RIGHT($B$3,2)))'],
+      ['=$Z$4+7'],
+    ]),
+  );
 
   // ---- Вибір періоду ----
   sh.getRange('A1').setValue('Дашборд «Ресурс Кабель»').setFontSize(16).setFontWeight('bold');
@@ -267,8 +269,8 @@ function setupDashboard_(ss) {
       sh.getRange(row, 1, 1, 3).setFontWeight('bold').setBackground('#d9e2f3');
       return;
     }
-    sh.getRange(row, 2).setFormula(r[1]('B'));
-    sh.getRange(row, 3).setFormula(r[1]('C'));
+    sh.getRange(row, 2).setFormula(lf_(r[1]('B')));
+    sh.getRange(row, 3).setFormula(lf_(r[1]('C')));
     sh.getRange(row, 2, 1, 2).setNumberFormat(r[2]);
   });
   // Перевірка, що посилання на рядки в формулах частки збігаються (12 = «Нова», 14 = «Оцінено і далі», 16 = «Оплачено», 24/26 = угоди/сума).
@@ -354,7 +356,7 @@ function setupDashboard_(ss) {
   blocks.forEach(function (b) {
     const a = sh.getRange(b[0]);
     a.setValue(b[1]).setFontWeight('bold');
-    a.offset(1, 0).setFormula(b[2]);
+    a.offset(1, 0).setFormula(lf_(b[2]));
   });
 
   // ---- Таблиці для графіків ----
@@ -393,7 +395,7 @@ function setupDashboard_(ss) {
     });
     t1.push(row);
   }
-  sh.getRange(T1 + 1, 1, 12, sources.length + 1).setFormulas(t1);
+  sh.getRange(T1 + 1, 1, 12, sources.length + 1).setFormulas(lfAll_(t1));
   sh.getRange(T1 + 1, 1, 12, 1).setNumberFormat('dd.mm');
 
   // 2) Воронка (місяць)
@@ -438,7 +440,7 @@ function setupDashboard_(ss) {
         ',"Оплачено")/1000',
     ]);
   }
-  sh.getRange(T3 + 1, 1, 12, 2).setFormulas(t3);
+  sh.getRange(T3 + 1, 1, 12, 2).setFormulas(lfAll_(t3));
   sh.getRange(T3 + 1, 1, 12, 1).setNumberFormat('mm.yyyy');
   sh.getRange(T3 + 1, 2, 12, 1).setNumberFormat('0.00');
 

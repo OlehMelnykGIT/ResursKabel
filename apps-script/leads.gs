@@ -226,15 +226,17 @@ function writeLead_(lead) {
     sh.getRange(2, 1, 1, cols.length).setValues([row]);
     if (!isEq)
       sh.getRange(2, LC.respMin).setFormulaR1C1(
-        '=IF(AND(ISNUMBER(RC' +
-          LC.taken +
-          '),ISNUMBER(RC' +
-          LC.created +
-          ')),ROUND((RC' +
-          LC.taken +
-          '-RC' +
-          LC.created +
-          ')*1440),"")',
+        lf_(
+          '=IF(AND(ISNUMBER(RC' +
+            LC.taken +
+            '),ISNUMBER(RC' +
+            LC.created +
+            ')),ROUND((RC' +
+            LC.taken +
+            '-RC' +
+            LC.created +
+            ')*1440),"")',
+        ),
       );
     SpreadsheetApp.flush();
   });
@@ -268,7 +270,7 @@ function savePhotos_(lead, photos) {
     const row = findRowById_(sh, lead.id);
     if (row)
       sh.getRange(row, isEq ? EC.photos : LC.photos).setFormula(
-        '=HYPERLINK("' + lead.folderUrl + '","📁 ' + photos.length + ' фото")',
+        lf_('=HYPERLINK("' + lead.folderUrl + '","📁 ' + photos.length + ' фото")'),
       );
   });
 }

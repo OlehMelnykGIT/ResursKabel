@@ -27,19 +27,63 @@ function onOpen() {
 function setup() {
   withLock_(function () {
     const ss = ss_();
-    ss.setSpreadsheetTimeZone(TZ);
-    ss.setSpreadsheetLocale('uk_UA');
-    ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.ON_CHANGE_AND_MINUTE);
+    if (!ss)
+      throw new Error(
+        "Скрипт не прив'язаний до таблиці: відкрийте таблицю → Розширення → Apps Script і запускайте setup звідти.",
+      );
+    // Бажані, але не обов'язкові налаштування: якщо Google відмовить — пишемо в «Журнал» і йдемо далі.
+    const soft = function (label, fn) {
+      try {
+        fn();
+      } catch (e) {
+        log_('WARN', 'setup: ' + label, String((e && e.message) || e));
+      }
+    };
+    soft('часовий пояс', function () {
+      ss.setSpreadsheetTimeZone(TZ);
+    });
+    soft('мова таблиці', function () {
+      ss.setSpreadsheetLocale('uk_UA');
+    });
+    soft('перерахунок щохвилини', function () {
+      ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.ON_CHANGE_AND_MINUTE);
+    });
 
-    setupLog_(ss);
-    setupDict_(ss);
-    setupSettings_(ss);
-    setupLeads_(ss);
-    setupEquip_(ss);
-    setupPrices_(ss);
-    setupPriceHistory_(ss);
-    setupDashboard_(ss);
-    ensureFolders_();
+    // Кожен крок підписаний: у разі помилки видно, на якому аркуші вона сталась.
+    const step = function (label, fn) {
+      try {
+        fn();
+      } catch (e) {
+        throw new Error('setup, крок «' + label + '»: ' + ((e && e.message) || e));
+      }
+    };
+    step('Журнал', function () {
+      setupLog_(ss);
+    });
+    step('Довідники', function () {
+      setupDict_(ss);
+    });
+    step('Налаштування', function () {
+      setupSettings_(ss);
+    });
+    step('Заявки', function () {
+      setupLeads_(ss);
+    });
+    step('Обладнання', function () {
+      setupEquip_(ss);
+    });
+    step('Прайс', function () {
+      setupPrices_(ss);
+    });
+    step('Історія цін', function () {
+      setupPriceHistory_(ss);
+    });
+    step('Дашборд', function () {
+      setupDashboard_(ss);
+    });
+    step('Папки на Drive', function () {
+      ensureFolders_();
+    });
     try {
       setupFilterViews_(ss);
     } catch (e) {
@@ -162,7 +206,7 @@ function applyTable_(sh, cols, headerRow, opts) {
       const L = colLetter_(col);
       rule = SpreadsheetApp.newDataValidation()
         .requireFormulaSatisfied(
-          '=OR(' + L + first + '="",REGEXMATCH(TO_TEXT(' + L + first + '),"^\\+380\\d{9}$"))',
+          lf_('=OR(' + L + first + '="",REGEXMATCH(TO_TEXT(' + L + first + '),"^\\+380\\d{9}$"))'),
         )
         .setAllowInvalid(false)
         .setHelpText('Формат: +380XXXXXXXXX')
@@ -421,7 +465,7 @@ function setupSettings_(ss) {
     .setNumberFormat('@')
     .setDataValidation(
       SpreadsheetApp.newDataValidation()
-        .requireFormulaSatisfied('=OR(B3="",REGEXMATCH(TO_TEXT(B3),"^([01]\\d|2[0-3]):[0-5]\\d$"))')
+        .requireFormulaSatisfied(lf_('=OR(B3="",REGEXMATCH(TO_TEXT(B3),"^([01]\\d|2[0-3]):[0-5]\\d$"))'))
         .setAllowInvalid(false)
         .setHelpText('Час у форматі 08:00 або порожньо')
         .build(),
@@ -430,7 +474,9 @@ function setupSettings_(ss) {
 
   sh.getRange('A11').setValue('Зараз робочий час').setFontWeight('bold');
   sh.getRange('B11').setFormula(
-    '=IFERROR(LET(d,WEEKDAY(NOW(),2),s,INDEX($B$3:$B$9,d),e,INDEX($C$3:$C$9,d),t,MOD(NOW(),1),AND(s<>"",e<>"",t>=TIMEVALUE(s),t<TIMEVALUE(e))),FALSE)',
+    lf_(
+      '=IFERROR(LET(d,WEEKDAY(NOW(),2),s,INDEX($B$3:$B$9,d),e,INDEX($C$3:$C$9,d),t,MOD(NOW(),1),AND(s<>"",e<>"",t>=TIMEVALUE(s),t<TIMEVALUE(e))),FALSE)',
+    ),
   );
   ss.setNamedRange('WORK_OPEN_NOW', sh.getRange('B11'));
   protectWarn_(sh.getRange('A11:B11'), 'формула робочого часу');
@@ -554,7 +600,7 @@ function setupLeads_(ss) {
   const final = 'OR(' + L('status') + '="Оплачено",' + L('status') + '="Відмова",' + L('status') + '="Спам")';
   const cf = function (formula, setter) {
     return setter(
-      SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(formula).setRanges([range]),
+      SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(lf_(formula)).setRanges([range]),
     ).build();
   };
   const rules = [
@@ -621,25 +667,25 @@ function setupEquip_(ss) {
     R = '$' + colLetter_(EC.reason) + '2';
   sh.setConditionalFormatRules([
     SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=AND(' + S + '="Відмова",' + R + '="")')
+      .whenFormulaSatisfied(lf_('=AND(' + S + '="Відмова",' + R + '="")'))
       .setBackground('#f4cccc')
       .setRanges([range])
       .build(),
     SpreadsheetApp.newConditionalFormatRule()
       .whenFormulaSatisfied(
-        '=AND(' + S + '="Нова",ISNUMBER($B2),NOW()-$B2>15/1440,INDIRECT("WORK_OPEN_NOW")=TRUE)',
+        lf_('=AND(' + S + '="Нова",ISNUMBER($B2),NOW()-$B2>15/1440,INDIRECT("WORK_OPEN_NOW")=TRUE)'),
       )
       .setBackground('#e06666')
       .setFontColor('#ffffff')
       .setRanges([range])
       .build(),
     SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=' + S + '="Продано"')
+      .whenFormulaSatisfied(lf_('=' + S + '="Продано"'))
       .setFontColor('#38761d')
       .setRanges([range])
       .build(),
     SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=' + S + '="Відмова"')
+      .whenFormulaSatisfied(lf_('=' + S + '="Відмова"'))
       .setFontColor('#999999')
       .setRanges([range])
       .build(),
@@ -655,7 +701,8 @@ function setupPrices_(ss) {
   ensureHeaders_(sh, PRICE_COLS, PRICE_HEADER_ROW);
   applyTable_(sh, PRICE_COLS, PRICE_HEADER_ROW, { minRows: 300 });
   const title = sh.getRange(1, 1, 1, 6);
-  if (title.isPartOfMerge() === false) title.merge();
+  // Без об'єднання: об'єднана A1:F1 не дає закріпити колонку «Ціна» (setFrozenColumns). Текст і так видно.
+  title.breakApart();
   if (!String(sh.getRange('A1').getValue()).trim()) sh.getRange('A1').setValue('Ціни оновлено: —');
   title.setFontWeight('bold').setFontSize(12).setBackground('#d9ead3').setVerticalAlignment('middle');
   sh.setRowHeight(1, 34);
@@ -679,33 +726,35 @@ function setupPrices_(ss) {
   sh.setConditionalFormatRules([
     SpreadsheetApp.newConditionalFormatRule()
       .whenFormulaSatisfied(
-        '=AND(' +
-          D +
-          '<>"",OR(AND(ISNUMBER(' +
-          B +
-          '),ISNUMBER(' +
-          C +
-          '),' +
-          B +
-          '>' +
-          C +
-          '),' +
-          E +
-          '="",NOT(OR(ISNUMBER(' +
-          A +
-          '),ISNUMBER(' +
-          B +
-          '),ISNUMBER(' +
-          C +
-          '),' +
-          H +
-          '<>""))))',
+        lf_(
+          '=AND(' +
+            D +
+            '<>"",OR(AND(ISNUMBER(' +
+            B +
+            '),ISNUMBER(' +
+            C +
+            '),' +
+            B +
+            '>' +
+            C +
+            '),' +
+            E +
+            '="",NOT(OR(ISNUMBER(' +
+            A +
+            '),ISNUMBER(' +
+            B +
+            '),ISNUMBER(' +
+            C +
+            '),' +
+            H +
+            '<>""))))',
+        ),
       )
       .setBackground('#f4cccc')
       .setRanges([range])
       .build(),
     SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=AND(' + D + '<>"",' + F + '<>TRUE)')
+      .whenFormulaSatisfied(lf_('=AND(' + D + '<>"",' + F + '<>TRUE)'))
       .setFontColor('#999999')
       .setRanges([range])
       .build(),
@@ -798,7 +847,9 @@ function setupFilterViews_(ss) {
         filterSpecs: [
           {
             columnIndex: 0,
-            filterCriteria: { condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: v.f }] } },
+            filterCriteria: {
+              condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: lf_(v.f) }] },
+            },
           },
         ],
       };

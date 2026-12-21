@@ -84,6 +84,23 @@ test('файли завантажуються в будь-якому поряд�
   }
 });
 
+test('формули правил під локаль таблиці: uk_UA → «;», en_US → «,» (коми в лапках не чіпаємо)', () => {
+  const f = '=OR(B3="",REGEXMATCH(TO_TEXT(B3),"^a,b$"))';
+  assert.equal(makeEnv({ locale: 'uk_UA' }).gs.lf_(f), '=OR(B3="";REGEXMATCH(TO_TEXT(B3);"^a,b$"))');
+  assert.equal(makeEnv({ locale: 'en_US' }).gs.lf_(f), f);
+  const e = makeEnv({ locale: 'uk_UA', props: { ENV: 'prod', FORM_KEY: KEY } });
+  e.gs.setup();
+  assert.ok(e.sheets.has('Дашборд'));
+  // формули, які пише скрипт, — теж через «;» (інакше #ERROR! в українській локалі)
+  const open = e.sheets.get('Налаштування').getRange('B11').getFormula();
+  assert.match(open, /^=IFERROR\(LET\(d;WEEKDAY\(NOW\(\);2\);/);
+  const dash = e.sheets.get('Дашборд').getRange('B6').getFormula();
+  assert.ok(dash.includes(';') && !/,(?=(?:[^"]*"[^"]*")*[^"]*$)/.test(dash), dash);
+  const r = e.gs.handleLead_({ action: 'lead', key: KEY, phone: '0501112233', photos: [] });
+  assert.equal(r.ok, true);
+  assert.match(e.sheets.get('Заявки').getRange(2, 17).getFormula(), /^=IF\(AND\(ISNUMBER\(RC16\);/);
+});
+
 test('setup(): аркуші, заголовки «Заявок» A–Z у порядку ТЗ; повторний запуск нічого не ламає', () => {
   const e = env();
   for (const n of [
