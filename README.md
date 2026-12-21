@@ -82,18 +82,20 @@ npm run build:hosting   # те саме + dist/.htaccess + перевірка н
 
 Якщо будь-який крок падає, збірка вважається невдалою: заливати таку не можна.
 
-Перевірки й тести:
+Перевірки й тести (повна схема — розділ 8):
 
-```bash
-npm run preview       # переглянути зібраний dist/ на http://localhost:4321
-npm run test          # усі тести: test:unit + test:gas + test:e2e
-npm run test:unit     # графік «Зараз працюємо» (node:test)
-npm run test:gas      # Apps Script з моками Google API (node:test)
-npm run test:e2e      # сайт у браузері (Playwright; потрібен Google Chrome; перед цим npm run build)
-npm run test:apache   # dist/.htaccess на Apache
-npm run lint          # ESLint
-npm run format        # Prettier
-```
+| Команда | Що робить |
+| --- | --- |
+| `npm run check:fast` | `prettier --check` + `eslint` + `test:unit` (секунди) |
+| `npm run check` | `check:fast` + `test:gas` + `build` (з `astro check` і `check-urls`), ~40 с |
+| `npm run smoke` | живий web app: схема прайсу, статус, час відповіді (лише GET, нічого не пише) |
+| `npm run smoke:lead` | одна заявка `smoke:true` з маленьким JPEG; повтор із тим самим `submissionId` → той самий номер |
+| `npm run verify:live` | розгорнутий сайт (`BASE_URL`, за замовчуванням production): сторінки 200, ціни й дата з таблиці в HTML `/price`, бойова форма, CORS |
+| `npm run gas:push` | `test:gas` → `clasp push` → нова версія **того самого** розгортання (URL `/exec` не змінюється) → `smoke` |
+| `npm run test:e2e` | сайт у браузері з моками Apps Script (Playwright, Google Chrome; перед цим збірка **без** бойових змінних, див. розділ 8) |
+| `npm run test:apache` | `dist/.htaccess` на Apache |
+
+`clasp push` руками не робимо, лише `npm run gas:push`.
 
 ## 4. Форма заявок → Google Таблиця + Telegram
 
@@ -104,13 +106,15 @@ npm run format        # Prettier
 1. Створіть Google Таблицю «Ресурс Кабель — CRM» → **Розширення → Apps Script** → вставте файли `apps-script/*.gs` і `appsscript.json` (або `clasp push`) → запустіть `setup`. Скрипт сам створить усі аркуші, списки, форматування й захист.
 2. **Налаштування проєкту → Властивості скрипту:** `TG_TOKEN`, `TG_CHAT_ID`, `FORM_KEY`, `VERCEL_DEPLOY_HOOK`, `TG_BUTTONS` (`true`/`false`), `ENV=prod`; за бажанням `TURNSTILE_SECRET`, `SITE_URL`. Потім `checkConfig` і `installTriggers`.
 3. **Розгортання → Нове розгортання → Веб-додаток:** «Виконувати від імені: **мене**», «Доступ: **усі**». Скопіюйте URL `…/exec`.
-4. **Vercel → Settings → Environment Variables:** `PUBLIC_GAS_URL` = URL, `PUBLIC_FORM_KEY` = те саме, що `FORM_KEY`. Redeploy. Для збірки на свій хостинг — у `.env`.
+4. **Vercel → Settings → Environment Variables:** `PUBLIC_GAS_URL` = URL, `PUBLIC_FORM_KEY` = те саме, що `FORM_KEY` (розділ 7). Redeploy. Для збірки на свій хостинг — у `.env.local`.
 5. Прайс: меню таблиці **«Ресурс Кабель» → «Імпортувати прайс»** з `apps-script/prices-initial.csv`.
-6. Перевірка: `npm run gas:smoke` (GET `prices` і `status` на `PUBLIC_GAS_URL` + схема).
+6. Перевірка: `npm run smoke` (GET `prices` і `status` на `PUBLIC_GAS_URL` + схема) і один `npm run smoke:lead`.
 
 - **Секрети** (токен бота, chat_id, ключ Turnstile, Deploy Hook) зберігаються лише у властивостях скрипту (Script Properties). У репозиторії й на сайті їх немає.
-- На сайті потрібні лише **URL веб-додатка** (`PUBLIC_GAS_URL`) і спільний ключ форми (`PUBLIC_FORM_KEY`) — Vercel → Environment Variables, локально — `.env` за зразком `.env.example`. Обидва видно в HTML; ключ — лише фільтр від випадкових ботів.
-- Поки `PUBLIC_GAS_URL` порожній, форма працює в **тестовому режимі**: заявка нікуди не йде, на екрані й у консолі браузера з'являється напис «Тестовий режим».
+- На сайті потрібні лише **URL веб-додатка** (`PUBLIC_GAS_URL`) і спільний ключ форми (`PUBLIC_FORM_KEY`) — Vercel → Environment Variables, локально — `.env.local` за зразком `.env.example`. Обидва видно в HTML; ключ — лише фільтр від випадкових ботів.
+- **На Vercel без цих змінних збірка падає** (`scripts/check-env.ts`, перший крок `build:vercel`): на сайті не повинно бути форми, яка мовчки нікуди не шле. Лише в локальному `npm run build` без змінних форма працює в **тестовому режимі** («Тестовий режим» на екрані, дані в консолі браузера).
+- Поки триває запит — «Надсилаємо… це може тривати до 30 секунд», кнопка неактивна. Збій сервера чи мережі → повідомлення з кнопками «Подзвонити», Viber і Telegram.
+- Заявка з фото — до 8 МБ, тому форма шле **напряму** в Apps Script, без проксі через Vercel Functions (там ліміт тіла запиту 4,5 МБ).
 - Форма: крок 1 — що здаєте, фото (до 5, стискаються в браузері до 1600 px), вага, місто, вивіз; крок 2 — телефон, ім'я, приватна особа / компанія, коментар. Без JavaScript видно всі поля одразу, а фото пропонується надіслати в Viber/Telegram.
 - Захист від спаму: приховане поле-пастка, ліміт 3 заявки з номера за 10 хвилин, опційно Cloudflare Turnstile (`PUBLIC_TURNSTILE_SITEKEY` + `TURNSTILE_SECRET`).
 - Події GA4 (лише після згоди на аналітику): `generate_lead`, `form_step_2`, `click_phone`, `click_viber`, `click_telegram`, `click_whatsapp`, `price_search`. UTM-мітки й джерело переходу записуються в заявку.
@@ -118,9 +122,10 @@ npm run format        # Prettier
 Тести:
 
 ```bash
-npm run test:gas   # логіка Apps Script з моками Google API (node:test)
-npm run gas:smoke  # живий web app: ?action=prices і ?action=status + перевірка схеми
-npm run test:e2e   # форма в браузері (Playwright, потрібен встановлений Google Chrome)
+npm run test:gas    # логіка Apps Script з моками Google API (node:test)
+npm run smoke       # живий web app: ?action=prices і ?action=status + перевірка схеми
+npm run smoke:lead  # одна тестова заявка «🧪 SMOKE» (статус «Спам», дашборд не рахує)
+npm run test:e2e    # форма в браузері (Playwright, потрібен встановлений Google Chrome)
 ```
 
 ## 5. Заливка на хостинг
@@ -171,10 +176,70 @@ tests/              e2e (Playwright) і тести Apps Script
 
 Оригінальне ТЗ: [PROMPT.md](PROMPT.md). Початковий опис пакета даних є в першому коміті git.
 
-## 7. Тимчасовий показ на Vercel
+## 7. Vercel (https://resers-kabel.vercel.app)
 
-Vercel — середовище розробки й прев'ю (https://resers-kabel.vercel.app). Робочий сайт resurskabel.com.ua він не чіпає.
+Vercel — тимчасовий показ і бойовий стенд форми. Робочий сайт resurskabel.com.ua він не чіпає. **Середовище одне:** одна таблиця, один web app, однакові змінні для Production, Preview і Development.
 
-- `vercel.json` генерується з того самого списку редіректів, що й `.htaccess` (`npm run gen:vercel`; `npm run build` перевіряє, що файл актуальний). Збірка на Vercel: `npm run build:vercel`, публікується `dist/`.
-- Змінні оточення: `PUBLIC_GAS_URL` (URL Apps Script; для прев'ю краще тестова таблиця), `PUBLIC_FORM_KEY` (= `FORM_KEY` таблиці), опційно `PUBLIC_TURNSTILE_SITEKEY`.
-- Усі сторінки віддаються із заголовком `X-Robots-Tag: noindex`, щоб Google не проіндексував копію сайту. Канонічні адреси й так вказують на resurskabel.com.ua.
+- Збірка: `npm run build:vercel` = `check-env` → `sync-prices` → `astro build`. У лозі збірки шукайте два рядки: список змінних (лише «задано / —», без значень) і `Ціни: з таблиці (N позицій, оновлено …)` або `Ціни: ЗАПАСНИЙ файл (причина)`.
+- `vercel.json` генерується з того самого списку редіректів, що й `.htaccess` (`npm run gen:vercel`; `npm run build` перевіряє, що файл актуальний).
+- Усі сторінки мають `X-Robots-Tag: noindex`: домен поки на старому хостингу, а тариф Hobby — некомерційний. Перемикач для майбутнього — `TODO.md` → «Після MVP».
+
+**Що задає людина (один раз):**
+
+1. **Змінні:** Vercel → Project → Settings → Environment Variables → для **Production, Preview і Development** однаково:
+   - `PUBLIC_GAS_URL` — URL web app `…/exec` (Apps Script → Розгорнути → Керувати розгортаннями);
+   - `PUBLIC_FORM_KEY` — те саме значення, що `FORM_KEY` у Script Properties;
+   - `PUBLIC_TURNSTILE_SITEKEY` — лише якщо ввімкнено Turnstile.
+
+   Потім Deployments → останній → Redeploy.
+2. **Локально:** `npx vercel login` → `npx vercel link` → `npx vercel env pull .env.local`. Файли `.env*` (крім `.env.example`) — у `.gitignore`.
+3. **Deploy Hook:** Vercel → Settings → Git → Deploy Hooks → назва `sheet`, гілка `main` → Create → скопіюйте URL → Apps Script → Налаштування проєкту → Властивості скрипту → `VERCEL_DEPLOY_HOOK`. Перевірка: меню таблиці «Ресурс Кабель» → «Перевірити налаштування» (`checkConfig()`), рядок Deploy Hook має бути ✅.
+4. **GitHub Secrets** (для CI): GitHub → Settings → Secrets and variables → Actions → New repository secret → `PUBLIC_GAS_URL`.
+5. **Захист `main`:** GitHub → Settings → Branches → Add branch ruleset (або «Add rule») → `main` → «Require a pull request before merging» + «Require status checks to pass» → `check + e2e` і `smoke (живий Apps Script, лише GET)` → Save. (Не ввімкнено — це робить власник репозиторію.)
+
+## 8. Як ми перевіряємо зміни
+
+```text
+ зміна ──► pre-commit ──► pre-push ──────────────► CI (GitHub) ──► main ──► Vercel ──► verify:live
+           ~10 с          ~1 хв                    ~5 хв                   деплой     вручну, чек-лист
+           prettier,      npm run check            check + e2e (моки)                 (розділ 9)
+           eslint на      + npm run smoke          + smoke (Secrets)
+           змінених,      (живий GAS, лише GET)
+           test:unit
+
+ зміна apps-script/*.gs ──► npm run gas:push  (test:gas → clasp push → нова версія того самого розгортання → smoke)
+                            └► змінилась логіка заявок? ──► npm run smoke:lead
+```
+
+| Рівень | Хто запускає | Що робити, коли червоне |
+| --- | --- | --- |
+| **pre-commit** (`simple-git-hooks` + `lint-staged`) | git сам, при `git commit` | prettier і `eslint --fix` уже виправили, що могли; решту — руками, `git add`, ще раз commit |
+| **pre-push** (`scripts/pre-push.sh`) | git сам, при `git push` | `check` червоний → виправити (лог показує крок). `smoke` червоний → відкрити `<PUBLIC_GAS_URL>?action=prices` у браузері, Apps Script → «Виконання». Таблиця лежить не через вас → `SKIP_SMOKE=1 git push` (попередження в терміналі й у `.git/skip-smoke.log`) і `npm run smoke` пізніше |
+| **CI** (`.github/workflows/ci.yml`, push і PR у `main`) | GitHub | Actions → червоний job → лог; e2e — артефакт `playwright-results`. `smoke` без секрету `PUBLIC_GAS_URL` падає з підказкою |
+| **verify:live** | людина, після деплою | розділ 9; не той прайс у HTML → чекати перезбірку (~17 хв) або Redeploy; інше → Відкат (розділ 10) |
+| **gas:push** | розробник, замість `clasp push` | падає до `clasp push` → нічого не змінилось. Після `deploy` червоний `smoke` → Відкат Apps Script (розділ 10) |
+
+Хуки ставляться самі під час `npm install` (скрипт `prepare`). Перевстановити: `npx simple-git-hooks`.
+
+**e2e локально:** тести мокають Apps Script і чекають «Тестовий режим», тому збирайте без бойових змінних:
+`PUBLIC_GAS_URL= PUBLIC_FORM_KEY= npx astro build && npx tsx scripts/prune-assets.ts && npm run test:e2e`.
+
+`gas:push` бере ID розгортання з `GAS_DEPLOYMENT_ID`, `"deploymentId"` у `apps-script/.clasp.json` або з `PUBLIC_GAS_URL` і відмовляється працювати, якщо вони різні.
+
+## 9. Після підключення (один раз, на бойовому)
+
+```bash
+npm run smoke && npm run smoke:lead
+BASE_URL=https://resers-kabel.vercel.app npm run verify:live
+```
+
+1. [ ] **Заявка з телефона з 2–3 фото** через сайт → рядок у «Заявки», папка з фото на Drive, повідомлення в групі з альбомом, «✋ Беру» заповнює «Відповідальний». Потім поставте статус «Спам».
+2. [ ] **Ціна з телефона:** змінити ціну в «Прайсі» → запис в «Історії цін» → нова ціна на сайті без перезбірки (до 5 хв, оновіть сторінку) → новий деплой на Vercel через ~17 хв (Deployments) → нова ціна в HTML `/price` (`npm run verify:live`).
+3. [ ] **GA4:** прийняти cookies → надіслати заявку → подія `generate_lead` у Admin → DebugView.
+4. [ ] **Apps Script → «Виконання»:** без помилок. Через 2–3 дні — сумарний час тригерів за добу (квота безкоштовного акаунта ~90 хв/добу).
+
+## 10. Відкат
+
+- **Сайт:** Vercel → Deployments → попередній робочий → ⋯ → **Promote to Production**.
+- **Apps Script:** Розгорнути → Керувати розгортаннями → ✏️ → Версія: попередня → Розгорнути (URL `/exec` не змінюється). Код у редакторі потім вирівняти: `git checkout <коміт> -- apps-script && npm run gas:push`.
+- **Вимкнути заявки:** Vercel → Environment Variables → додати `PUBLIC_FORM_DISABLED=1` (у трьох середовищах) → Redeploy. Замість форми — «Заявки через сайт тимчасово не приймаються» з кнопками «Подзвонити», Viber, Telegram; `check-env` тоді не вимагає `PUBLIC_GAS_URL`. Увімкнути назад — прибрати змінну й Redeploy. (Просто прибрати `PUBLIC_GAS_URL` не вийде: збірка впаде — так задумано.)

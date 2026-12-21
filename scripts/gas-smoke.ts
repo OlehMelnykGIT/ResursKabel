@@ -4,16 +4,14 @@
  *   src/lib/prices-api.ts), а також що прайс перекладається у формат сайту (prices-schema.ts).
  * Нічого не записує. Код виходу 1 — якщо щось не так.
  */
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { env, loadEnv } from './lib/env';
 import { gasPricesSchema, gasStatusSchema, toPricesData } from '../src/lib/prices-api';
 import { pricesSchema } from '../src/lib/prices-schema';
 
-const ROOT = resolve(import.meta.dirname, '..');
-if (existsSync(resolve(ROOT, '.env'))) process.loadEnvFile(resolve(ROOT, '.env'));
-const GAS = (process.env.PUBLIC_GAS_URL ?? '').trim();
+loadEnv();
+const GAS = env('PUBLIC_GAS_URL');
 if (!GAS) {
-  console.error('✘ gas:smoke: PUBLIC_GAS_URL не задано (.env або змінна середовища)');
+  console.error('✘ smoke: PUBLIC_GAS_URL не задано (.env.local або змінна середовища)');
   process.exit(1);
 }
 
@@ -65,4 +63,10 @@ try {
   fail(`status: ${(e as Error).message}`);
 }
 
+if (failed) {
+  console.error(
+    '\n  Web app Apps Script недоступний або відповідає не за контрактом. Перевірте <URL>?action=prices у браузері\n' +
+      '  й Apps Script → «Виконання». Пуш без цієї перевірки — лише явно: SKIP_SMOKE=1 git push',
+  );
+}
 process.exit(failed ? 1 : 0);
