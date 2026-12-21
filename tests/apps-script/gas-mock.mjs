@@ -302,7 +302,7 @@ export function formatDate(d, tz, pattern) {
  * Середовище: таблиця, властивості, кеш, Drive, мережа.
  * fetchHandler(url, opts) → {code, body} — відповіді Telegram/Vercel/Turnstile.
  */
-export function makeEnv({ props = {}, fetchHandler } = {}) {
+export function makeEnv({ props = {}, fetchHandler, order = 'alpha' } = {}) {
   let nextSheetId = 100;
   const sheets = new Map();
   const named = new Map();
@@ -466,7 +466,11 @@ export function makeEnv({ props = {}, fetchHandler } = {}) {
     },
   };
   vm.createContext(ctx);
-  const code = GS_FILES.map((f) => readFileSync(new URL(f, DIR), 'utf8')).join('\n;\n');
+  // Apps Script (і clasp push) виконує файли за абеткою — так само й тут, щоб ловити
+  // звернення на верхньому рівні до констант з інших файлів. order: 'reverse' — перевірка у зворотному порядку.
+  const gsFiles = [...GS_FILES].sort();
+  if (order === 'reverse') gsFiles.reverse();
+  const code = gsFiles.map((f) => readFileSync(new URL(f, DIR), 'utf8')).join('\n;\n');
   // const/let верхнього рівня не стають властивостями контексту — експортуємо явно
   const exportNames = [...code.matchAll(/^(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/gm)].map(
     (m) => m[1],

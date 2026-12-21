@@ -227,55 +227,64 @@ function setupLog_(ss) {
 // ---------- Довідники ----------
 
 // Розкладка аркуша «Довідники»: кожен список — у своїх колонках, іменовані діапазони рядки 2..60.
-const DICT_LAYOUT = [
-  {
-    col: 1,
-    headers: ['Група: slug (= URL сайту)', 'Назва (UK)', 'Назва (RU)', 'Порядок'],
-    rows: GROUPS_DEFAULT,
-    named: { LIST_GROUPS: 2 },
-  },
-  { col: 6, headers: ["Менеджер: ім'я", 'Email', 'Telegram user id'], rows: [], named: { LIST_MANAGERS: 1 } },
-  {
-    col: 10,
-    headers: ['Джерела'],
-    rows: SOURCES.map(function (s) {
-      return [s];
-    }),
-    named: { LIST_SOURCES: 1 },
-  },
-  {
-    col: 12,
-    headers: ['Статуси заявок'],
-    rows: LEAD_STATUSES.map(function (s) {
-      return [s];
-    }),
-    named: { LIST_STATUSES: 1 },
-  },
-  {
-    col: 14,
-    headers: ['Статуси обладнання'],
-    rows: EQ_STATUSES.map(function (s) {
-      return [s];
-    }),
-    named: { LIST_EQ_STATUSES: 1 },
-  },
-  {
-    col: 16,
-    headers: ['Причини відмови'],
-    rows: REASONS.map(function (s) {
-      return [s];
-    }),
-    named: { LIST_REASONS: 1 },
-  },
-  {
-    col: 18,
-    headers: ['Тип клієнта'],
-    rows: CLIENT_TYPES.map(function (s) {
-      return [s];
-    }),
-    named: { LIST_TYPES: 1 },
-  },
-];
+// Функції, а не константи: Apps Script завантажує файли за абеткою (setup.gs раніше за util.gs),
+// тож константи з util.gs (GROUPS_DEFAULT, SOURCES, TZ…) на верхньому рівні тут ще не визначені.
+function dictLayout_() {
+  return [
+    {
+      col: 1,
+      headers: ['Група: slug (= URL сайту)', 'Назва (UK)', 'Назва (RU)', 'Порядок'],
+      rows: GROUPS_DEFAULT,
+      named: { LIST_GROUPS: 2 },
+    },
+    {
+      col: 6,
+      headers: ["Менеджер: ім'я", 'Email', 'Telegram user id'],
+      rows: [],
+      named: { LIST_MANAGERS: 1 },
+    },
+    {
+      col: 10,
+      headers: ['Джерела'],
+      rows: SOURCES.map(function (s) {
+        return [s];
+      }),
+      named: { LIST_SOURCES: 1 },
+    },
+    {
+      col: 12,
+      headers: ['Статуси заявок'],
+      rows: LEAD_STATUSES.map(function (s) {
+        return [s];
+      }),
+      named: { LIST_STATUSES: 1 },
+    },
+    {
+      col: 14,
+      headers: ['Статуси обладнання'],
+      rows: EQ_STATUSES.map(function (s) {
+        return [s];
+      }),
+      named: { LIST_EQ_STATUSES: 1 },
+    },
+    {
+      col: 16,
+      headers: ['Причини відмови'],
+      rows: REASONS.map(function (s) {
+        return [s];
+      }),
+      named: { LIST_REASONS: 1 },
+    },
+    {
+      col: 18,
+      headers: ['Тип клієнта'],
+      rows: CLIENT_TYPES.map(function (s) {
+        return [s];
+      }),
+      named: { LIST_TYPES: 1 },
+    },
+  ];
+}
 const DICT_LAST_ROW = 60;
 
 function setupDict_(ss) {
@@ -283,7 +292,7 @@ function setupDict_(ss) {
   ensureMinRows_(sh, DICT_LAST_ROW);
   ensureMinCols_(sh, 20);
   clearOwnProtections_(sh);
-  DICT_LAYOUT.forEach(function (b) {
+  dictLayout_().forEach(function (b) {
     const n = b.headers.length;
     const head = sh.getRange(1, b.col, 1, n);
     if (
@@ -373,15 +382,17 @@ const SCHEDULE_DEFAULT = [
   ['', ''],
   ['', ''],
 ];
-const SETTINGS_ROWS = [
-  ['Часовий пояс', TZ, 'Лише для довідки; змінювати не треба'],
-  ['ID папки фото', '', 'Створюється setup() автоматично; фото без публічного доступу'],
-  ['ID папки резервних копій', '', 'Створюється setup() автоматично'],
-  ['Нагадування 15 хв', true, 'Одне повторне повідомлення про «Нову» без відповідального'],
-  ['Ранкове зведення', true, 'О 08:00 у робочі дні'],
-  ['Перезбірка сайту', true, 'Виклик Vercel Deploy Hook після зміни прайсу (не частіше ніж раз на 15 хв)'],
-  ['Резервні копії', true, 'Щонеділі о 03:00, зберігаються 8 останніх'],
-];
+function settingsRows_() {
+  return [
+    ['Часовий пояс', TZ, 'Лише для довідки; змінювати не треба'],
+    ['ID папки фото', '', 'Створюється setup() автоматично; фото без публічного доступу'],
+    ['ID папки резервних копій', '', 'Створюється setup() автоматично'],
+    ['Нагадування 15 хв', true, 'Одне повторне повідомлення про «Нову» без відповідального'],
+    ['Ранкове зведення', true, 'О 08:00 у робочі дні'],
+    ['Перезбірка сайту', true, 'Виклик Vercel Deploy Hook після зміни прайсу (не частіше ніж раз на 15 хв)'],
+    ['Резервні копії', true, 'Щонеділі о 03:00, зберігаються 8 останніх'],
+  ];
+}
 const SETTINGS_FIRST_ROW = 14;
 
 function setupSettings_(ss) {
@@ -435,7 +446,7 @@ function setupSettings_(ss) {
     .map(function (r) {
       return String(r[0]);
     });
-  SETTINGS_ROWS.forEach(function (row) {
+  settingsRows_().forEach(function (row) {
     if (existing.indexOf(row[0]) >= 0) return;
     let r = SETTINGS_FIRST_ROW;
     while (sh.getRange(r, 1).getValue() !== '') r++;

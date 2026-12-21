@@ -44,9 +44,12 @@
 ```bash
 npx @google/clasp login                 # під акаунтом власника
 cd apps-script
-cp .clasp.json.example .clasp.json      # вставте scriptId з «Налаштувань проєкту»
+cp .clasp.json.example .clasp.json      # ОБОВ'ЯЗКОВО замініть заглушку на свій scriptId (див. нижче)
 npx @google/clasp push                  # .claspignore пропускає лише *.gs і appsscript.json
 ```
+- `scriptId`: таблиця → **Розширення → Apps Script** → ⚙️ «Налаштування проєкту» → «Ідентифікатор скрипту». Саме з проєкту, прив'язаного до таблиці. Якщо лишити заглушку, `push` відповість «Request contains an invalid argument».
+- Перед першим `push` увімкніть Apps Script API: https://script.google.com/home/usersettings.
+- На питання про перезапис маніфесту (`appsscript.json`) відповідайте `y`.
 `.clasp.json` і `.clasprc.json` у git не комітимо (є в `.gitignore`).
 
 ### 3. Запустити `setup()`

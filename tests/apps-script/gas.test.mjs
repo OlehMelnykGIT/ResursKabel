@@ -76,6 +76,14 @@ test('у GS_FILES перелічено всі .gs файли', () => {
   assert.deepEqual([...GS_FILES].sort(), allGsFiles());
 });
 
+test('файли завантажуються в будь-якому порядку (Apps Script — за абеткою)', () => {
+  for (const order of ['alpha', 'reverse']) {
+    const e = makeEnv({ order, props: { ENV: 'prod', FORM_KEY: KEY } });
+    e.gs.setup();
+    assert.ok(e.sheets.has('Довідники'), order);
+  }
+});
+
 test('setup(): аркуші, заголовки «Заявок» A–Z у порядку ТЗ; повторний запуск нічого не ламає', () => {
   const e = env();
   for (const n of [
