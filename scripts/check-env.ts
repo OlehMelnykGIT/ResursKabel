@@ -34,6 +34,12 @@ if (disabled) {
 
 if (errors.length) {
   for (const e of errors) console.error(`✘ check-env: ${e}`);
+  // Лише НАЗВИ (без значень) схожих змінних — щоб з лога було видно, як їх названо на Vercel
+  const similar = Object.keys(process.env)
+    .filter((k) => /GAS|FORM|TURNSTILE|SCRIPT/i.test(k) && !/^npm_/.test(k))
+    .sort();
+  console.error(`  Схожі змінні в середовищі (назви): ${similar.length ? similar.join(', ') : 'немає'}`);
+  console.error('  Приймаються: PUBLIC_GAS_URL або GAS_URL, PUBLIC_FORM_KEY або FORM_KEY.');
   console.error(
     '  Задайте змінні: Vercel → Settings → Environment Variables (Production, Preview, Development),\n' +
       '  локально — `npx vercel env pull .env.local`. Тимчасово без форми: PUBLIC_FORM_DISABLED=1.',
