@@ -10,22 +10,26 @@
  *   npx tsx scripts/sync-prices.ts            звичайний запуск
  *   npx tsx scripts/sync-prices.ts --strict   помилка замість попередження (для ручної перевірки)
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadEnv, env, ROOT } from './lib/env';
 import { pricesSchema, type PricesData } from '../src/lib/prices-schema';
 import { gasPricesSchema, toPricesData } from '../src/lib/prices-api';
 
-const ROOT = resolve(import.meta.dirname, '..');
 const FILE = resolve(ROOT, 'content/prices.json');
 const strict = process.argv.includes('--strict');
 
-if (existsSync(resolve(ROOT, '.env'))) process.loadEnvFile(resolve(ROOT, '.env'));
-const GAS = (process.env.PUBLIC_GAS_URL ?? '').trim();
+loadEnv();
+const GAS = env('PUBLIC_GAS_URL');
 
 const current = JSON.parse(readFileSync(FILE, 'utf8')) as PricesData;
 
+// Підсумок для лога збірки — один рядок, який видно одразу:
+//   Ціни: з таблиці (N позицій, оновлено …)   або   Ціни: ЗАПАСНИЙ файл (причина)
 function fallback(reason: string): never {
-  const msg = `sync-prices: ${reason} — збираю з content/prices.json (ціни від ${current.updatedAt})`;
+  const short = reason.split('\n')[0];
+  const msg = `Ціни: ЗАПАСНИЙ файл (${short}) — content/prices.json від ${current.updatedAt}`;
+  if (reason.includes('\n')) console.warn(reason);
   if (strict) {
     console.error(`✘ ${msg}`);
     process.exit(1);
@@ -34,17 +38,13 @@ function fallback(reason: string): never {
   process.exit(0);
 }
 
-if (!GAS) {
-  console.log(
-    `sync-prices: PUBLIC_GAS_URL не задано — ціни з content/prices.json (від ${current.updatedAt})`,
-  );
-  process.exit(0);
-}
+if (!GAS) fallback('PUBLIC_GAS_URL не задано');
+const t0 = Date.now();
 
 let body: unknown;
 try {
   const url = `${GAS}${GAS.includes('?') ? '&' : '?'}action=prices`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'follow' });
+  const res = await fetch(url, { signal: AbortSignal.timeout(30_000), redirect: 'follow' });
   if (!res.ok) fallback(`Apps Script відповів ${res.status}`);
   body = await res.json();
 } catch (e) {
@@ -103,11 +103,9 @@ const empty = [...known].filter((g) => !data.items.some((i) => i.group === g && 
 if (empty.length) fallback(`немає жодної видимої позиції в групах: ${empty.join(', ')}`);
 
 const next = JSON.stringify(data, null, 2) + '\n';
-if (next === readFileSync(FILE, 'utf8')) {
-  console.log(`sync-prices: без змін (ціни від ${data.updatedAt}, позицій: ${data.items.length})`);
-} else {
-  writeFileSync(FILE, next);
-  console.log(
-    `✓ sync-prices: content/prices.json оновлено (ціни від ${data.updatedAt}, позицій: ${data.items.length})`,
-  );
-}
+const same = next === readFileSync(FILE, 'utf8');
+if (!same) writeFileSync(FILE, next);
+console.log(
+  `✓ Ціни: з таблиці (${data.items.length} позицій, оновлено ${data.updatedAtIso ?? data.updatedAt}; ` +
+    `${Date.now() - t0} мс; content/prices.json ${same ? 'без змін' : 'оновлено'})`,
+);

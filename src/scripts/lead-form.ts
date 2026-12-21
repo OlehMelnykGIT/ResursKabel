@@ -186,6 +186,7 @@ export function initLeadForm(form: HTMLFormElement): void {
   const photosLabel = $<HTMLElement>('[data-photos-label]');
   const photosDefault = photosLabel?.textContent ?? '';
   const errorBox = $<HTMLElement>('[data-form-error]')!;
+  const fallback = $<HTMLElement>('[data-form-fallback]');
   const status = $<HTMLElement>('[data-success]')!;
   const statusText = $<HTMLElement>('[data-success-text]')!;
   const submit = $<HTMLButtonElement>('[data-submit]')!;
@@ -262,6 +263,12 @@ export function initLeadForm(form: HTMLFormElement): void {
   const clearError = () => {
     errorBox.hidden = true;
     errorBox.textContent = '';
+    if (fallback) fallback.hidden = true;
+  };
+  /** Збій сервера чи мережі: текст + кнопки «Подзвонити» / Viber / Telegram. */
+  const showServerError = () => {
+    showError(msgs.server || msgs.error || '');
+    if (fallback) fallback.hidden = false;
   };
   const checkFiles = (): string | null => {
     const n = photos?.files?.length ?? 0;
@@ -360,7 +367,9 @@ export function initLeadForm(form: HTMLFormElement): void {
           setPhoneError(msgs.phone ?? '');
           if (stepped) form.dataset.current = '2';
         }
-        showError(byCode[json.error ?? ''] || msgs.error || '');
+        const text = byCode[json.error ?? ''];
+        if (text) showError(text);
+        else showServerError(); // server, key, невідома відповідь
         return;
       }
       submissionId = newSubmissionId();
@@ -372,7 +381,7 @@ export function initLeadForm(form: HTMLFormElement): void {
         photos: photosPayload.length,
       });
     } catch {
-      showError(msgs.error ?? '');
+      showServerError(); // мережа або тайм-аут
     } finally {
       if (!status.dataset.state) setBusy(false);
       else submit.disabled = true;

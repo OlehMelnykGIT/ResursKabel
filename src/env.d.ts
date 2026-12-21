@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly PUBLIC_TURNSTILE_SITEKEY?: string;
   /** Спільний ключ форми = FORM_KEY у Script Properties (фільтр від випадкових ботів, не секрет). */
   readonly PUBLIC_FORM_KEY?: string;
+  /** 1 — заявки вимкнено: замість форми — телефон і месенджери (аварійний режим). */
+  readonly PUBLIC_FORM_DISABLED?: string;
 }
 
 interface ImportMeta {

@@ -36,6 +36,11 @@ export const TURNSTILE_SITEKEY = (import.meta.env.PUBLIC_TURNSTILE_SITEKEY ?? ''
  * а фільтр від випадкових ботів, що б'ють у URL web app напряму.
  */
 export const FORM_KEY = (import.meta.env.PUBLIC_FORM_KEY ?? '').trim();
+/**
+ * PUBLIC_FORM_DISABLED=1 — режим «лише телефон і месенджери»: замість форми — кнопки дзвінка й месенджерів.
+ * Для аварійного вимкнення заявок (README → «Відкат»); збірка тоді не вимагає PUBLIC_GAS_URL.
+ */
+export const FORM_DISABLED = (import.meta.env.PUBLIC_FORM_DISABLED ?? '').trim() === '1';
 
 /**
  * Основний номер телефону: індекс у content/site.json → phones. Він стоїть у шапці, першому екрані,
