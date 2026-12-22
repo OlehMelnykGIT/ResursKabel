@@ -124,7 +124,7 @@ test('/price і /ru/price: у тексті немає «|», «позиція / 
       .replace(/\s+/g, ' ');
     const i = text.indexOf('|');
     expect(i, `${path}: «…${text.slice(Math.max(0, i - 60), i + 60)}…»`).toBe(-1);
-    const counts = [...text.matchAll(/(\d+) (позиці[яії]|позици[яий])\b/g)];
+    const counts = [...text.matchAll(/(\d+)\s(позиці[яїй]|позици[яий])(?![а-яіїєґ])/giu)];
     expect(counts.length, `${path}: лічильники позицій`).toBeGreaterThan(0);
     for (const [all, n, word] of counts)
       expect(word, `${path}: «${all}»`).toBe(plural(Number(n), forms[lang]));
