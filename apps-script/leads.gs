@@ -210,9 +210,37 @@ function sniffImage_(bytes) {
   return '';
 }
 
-/** Не більше 3 заявок з одного телефону за 10 хв. */
+/** Не більше 3 заявок з одного телефону і 15 усього за 10 хв. */
 function rateCheck_(phone) {
-  // Без глобального блокування: кеш атомарний за ключем, гонка дасть щонайбільше одну зайву заявку.
+  // Читання й запис обох лімітів — атомарно під блокуванням: без нього одночасні запити читають
+  // той самий порожній кеш і проходять усі. Усередині лише CacheService, тож блокування — мілісекунди.
+  let flood = false;
+  const ok = withLock_(function () {
+    return rateCheckLocked_(phone, function () {
+      flood = true;
+    });
+  }, 10000);
+  if (flood) floodAlert_();
+  return ok;
+}
+
+/** Попередження в групу — поза блокуванням (мережа). */
+function floodAlert_() {
+  log_('WARN', 'Підозра на спам', 'Понад ' + RATE_ALL_MAX + ' заявок за 10 хв — форму пригальмовано');
+  try {
+    tgApi_('sendMessage', {
+      chat_id: prop_('TG_CHAT_ID'),
+      text:
+        '⚠️ Підозра на спам: понад ' +
+        RATE_ALL_MAX +
+        ' заявок за 10 хв. Нові заявки з сайту тимчасово відхиляються (до 10 хв). Перевірте «Заявки».',
+    });
+  } catch (e) {
+    /* не критично */
+  }
+}
+
+function rateCheckLocked_(phone, onFlood) {
   const cache = CacheService.getScriptCache();
   const now = Date.now();
   const fresh = function (k) {
@@ -227,18 +255,7 @@ function rateCheck_(phone) {
   if (all.length >= RATE_ALL_MAX) {
     if (!cache.get('flood_alert')) {
       cache.put('flood_alert', '1', 1800);
-      log_('WARN', 'Підозра на спам', 'Понад ' + RATE_ALL_MAX + ' заявок за 10 хв — форму пригальмовано');
-      try {
-        tgApi_('sendMessage', {
-          chat_id: prop_('TG_CHAT_ID'),
-          text:
-            '⚠️ Підозра на спам: понад ' +
-            RATE_ALL_MAX +
-            ' заявок за 10 хв. Нові заявки з сайту тимчасово відхиляються (до 10 хв). Перевірте «Заявки».',
-        });
-      } catch (e) {
-        /* не критично */
-      }
+      onFlood();
     }
     return false;
   }
@@ -290,13 +307,149 @@ function buildLead_(b, phone, isEq) {
   };
 }
 
-/** Наступний номер RK-2026-0001 / EQ-2026-0001 (лічильник у Script Properties, під блокуванням). */
+/**
+ * Наступний номер RK-2026-0001 / EQ-2026-0001. Викликати під блокуванням.
+ * max(лічильник у Script Properties, найбільший номер цього року в аркуші) + 1: якщо лічильник зник
+ * (властивості перезаписали в редакторі «Властивостей скрипту»), номери не підуть по колу.
+ */
 function nextLeadId_(kind) {
   const year = fmtDate_(new Date(), YEAR_FMT);
   const k = 'SEQ_' + kind + '_' + year;
-  const n = Number(prop_(k, '0')) + 1;
+  const counter = Number(prop_(k, '0')) || 0;
+  const inSheet = maxIdInSheet_(kind, year);
+  if (inSheet > counter)
+    log_(
+      'WARN',
+      'Лічильник номерів',
+      k + '=' + counter + ', а в аркуші вже є ' + kind + '-' + year + '-' + inSheet + ' — продовжую з нього',
+    );
+  const n = Math.max(counter, inSheet) + 1;
   setProp_(k, n);
   return kind + '-' + year + '-' + ('000' + n).slice(-4);
+}
+
+/** Найбільший номер виду KIND-YEAR-NNNN у колонці A відповідного аркуша (0, якщо немає). */
+function maxIdInSheet_(kind, year) {
+  const sh = sheet_(kind === 'EQ' ? SH.EQUIP : SH.LEADS);
+  const last = sh.getLastRow();
+  if (last < 2) return 0;
+  const re = new RegExp('^' + kind + '-' + year + '-(\\d+)$');
+  let max = 0;
+  sh.getRange(2, 1, last - 1, 1)
+    .getValues()
+    .forEach(function (r) {
+      const m = String(r[0]).match(re);
+      if (m && Number(m[1]) > max) max = Number(m[1]);
+    });
+  return max;
+}
+
+/**
+ * Разово, вручну з редактора: дублі номерів у «Заявках» і «Обладнанні».
+ * У кожній групі дублів найновіший рядок (за «Створено») лишає номер, старші отримують нові
+ * вільні номери, а в «Коментар» дописується «(був RK-…)».
+ *   fixDuplicateIds()                 — лише план (у «Журнал» і в лог виконання), нічого не змінює
+ *   fixDuplicateIds({ apply: true })  — застосувати
+ * Старі повідомлення Telegram зі старими номерами після цього ведуть на рядок, що номер зберіг.
+ */
+/** Для кнопки «Виконати» в редакторі (вона не передає параметри): застосувати план fixDuplicateIds(). */
+function fixDuplicateIdsApply() {
+  return fixDuplicateIds({ apply: true });
+}
+
+function fixDuplicateIds(opts) {
+  const apply = !!(opts && opts.apply === true);
+  const plan = [];
+  [
+    [SH.LEADS, LC],
+    [SH.EQUIP, EC],
+  ].forEach(function (t) {
+    const sh = sheet_(t[0]),
+      C = t[1],
+      last = sh.getLastRow();
+    if (last < 2) return;
+    const vals = sh.getRange(2, 1, last - 1, Math.max(C.created, C.comment)).getValues();
+    const groups = {};
+    vals.forEach(function (r, i) {
+      const id = String(r[0] || '');
+      if (!/^(RK|EQ)-\d{4}-\d+$/.test(id)) return;
+      (groups[id] = groups[id] || []).push({
+        row: i + 2,
+        created: r[C.created - 1],
+        comment: r[C.comment - 1],
+      });
+    });
+    Object.keys(groups).forEach(function (id) {
+      const g = groups[id];
+      if (g.length < 2) return;
+      const time = function (x) {
+        return x.created instanceof Date ? x.created.getTime() : 0;
+      };
+      g.sort(function (a, b) {
+        return time(a) - time(b);
+      });
+      g.slice(0, -1).forEach(function (x) {
+        plan.push({
+          sheet: t[0],
+          row: x.row,
+          id: id,
+          created: x.created,
+          comment: x.comment,
+          col: C.comment,
+        });
+      });
+    });
+  });
+
+  const fmt = function (p) {
+    return (
+      '«' +
+      p.sheet +
+      '», рядок ' +
+      p.row +
+      ': ' +
+      p.id +
+      ' (створено ' +
+      (p.created instanceof Date ? fmtDate_(p.created, 'dd.MM.yyyy HH:mm') : '?') +
+      ')' +
+      (p.newId ? ' → ' + p.newId : ' → новий номер')
+    );
+  };
+  if (!plan.length) {
+    log_('INFO', 'fixDuplicateIds', 'Дублів номерів немає');
+    return { apply: apply, changes: [] };
+  }
+  if (apply) {
+    withLock_(function () {
+      plan.forEach(function (p) {
+        const sh = sheet_(p.sheet);
+        // Рядки могли зсунутися (нові заявки зверху) — перевіряємо, що на місці той самий номер
+        if (String(sh.getRange(p.row, 1).getValue()) !== p.id) {
+          p.skipped = 'рядок зсунувся — запустіть ще раз';
+          return;
+        }
+        p.newId = nextLeadId_(p.id.slice(0, 2));
+        sh.getRange(p.row, 1).setValue(p.newId);
+        const note = ('(був ' + p.id + ')' + (p.comment ? '\n' + p.comment : '')).trim();
+        sh.getRange(p.row, p.col).setValue(cellText_(note));
+      });
+    }, 60000);
+  }
+  const lines = plan.map(function (p) {
+    return fmt(p) + (p.skipped ? ' — пропущено: ' + p.skipped : '');
+  });
+  log_(
+    'INFO',
+    'fixDuplicateIds' + (apply ? ' (застосовано)' : ' (план, нічого не змінено)'),
+    lines.join('\n'),
+  );
+  console.log(lines.join('\n'));
+  return {
+    apply: apply,
+    changes: plan.map(function (p) {
+      return { sheet: p.sheet, row: p.row, from: p.id, to: p.newId || '', skipped: p.skipped || '' };
+    }),
+  };
 }
 
 /** Пише заявку рядком 2 (нові — зверху). */
@@ -455,11 +608,29 @@ function leadFromRow_(sh, row) {
 }
 
 /** Знаходить заявку за ID в обох аркушах: {sh, row} або null. */
+/**
+ * Знаходить заявку за ID: {sh, row}, null — немає, {sh, rows, dup: true} — кілька рядків з цим номером
+ * (тоді нічого не змінюємо: можна зачепити чужу заявку; виправлення — fixDuplicateIds()).
+ */
 function locateLead_(id) {
   const name = String(id).indexOf('EQ-') === 0 ? SH.EQUIP : SH.LEADS;
   const sh = sheet_(name);
-  const row = findRowById_(sh, id);
-  return row ? { sh: sh, row: row } : null;
+  const rows = findRowsById_(sh, id);
+  if (!rows.length) return null;
+  if (rows.length > 1) {
+    log_(
+      'WARN',
+      'Дубль номера',
+      id +
+        ': рядки ' +
+        rows.join(', ') +
+        ' на «' +
+        name +
+        '» — нічого не змінено, запустіть fixDuplicateIds()',
+    );
+    return { sh: sh, rows: rows, dup: true };
+  }
+  return { sh: sh, row: rows[0] };
 }
 
 // ---------- onEdit ----------

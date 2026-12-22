@@ -208,6 +208,7 @@ function makeRange(sh, row, col, rows, cols) {
       const tf = {
         matchEntireCell: () => tf,
         findNext: () => (hits.length ? { getRow: () => hits[0] } : null),
+        findAll: () => hits.map((h) => ({ getRow: () => h })),
       };
       return tf;
     },
