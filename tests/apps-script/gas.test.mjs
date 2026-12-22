@@ -767,3 +767,179 @@ test('дашборд: «Спам» (і smoke) не рахується у зве�
   for (const cell of ['E6', 'H6']) assert.match(d.getRange(cell).getFormula(), /<> 'Спам'/, cell);
   assert.match(d.getRange('B41').getFormula(), /"<>Спам"/, 'тижні за джерелами');
 });
+
+const year = (id) => id.split('-')[1];
+
+test('номер: лічильник 15, а в аркуші вже RK-…-0030 → наступний 0031 (і для EQ)', () => {
+  const e = env();
+  const a = post(e, lead());
+  const y = year(a.id);
+  e.sheets.get('Заявки').getRange(2, 1).setValue(`RK-${y}-0030`);
+  e.propStore.set(`SEQ_RK_${y}`, '15');
+  assert.equal(post(e, lead({ phone: '0671112233' })).id, `RK-${y}-0031`);
+  assert.equal(e.propStore.get(`SEQ_RK_${y}`), '31', 'лічильник наздогнав аркуш');
+  // лічильник зник зовсім (властивості перезаписали)
+  e.propStore.delete(`SEQ_RK_${y}`);
+  assert.equal(post(e, lead({ phone: '0671112234' })).id, `RK-${y}-0032`);
+  // обладнання — свій аркуш і свій лічильник
+  const q = post(e, lead({ product: 'EN21', phone: '0671112235' }));
+  e.sheets.get('Обладнання').getRange(2, 1).setValue(`EQ-${y}-0007`);
+  e.propStore.set(`SEQ_EQ_${y}`, '1');
+  assert.match(q.id, /^EQ-/);
+  assert.equal(post(e, lead({ product: 'EN21', phone: '0671112236' })).id, `EQ-${y}-0008`);
+});
+
+test('дубль номера: «Беру» нічого не змінює, «Журнал» WARN, у групу — «Знайдено кілька заявок»', () => {
+  const e = env();
+  const a = post(e, lead()).id;
+  const b = post(e, lead({ phone: '0501112233' })).id;
+  const sh = e.sheets.get('Заявки');
+  const rowB = e.gs.locateLead_(b).row;
+  sh.getRange(rowB, 1).setValue(a); // тепер два рядки з номером a
+  const before = [row(e, 'Заявки', 2), row(e, 'Заявки', 3)];
+  const cq = {
+    update_id: 77,
+    callback_query: {
+      id: 'q77',
+      from: { id: 1, first_name: 'Oleh' },
+      data: 'take:' + a,
+      message: { chat: { id: -100 }, message_id: 9 },
+    },
+  };
+  assert.equal(e.gs.processUpdate_(cq), 'dup-id');
+  assert.deepEqual([row(e, 'Заявки', 2), row(e, 'Заявки', 3)], before, 'жоден рядок не змінено');
+  const msg = tg(e, 'sendMessage').map(tgBody).at(-1);
+  assert.match(msg.text, /Знайдено кілька заявок з номером/);
+  const logs = e.sheets
+    .get('Журнал')
+    .getDataRange()
+    .getValues()
+    .map((r) => r.join(' '));
+  assert.ok(
+    logs.some((l) => /WARN Дубль номера/.test(l)),
+    'WARN у «Журналі»',
+  );
+  // повтор Telegram для такого номера — пропускається
+  e.propStore.set('TG_QUEUE', JSON.stringify([{ id: a, tries: 0, need: 'all' }]));
+  const sent = tg(e, 'sendMessage').length;
+  e.gs.retryTelegramQueue_();
+  assert.equal(tg(e, 'sendMessage').length, sent, 'нічого не надіслано');
+});
+
+test('fixDuplicateIds: без apply нічого не змінює; з apply — старший рядок отримує новий номер і «(був …)»', () => {
+  const e = env();
+  const a = post(e, lead({ comment: '=1+1' })).id; // старший
+  const b = post(e, lead({ phone: '0501112233' })).id; // новіший (рядок 2)
+  const sh = e.sheets.get('Заявки');
+  const rowA = e.gs.locateLead_(a).row;
+  // старший — на годину раніше
+  sh.getRange(rowA, 2).setValue(new Date(Date.now() - 3600_000));
+  sh.getRange(e.gs.locateLead_(b).row, 1).setValue(a);
+  const snapshot = JSON.stringify(sh.getDataRange().getValues());
+
+  const plan = e.gs.fixDuplicateIds();
+  assert.equal(plan.apply, false);
+  assert.equal(plan.changes.length, 1);
+  assert.equal(plan.changes[0].row, rowA, 'перенумеровується старший');
+  assert.equal(JSON.stringify(sh.getDataRange().getValues()), snapshot, 'без apply — без змін');
+
+  const done = e.gs.fixDuplicateIds({ apply: true });
+  const newId = done.changes[0].to;
+  assert.match(newId, /^RK-\d{4}-0003$/);
+  const r = row(e, 'Заявки', rowA);
+  assert.equal(r['№'], newId);
+  assert.match(String(r['Коментар']), /^\(був RK-\d{4}-0001\)\n'?=1\+1/);
+  assert.equal(e.gs.locateLead_(a).row, 2, 'номер лишився в новішого');
+  assert.equal(e.gs.fixDuplicateIds().changes.length, 0, 'дублів більше немає');
+});
+
+/**
+ * Справжня гонка в моку: інші запити «вклинюються» між читанням і записом кешу лімітів,
+ * якщо в цей момент не тримається блокування (як паралельні виконання Apps Script).
+ */
+/** @param {RegExp} at — на читанні якого ключа кешу вклинюються інші запити */
+function raceEnv(at) {
+  const e = env();
+  let held = 0;
+  const pending = [];
+  e.ctx.LockService.getScriptLock = () => ({
+    waitLock() {
+      if (held) throw new Error('у моку блокування не повинно перетинатися');
+      held++;
+    },
+    tryLock: () => true,
+    releaseLock() {
+      held--;
+    },
+  });
+  const orig = e.ctx.CacheService.getScriptCache();
+  e.ctx.CacheService.getScriptCache = () => ({
+    ...orig,
+    get(k) {
+      const v = orig.get(k);
+      if (at.test(k) && !held) while (pending.length) pending.shift()();
+      return v;
+    },
+  });
+  e.race = (bodies) => {
+    const out = [];
+    const [first, ...rest] = bodies;
+    rest.forEach((b) => pending.push(() => out.push(post(e, b))));
+    out.unshift(post(e, first));
+    while (pending.length) pending.shift()(); // ті, що чекали на блокування
+    return out;
+  };
+  return e;
+}
+
+test('ліміт на телефон атомарний: 4 одночасні заявки з одного номера → 3 ok + 1 rate', () => {
+  const e = raceEnv(/^rate_\d/);
+  const res = e.race([1, 2, 3, 4].map((i) => lead({ submissionId: 'race-tel-000' + i })));
+  assert.equal(res.filter((r) => r.ok).length, 3, JSON.stringify(res));
+  assert.equal(res.filter((r) => r.error === 'rate').length, 1);
+});
+
+test('загальний ліміт атомарний: 16 одночасних з різних номерів → 15 ok + rate, одне «Підозра на спам»', () => {
+  const e = raceEnv(/^rate_all$/);
+  const res = e.race(
+    Array.from({ length: 16 }, (_, i) =>
+      lead({
+        phone: '06700000' + String(i).padStart(2, '0'),
+        submissionId: 'race-all-00' + String(i).padStart(2, '0'),
+      }),
+    ),
+  );
+  assert.equal(res.filter((r) => r.ok).length, 15, JSON.stringify(res.map((r) => r.error || 'ok')));
+  assert.equal(res.filter((r) => r.error === 'rate').length, 1);
+  const alerts = tg(e, 'sendMessage')
+    .map(tgBody)
+    .filter((m) => /Підозра на спам/.test(m.text));
+  assert.equal(alerts.length, 1);
+});
+
+test('«Час відповіді» (Q): запис заявки стовпець не чіпає; setup() чистить Q2:Q (інакше #REF! у Q1)', () => {
+  const e = env();
+  const sh = e.sheets.get('Заявки');
+  sh.getRange(5, 17).setFormula('=P5-B5'); // залишок старої версії
+  post(e, lead());
+  assert.equal(sh.cell(2, 17), undefined, 'у Q2 нічого не записано');
+  assert.equal(sh.getRange(2, 1).getValue().slice(0, 3), 'RK-');
+  assert.equal(row(e, 'Заявки', 2)['Коментар'], 'мідь & латунь', 'колонки після Q на місці');
+  e.gs.setup();
+  for (const r of [5, 6]) assert.equal(sh.getRange(r, 17).getFormula(), '', `Q${r}: старий залишок прибрано`);
+  assert.match(sh.getRange(1, 17).getFormula(), /^=ARRAYFORMULA/);
+});
+
+test('setup(): перерахунок «при зміні та щохвилини» (RecalculationInterval.MINUTE), без WARN', () => {
+  const e = env();
+  assert.equal(e.ss.recalc, 'MINUTE');
+  const logs = e.sheets
+    .get('Журнал')
+    .getDataRange()
+    .getValues()
+    .map((r) => r.join(' '));
+  assert.ok(
+    !logs.some((l) => /перерахунок щохвилини/.test(l)),
+    logs.find((l) => /перерахунок/.test(l)),
+  );
+});

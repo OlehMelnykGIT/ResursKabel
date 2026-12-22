@@ -46,7 +46,8 @@ function setup() {
       ss.setSpreadsheetLocale('uk_UA');
     });
     soft('перерахунок щохвилини', function () {
-      ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.ON_CHANGE_AND_MINUTE);
+      // MINUTE = «При зміні та щохвилини» (константи ON_CHANGE_AND_MINUTE не існує)
+      ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);
     });
 
     // Кожен крок підписаний: у разі помилки видно, на якому аркуші вона сталась.
@@ -632,10 +633,9 @@ function setupLeads_(ss) {
       B +
       ')*1440),"")))',
   );
-  if (sh.getRange(1, Q).getFormula() !== qFormula) {
-    sh.getRange(2, Q, sh.getMaxRows() - 1, 1).clearContent();
-    sh.getRange(1, Q).setFormula(qFormula);
-  }
+  // Під формулою стовпець має бути порожній (старі поклітинкові формули чи значення дають #REF! у Q1)
+  sh.getRange(2, Q, sh.getMaxRows() - 1, 1).clearContent();
+  if (sh.getRange(1, Q).getFormula() !== qFormula) sh.getRange(1, Q).setFormula(qFormula);
   const n = LEAD_COLS.length,
     rows = sh.getMaxRows() - 1;
   // Правила — від рядка 1 (заголовок під них не підпадає), щоб вставка нових заявок у рядок 2 їх розширювала.

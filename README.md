@@ -176,7 +176,7 @@ tests/              e2e (Playwright) і тести Apps Script
 
 Оригінальне ТЗ: [PROMPT.md](PROMPT.md). Початковий опис пакета даних є в першому коміті git.
 
-## 7. Vercel (https://resers-kabel.vercel.app)
+## 7. Vercel (https://resurs-kabel.vercel.app)
 
 Vercel — тимчасовий показ і бойовий стенд форми. Робочий сайт resurskabel.com.ua він не чіпає. **Середовище одне:** одна таблиця, один web app, однакові змінні для Production, Preview і Development.
 
@@ -230,7 +230,7 @@ Vercel — тимчасовий показ і бойовий стенд форм
 
 ```bash
 npm run smoke && npm run smoke:lead
-BASE_URL=https://resers-kabel.vercel.app npm run verify:live
+BASE_URL=https://resurs-kabel.vercel.app npm run verify:live
 ```
 
 1. [ ] **Заявка з телефона з 2–3 фото** через сайт → рядок у «Заявки», папка з фото на Drive, повідомлення в групі з альбомом, «✋ Беру» заповнює «Відповідальний». Потім поставте статус «Спам».

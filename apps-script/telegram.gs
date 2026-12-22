@@ -204,6 +204,8 @@ function retryTelegramQueue_() {
     try {
       const loc = locateLead_(item.id);
       if (!loc) return log_('WARN', 'Telegram: повтор', item.id + ' не знайдено в таблиці — пропускаю');
+      if (loc.dup)
+        return log_('WARN', 'Telegram: повтор', item.id + ' — кілька рядків з цим номером, пропускаю');
       const lead = leadFromRow_(loc.sh, loc.row);
       const photos = lead.folderUrl ? photosFromFolderUrl_(lead.folderUrl) : [];
       if (item.need === 'photos') {
@@ -346,6 +348,11 @@ function handleCallback_(cq) {
       result = 'not-found';
       return null;
     }
+    if (loc.dup) {
+      answer = 'Знайдено кілька заявок з номером ' + id + ' — нічого не змінено, перевірте таблицю';
+      result = 'dup-id';
+      return null;
+    }
     const isEq = loc.sh.getName() === SH.EQUIP;
     const C = isEq ? EC : LC;
     const l = leadFromRow_(loc.sh, loc.row);
@@ -376,10 +383,11 @@ function handleCallback_(cq) {
     return l;
   });
 
-  const answered = answerCallback_(cq.id, answer, result === 'already');
+  const answered = answerCallback_(cq.id, answer, result === 'already' || result === 'dup-id');
   // Кнопки читаються раз на хвилину, тож спливаюче «Вже взяв …» Telegram часто вже не покаже —
   // тоді відповідаємо коротким повідомленням під заявкою.
-  if (!answered && result === 'already' && cq.message) {
+  // Дубль номера — завжди повідомленням у групу: це треба виправити в таблиці.
+  if (((!answered && result === 'already') || result === 'dup-id') && cq.message) {
     try {
       tgApi_('sendMessage', {
         chat_id: cq.message.chat.id,

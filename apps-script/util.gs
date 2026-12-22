@@ -240,16 +240,19 @@ function sheet_(name) {
 }
 
 /** Номер рядка за ID у колонці A (або 0). */
-function findRowById_(sh, id) {
-  if (!id) return 0;
+/** Усі рядки з цим номером (колонка A). Більше одного — дубль номера, змінювати нічого не можна. */
+function findRowsById_(sh, id) {
+  if (!id) return [];
   const last = sh.getLastRow();
-  if (last < 2) return 0;
-  const cell = sh
+  if (last < 2) return [];
+  return sh
     .getRange(2, 1, last - 1, 1)
     .createTextFinder(String(id))
     .matchEntireCell(true)
-    .findNext();
-  return cell ? cell.getRow() : 0;
+    .findAll()
+    .map(function (c) {
+      return c.getRow();
+    });
 }
 
 /** Рядок як об'єкт {key: value}. */

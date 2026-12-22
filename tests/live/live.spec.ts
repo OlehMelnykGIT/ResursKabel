@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { env, loadEnv, withAction } from '../../scripts/lib/env';
+import { plural, pluralText } from '../../src/lib/plural';
 
 /**
  * Розгорнутий сайт (BASE_URL) + бойовий Apps Script (PUBLIC_GAS_URL). Див. playwright.live.config.ts.
@@ -48,7 +49,7 @@ test('/price: ціни й дата в HTML — з таблиці', async ({ requ
     items: { id: string; price: number | null; priceFrom: number | null; priceTo: number | null }[];
   };
   console.log(
-    `  ?action=prices: ${api.items.length} позицій, оновлено ${api.updatedAt} (${Date.now() - t} мс)`,
+    `  ?action=prices: ${pluralText(api.items.length, 'позиція|позиції|позицій')}, оновлено ${api.updatedAt} (${Date.now() - t} мс)`,
   );
   expect(api.ok).toBe(true);
 
@@ -102,4 +103,31 @@ test('CORS: браузер на сайті читає відповіді web app
   console.log(`  CORS GET ${res.tg} мс, POST ${res.tp} мс`);
   expect(res.getOk).toBe(true);
   expect(res.post).toEqual({ ok: false, error: 'key' });
+});
+
+test('/price і /ru/price: у тексті немає «|», «позиція / позиції / позицій» за числом', async ({
+  request,
+}) => {
+  const forms = {
+    uk: ['позиція', 'позиції', 'позицій'],
+    ru: ['позиция', 'позиции', 'позиций'],
+  } as const;
+  for (const [path, lang] of [
+    ['/price', 'uk'],
+    ['/ru/price', 'ru'],
+  ] as const) {
+    const html = await (await request.get(path)).text();
+    const text = html
+      .slice(html.indexOf('<body'))
+      .replace(/<(script|style|template|svg)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ');
+    const i = text.indexOf('|');
+    expect(i, `${path}: «…${text.slice(Math.max(0, i - 60), i + 60)}…»`).toBe(-1);
+    const counts = [...text.matchAll(/(\d+) (позиці[яії]|позици[яий])\b/g)];
+    expect(counts.length, `${path}: лічильники позицій`).toBeGreaterThan(0);
+    for (const [all, n, word] of counts)
+      expect(word, `${path}: «${all}»`).toBe(plural(Number(n), forms[lang]));
+    console.log(`  ${path}: ${counts.map((m) => m[0]).join(', ')}`);
+  }
 });

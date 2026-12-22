@@ -185,6 +185,13 @@ function makeRange(sh, row, col, rows, cols) {
     ),
     setFormulaR1C1: (f) => (Object.assign(sh.cell(row, col, true), { f, v: '' }), p),
     getFormula: () => sh.cell(row, col)?.f ?? '',
+    clearContent: () => (
+      each((i, j) => {
+        const c = sh.cell(i, j);
+        if (c) Object.assign(c, { v: '', f: '' });
+      }),
+      p
+    ),
     getNote: () => sh.cell(row, col)?.note ?? '',
     setNote: (n) => ((sh.cell(row, col, true).note = n), p),
     clearNote: () => ((sh.cell(row, col, true).note = ''), p),
@@ -208,6 +215,7 @@ function makeRange(sh, row, col, rows, cols) {
       const tf = {
         matchEntireCell: () => tf,
         findNext: () => (hits.length ? { getRow: () => hits[0] } : null),
+        findAll: () => hits.map((h) => ({ getRow: () => h })),
       };
       return tf;
     },
@@ -322,8 +330,14 @@ export function makeEnv({ props = {}, fetchHandler, order = 'alpha', locale = 'e
     moveActiveSheet: () => ss,
     toast: () => ss,
   };
-  for (const m of ['setSpreadsheetTimeZone', 'setSpreadsheetLocale', 'setRecalculationInterval'])
-    ss[m] = () => ss;
+  for (const m of ['setSpreadsheetTimeZone', 'setSpreadsheetLocale']) ss[m] = () => ss;
+  // Як у Google: неіснуюча константа enum → undefined → «Аргумент не може бути нульовим»
+  ss.setRecalculationInterval = (v) => {
+    if (v === undefined || v === null)
+      throw new Error('Аргумент не може бути нульовим: recalculationInterval');
+    ss.recalc = v;
+    return ss;
+  };
 
   const propStore = new Map(Object.entries(props));
   const cache = new Map();
@@ -387,6 +401,8 @@ export function makeEnv({ props = {}, fetchHandler, order = 'alpha', locale = 'e
         getActiveSpreadsheet: () => ss,
         flush() {},
         getUi: () => ({ alert() {}, createMenu: () => any('menu') }),
+        // Справжній набір значень: ON_CHANGE, MINUTE, HOUR (інших немає)
+        RecalculationInterval: Object.freeze({ ON_CHANGE: 'ON_CHANGE', MINUTE: 'MINUTE', HOUR: 'HOUR' }),
       },
       { get: (t, k) => (k in t ? t[k] : any(`SpreadsheetApp.${String(k)}`)) },
     ),

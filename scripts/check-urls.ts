@@ -99,6 +99,22 @@ for (const [href, files] of broken) {
   errors.push(`Бите посилання ${href} (у ${[...files].slice(0, 3).join(', ')}${files.size > 3 ? '…' : ''})`);
 }
 
+// 5. Видимий текст без службового «|» (склеєні рядки перекладу / бейджі «значення|підпис»).
+//    Без <head> (там «Прайс | Ресурс Кабель» у <title> — це нормально), скриптів, стилів і атрибутів.
+for (const file of walk(DIST)) {
+  const html = readFileSync(file, 'utf8');
+  const body = html.slice(Math.max(0, html.indexOf('<body')));
+  const text = body
+    .replace(/<(script|style|template|svg)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ');
+  const i = text.indexOf('|');
+  if (i >= 0)
+    errors.push(
+      `Символ «|» у тексті сторінки ${relative(DIST, file)}: «…${text.slice(Math.max(0, i - 60), i + 60).trim()}…»`,
+    );
+}
+
 // 4. Службові сторінки не потрапляють у продакшн
 if (existsSync(join(DIST, 'dev')))
   errors.push('dist/dev існує — службові сторінки потрапили в збірку (PUBLIC_DEV_PAGES?)');
