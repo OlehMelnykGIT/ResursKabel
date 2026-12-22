@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadEnv, env, ROOT } from './lib/env';
+import { pluralText } from '../src/lib/plural';
 import { pricesSchema, type PricesData } from '../src/lib/prices-schema';
 import { gasPricesSchema, toPricesData } from '../src/lib/prices-api';
 
@@ -106,6 +107,6 @@ const next = JSON.stringify(data, null, 2) + '\n';
 const same = next === readFileSync(FILE, 'utf8');
 if (!same) writeFileSync(FILE, next);
 console.log(
-  `✓ Ціни: з таблиці (${data.items.length} позицій, оновлено ${data.updatedAtIso ?? data.updatedAt}; ` +
+  `✓ Ціни: з таблиці (${pluralText(data.items.length, 'позиція|позиції|позицій')}, оновлено ${data.updatedAtIso ?? data.updatedAt}; ` +
     `${Date.now() - t0} мс; content/prices.json ${same ? 'без змін' : 'оновлено'})`,
 );

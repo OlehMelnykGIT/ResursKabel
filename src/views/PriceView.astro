@@ -32,10 +32,15 @@ const services = await getServices();
 // Тексти зі старої сторінки прайсу (без плейсхолдерів {current-date}/{price-list})
 const body = extractSections(page.body_html[lang], { lang });
 const subtitle = body.find((s) => s.title)?.title;
-const notes = body
-  .flatMap((s) => [...s.paragraphs, ...s.chips])
-  .map((p) => plainText(p))
-  .filter((p) => p && !/\{[a-z-]+\}/.test(p) && !/актуальн\S* ц[іе]н\S* на/i.test(p));
+// Лише абзаци: блок «<strong>«Договірна» ціна</strong> – …» парсер бачить як бейдж «значення|підпис»,
+// тож умови цін — одним реченням з i18n (price.conditionsNote).
+const notes = [
+  ...body
+    .flatMap((s) => s.paragraphs)
+    .map((p) => plainText(p))
+    .filter((p) => p && !/\{[a-z-]+\}/.test(p) && !/актуальн\S* ц[іе]н\S* на/i.test(p)),
+  t('price.conditionsNote'),
+];
 
 const homeName = t('nav.home');
 const crumbs = [

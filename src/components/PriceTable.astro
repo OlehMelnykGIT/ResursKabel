@@ -9,6 +9,7 @@ import { Icon } from 'astro-icon/components';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
 import { formatPrice } from '~/lib/price';
+import { pluralText } from '~/lib/plural';
 import type { PriceItem } from '~/lib/prices-schema';
 
 interface Props {
@@ -47,7 +48,7 @@ const items = rows.map((r) => ({ r, p: formatPrice(r, lang), name: r.name[lang] 
           caption
         )}
       </h3>
-      <span class="text-sm text-steel-ink">{t('price.count', { n: rows.length })}</span>
+      <span class="text-sm text-steel-ink">{pluralText(rows.length, t('price.count'))}</span>
     </div>
   )}
 
