@@ -500,7 +500,13 @@ function writeLead_(lead, ms) {
     } else {
       r = firstFreeRow_(sh);
     }
-    sh.getRange(r, 1, 1, cols.length).setValues([row]);
+    // «Час відповіді» (Q) — ARRAYFORMULA із заголовка: будь-яке значення в стовпці дає #REF!, тож Q не пишемо.
+    const q = isEq ? -1 : LC.respMin - 1;
+    if (q < 0) sh.getRange(r, 1, 1, cols.length).setValues([row]);
+    else {
+      sh.getRange(r, 1, 1, q).setValues([row.slice(0, q)]);
+      sh.getRange(r, q + 2, 1, cols.length - q - 1).setValues([row.slice(q + 1)]);
+    }
     if (photoFormula) sh.getRange(r, isEq ? EC.photos : LC.photos).setFormula(photoFormula);
   }, 60000);
 }

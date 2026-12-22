@@ -916,3 +916,16 @@ test('загальний ліміт атомарний: 16 одночасних 
     .filter((m) => /Підозра на спам/.test(m.text));
   assert.equal(alerts.length, 1);
 });
+
+test('«Час відповіді» (Q): запис заявки стовпець не чіпає; setup() чистить Q2:Q (інакше #REF! у Q1)', () => {
+  const e = env();
+  const sh = e.sheets.get('Заявки');
+  sh.getRange(5, 17).setFormula('=P5-B5'); // залишок старої версії
+  post(e, lead());
+  assert.equal(sh.cell(2, 17), undefined, 'у Q2 нічого не записано');
+  assert.equal(sh.getRange(2, 1).getValue().slice(0, 3), 'RK-');
+  assert.equal(row(e, 'Заявки', 2)['Коментар'], 'мідь & латунь', 'колонки після Q на місці');
+  e.gs.setup();
+  for (const r of [5, 6]) assert.equal(sh.getRange(r, 17).getFormula(), '', `Q${r}: старий залишок прибрано`);
+  assert.match(sh.getRange(1, 17).getFormula(), /^=ARRAYFORMULA/);
+});
