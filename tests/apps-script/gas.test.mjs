@@ -929,3 +929,17 @@ test('«Час відповіді» (Q): запис заявки стовпец�
   for (const r of [5, 6]) assert.equal(sh.getRange(r, 17).getFormula(), '', `Q${r}: старий залишок прибрано`);
   assert.match(sh.getRange(1, 17).getFormula(), /^=ARRAYFORMULA/);
 });
+
+test('setup(): перерахунок «при зміні та щохвилини» (RecalculationInterval.MINUTE), без WARN', () => {
+  const e = env();
+  assert.equal(e.ss.recalc, 'MINUTE');
+  const logs = e.sheets
+    .get('Журнал')
+    .getDataRange()
+    .getValues()
+    .map((r) => r.join(' '));
+  assert.ok(
+    !logs.some((l) => /перерахунок щохвилини/.test(l)),
+    logs.find((l) => /перерахунок/.test(l)),
+  );
+});

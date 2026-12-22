@@ -46,7 +46,8 @@ function setup() {
       ss.setSpreadsheetLocale('uk_UA');
     });
     soft('перерахунок щохвилини', function () {
-      ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.ON_CHANGE_AND_MINUTE);
+      // MINUTE = «При зміні та щохвилини» (константи ON_CHANGE_AND_MINUTE не існує)
+      ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);
     });
 
     // Кожен крок підписаний: у разі помилки видно, на якому аркуші вона сталась.

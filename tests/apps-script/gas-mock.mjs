@@ -330,8 +330,14 @@ export function makeEnv({ props = {}, fetchHandler, order = 'alpha', locale = 'e
     moveActiveSheet: () => ss,
     toast: () => ss,
   };
-  for (const m of ['setSpreadsheetTimeZone', 'setSpreadsheetLocale', 'setRecalculationInterval'])
-    ss[m] = () => ss;
+  for (const m of ['setSpreadsheetTimeZone', 'setSpreadsheetLocale']) ss[m] = () => ss;
+  // Як у Google: неіснуюча константа enum → undefined → «Аргумент не може бути нульовим»
+  ss.setRecalculationInterval = (v) => {
+    if (v === undefined || v === null)
+      throw new Error('Аргумент не може бути нульовим: recalculationInterval');
+    ss.recalc = v;
+    return ss;
+  };
 
   const propStore = new Map(Object.entries(props));
   const cache = new Map();
@@ -395,6 +401,8 @@ export function makeEnv({ props = {}, fetchHandler, order = 'alpha', locale = 'e
         getActiveSpreadsheet: () => ss,
         flush() {},
         getUi: () => ({ alert() {}, createMenu: () => any('menu') }),
+        // Справжній набір значень: ON_CHANGE, MINUTE, HOUR (інших немає)
+        RecalculationInterval: Object.freeze({ ON_CHANGE: 'ON_CHANGE', MINUTE: 'MINUTE', HOUR: 'HOUR' }),
       },
       { get: (t, k) => (k in t ? t[k] : any(`SpreadsheetApp.${String(k)}`)) },
     ),
