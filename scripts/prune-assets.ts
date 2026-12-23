@@ -2,6 +2,7 @@
  * Після `astro build`: видаляє з dist/_astro зображення, на які немає посилань
  * у HTML/CSS/JS/XML/webmanifest (Astro емітить оригінали всіх імпортованих фото,
  * навіть якщо на сторінках використовуються лише оптимізовані AVIF/WebP-варіанти).
+ * Лише dist/_astro: public/video/* (відео й постери з content/videos.json) не чіпає.
  */
 import { readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { join, extname } from 'node:path';

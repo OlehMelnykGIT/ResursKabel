@@ -40,6 +40,7 @@ ErrorDocument 404 /404.html
   AddType application/manifest+json .webmanifest
   AddType image/avif .avif
   AddType image/webp .webp
+  AddType video/mp4 .mp4
   AddType font/woff2 .woff2
 </IfModule>
 
@@ -130,6 +131,12 @@ RewriteRule ^(.+?)/?$ - [R=404,L]
 <IfModule mod_headers.c>
   # Файли з хешем у назві (/_astro/*) — рік, незмінні
   <If "%{REQUEST_URI} =~ m#^/_astro/#">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+    Header unset Expires
+  </If>
+  # Відео й постери (/video/*.mp4|webp): імена версіоновані (-01 → -02) — рік, незмінні.
+  # Range-запити (iOS без них не грає) Apache віддає сам.
+  <If "%{REQUEST_URI} =~ m#^/video/[^/]+\\.(mp4|webp)$#">
     Header set Cache-Control "public, max-age=31536000, immutable"
     Header unset Expires
   </If>

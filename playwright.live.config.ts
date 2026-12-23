@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
  * PUBLIC_GAS_URL — з .env.local або середовища (для звірки цін і CORS). Нічого не записує.
  * Проєкт «mobile» повторно ганяє на проді мобільні e2e, що не залежать від моків Apps Script.
  */
-const LIVE_E2E = ['mobile-menu.spec.ts'];
+const LIVE_E2E = ['mobile-menu.spec.ts', 'video.spec.ts'];
 
 export default defineConfig({
   timeout: 60_000,

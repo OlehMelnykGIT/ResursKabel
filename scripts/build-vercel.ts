@@ -48,6 +48,12 @@ const routes = [
     headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
     continue: true,
   },
+  // Відео й постери (public/video/): імена версіоновані (-01 → -02), файл ніколи не перезаписується
+  {
+    src: '^/video/(.*)$',
+    headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
+    continue: true,
+  },
 
   // Службові файли не віддаємо
   { src: '^/(\\.[^/]*|.*\\.(md|ts|log))$', status: 404, dest: '/404.html' },

@@ -1,0 +1,56 @@
+---
+/**
+ * Стрічка роликів (kind: 'reel') у порядку ids. Телефон: кожен ролик — слайд головної (без вкладеного
+ * скролу, свайп сторінки). Десктоп (lg+): 3 картки в ряд, без snap; клік — <dialog> з controls.
+ */
+import { Icon } from 'astro-icon/components';
+import type { Lang } from '~/i18n/utils';
+import { useT } from '~/i18n/utils';
+import { getVideo } from '~/lib/videos';
+import ReelCard from './ReelCard.astro';
+
+interface Props {
+  lang: Lang;
+  ids: string[];
+  title: string;
+}
+const { lang, ids, title } = Astro.props;
+const t = useT(lang);
+const reels = ids.map((id) => getVideo(id));
+for (const r of reels) if (r.kind !== 'reel') throw new Error(`ReelFeed: «${r.id}» — не reel`);
+---
+
+{reels.length > 0 && (
+  <section class="dark bg-graphite text-white lg:py-24" aria-labelledby="reels-title">
+    <div class="container-site pt-12 pb-6 lg:p-0">
+      <h2 id="reels-title" class="title-section text-white">
+        {title}
+      </h2>
+    </div>
+    <ul class="lg:mx-auto lg:mt-10 lg:grid lg:max-w-(--container-site) lg:grid-cols-3 lg:gap-6 lg:px-8">
+      {reels.map((v) => (
+        <ReelCard lang={lang} video={v} />
+      ))}
+    </ul>
+    <dialog
+      class="m-auto w-[min(100%-2rem,420px)] overflow-hidden rounded-2xl bg-graphite p-0 text-white backdrop:bg-graphite/85"
+      data-reel-dialog
+      aria-labelledby="reel-dialog-title"
+    >
+      <div class="flex items-center justify-between gap-4 px-4 py-3">
+        <p id="reel-dialog-title" class="font-display font-semibold" data-reel-dialog-title />
+        <form method="dialog">
+          <button class="flex size-11 items-center justify-center rounded-lg" aria-label={t('video.close')}>
+            <Icon name="lucide:x" class="size-6" aria-hidden="true" />
+          </button>
+        </form>
+      </div>
+      <video class="aspect-9/16 w-full bg-black" controls playsinline preload="none" />
+    </dialog>
+  </section>
+)}
+
+<script>
+  import { initReels } from '~/scripts/video';
+  initReels();
+</script>

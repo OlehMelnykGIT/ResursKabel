@@ -1,0 +1,128 @@
+[
+  {
+    "id": "process-01",
+    "kind": "loop",
+    "src": "/video/process-01-720.mp4",
+    "poster": "/video/process-01.webp",
+    "width": 720,
+    "height": 1280,
+    "duration": 9.2,
+    "hasAudio": false,
+    "title": {
+      "uk": "Лінії переробки кабелю",
+      "ru": "Линии переработки кабеля"
+    },
+    "caption": {
+      "uk": "Обладнання для переробки кабелю",
+      "ru": "Оборудование для переработки кабеля"
+    }
+  },
+  {
+    "id": "reel-01",
+    "kind": "reel",
+    "src": "/video/reel-01-720.mp4",
+    "poster": "/video/reel-01.webp",
+    "width": 720,
+    "height": 1280,
+    "duration": 8.7,
+    "hasAudio": false,
+    "title": {
+      "uk": "Дробимо кабель у гранулу",
+      "ru": "Дробим кабель в гранулу"
+    },
+    "caption": {
+      "uk": "Лінії переробки й дробарки",
+      "ru": "Линии переработки и дробилки"
+    }
+  },
+  {
+    "id": "granules-01",
+    "kind": "loop",
+    "src": "/video/granules-01-540.mp4",
+    "poster": "/video/granules-01.webp",
+    "width": 540,
+    "height": 960,
+    "duration": 8.3,
+    "hasAudio": false,
+    "title": {
+      "uk": "Алюмінієвий гранулят",
+      "ru": "Алюминиевый гранулят"
+    },
+    "caption": {
+      "uk": "Результат переробки кабелю",
+      "ru": "Результат переработки кабеля"
+    }
+  },
+  {
+    "id": "reel-02",
+    "kind": "reel",
+    "src": "/video/reel-02-720.mp4",
+    "poster": "/video/reel-02.webp",
+    "width": 720,
+    "height": 1280,
+    "duration": 9.1,
+    "hasAudio": false,
+    "title": {
+      "uk": "Алюмінієвий гранулят",
+      "ru": "Алюминиевый гранулят"
+    },
+    "caption": {
+      "uk": "Результат переробки кабелю",
+      "ru": "Результат переработки кабеля"
+    }
+  },
+  {
+    "id": "separation-01",
+    "kind": "loop",
+    "src": "/video/separation-01-540.mp4",
+    "poster": "/video/separation-01.webp",
+    "width": 540,
+    "height": 960,
+    "duration": 3.2,
+    "hasAudio": false,
+    "title": {
+      "uk": "Сепарація міді",
+      "ru": "Сепарация меди"
+    },
+    "caption": {
+      "uk": "Відділяємо мідь від пластику",
+      "ru": "Отделяем медь от пластика"
+    }
+  },
+  {
+    "id": "copper-01",
+    "kind": "loop",
+    "src": "/video/copper-01-540.mp4",
+    "poster": "/video/copper-01.webp",
+    "width": 540,
+    "height": 960,
+    "duration": 4.7,
+    "hasAudio": false,
+    "title": {
+      "uk": "Мідь після переробки",
+      "ru": "Медь после переработки"
+    },
+    "caption": {
+      "uk": "Чиста мідь з кабелю",
+      "ru": "Чистая медь из кабеля"
+    }
+  },
+  {
+    "id": "reel-03",
+    "kind": "reel",
+    "src": "/video/reel-03-720.mp4",
+    "poster": "/video/reel-03.webp",
+    "width": 720,
+    "height": 1280,
+    "duration": 14.2,
+    "hasAudio": false,
+    "title": {
+      "uk": "Від кабелю до гранули",
+      "ru": "От кабеля до гранулы"
+    },
+    "caption": {
+      "uk": "Приймаємо, знімаємо ізоляцію, подрібнюємо, сепаруємо",
+      "ru": "Принимаем, снимаем изоляцию, измельчаем, сепарируем"
+    }
+  }
+]

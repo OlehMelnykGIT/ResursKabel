@@ -63,31 +63,43 @@ const minH = {
   ></div>
   <div class="container-site flex flex-col justify-end pt-10 pb-12 lg:justify-center lg:pt-16 lg:pb-20">
     {crumbs && <Breadcrumbs lang={lang} items={crumbs} class="mb-6 text-white/85 lg:mb-10" />}
-    <div class="max-w-3xl">
-      {eyebrow && <p class="eyebrow mb-4">{eyebrow}</p>}
-      <h1
-        class:list={[
-          'text-white',
-          size === 'xl'
-            ? 'text-[2rem] leading-[1.08] sm:text-5xl lg:text-[3.75rem]'
-            : 'text-[1.875rem] leading-[1.1] sm:text-4xl lg:text-[3rem]',
-        ]}
-      >
-        {title}
-      </h1>
-      {lead && (
-        <p
+    <div
+      class:list={[
+        Astro.slots.has('aside') &&
+          'grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-center lg:gap-12 xl:grid-cols-[minmax(0,1fr)_20rem]',
+      ]}
+    >
+      <div class="max-w-3xl">
+        {eyebrow && <p class="eyebrow mb-4">{eyebrow}</p>}
+        <h1
           class:list={[
-            'mt-5 max-w-2xl text-lg text-white/85 lg:mt-6 lg:text-xl',
-            clampLead && 'line-clamp-3 sm:line-clamp-none',
+            'text-white',
+            size === 'xl'
+              ? 'text-[2rem] leading-[1.08] sm:text-5xl lg:text-[3.75rem]'
+              : 'text-[1.875rem] leading-[1.1] sm:text-4xl lg:text-[3rem]',
           ]}
         >
-          {lead}
-        </p>
-      )}
-      {Astro.slots.has('default') && (
-        <div class="mt-8 flex flex-wrap gap-3">
-          <slot />
+          {title}
+        </h1>
+        {lead && (
+          <p
+            class:list={[
+              'mt-5 max-w-2xl text-lg text-white/85 lg:mt-6 lg:text-xl',
+              clampLead && 'line-clamp-3 sm:line-clamp-none',
+            ]}
+          >
+            {lead}
+          </p>
+        )}
+        {Astro.slots.has('default') && (
+          <div class="mt-8 flex flex-wrap gap-3">
+            <slot />
+          </div>
+        )}
+      </div>
+      {Astro.slots.has('aside') && (
+        <div class="w-full max-w-72 lg:max-w-none">
+          <slot name="aside" />
         </div>
       )}
     </div>

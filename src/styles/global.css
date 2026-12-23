@@ -466,6 +466,11 @@ html[data-mobile-menu] #cookie-banner {
     pointer-events: none;
     animation: swipe-hint 1.6s ease-in-out infinite;
   }
+  /* Поки видно банер cookie, підказки немає (банер важливіший); після вибору з'явиться,
+     якщо людина ще не гортала */
+  html:has(#cookie-banner:not([hidden])) .swipe-hint {
+    display: none;
+  }
   /* Поки відкрите меню, підказка й крапки не потрібні */
   html[data-mobile-menu] .slide-nav,
   html[data-mobile-menu] .swipe-hint {
@@ -479,5 +484,62 @@ html[data-mobile-menu] #cookie-banner {
   }
   50% {
     translate: 0 4px;
+  }
+}
+
+/* ── Відео (src/scripts/video.ts) ──
+   ▶ поверх постера — лише коли автоплей не дозволено або заборонено браузером (data-blocked)
+   і людина ще не запустила відео сама (data-started). */
+.video-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: rgb(18 20 23 / 0.7);
+  color: #fff;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.25);
+}
+.video-play-lg {
+  width: 5rem;
+  height: 5rem;
+  background: var(--color-copper);
+  color: var(--color-graphite);
+}
+.video-host[data-blocked]:not([data-started]) .video-play,
+[data-reel-inline]:not([data-started]) .video-play {
+  display: flex;
+}
+/* Кроки «Переробник…» на телефоні — фон під текстом, кнопка там лише заважала б */
+@media (max-width: 1023.98px) {
+  [data-process-steps] .video-play {
+    display: none !important;
+  }
+}
+/* Ролики: ▶ видно на паузі; після тапу — короткий спалах (data-flash, ~600 мс) */
+.reel .reel-icon {
+  opacity: 0;
+  transform: scale(0.85);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.reel[data-paused] .reel-icon,
+.reel[data-flash] .reel-icon {
+  opacity: 1;
+  transform: none;
+}
+@media (min-width: 1024px) {
+  .reel[data-paused] .reel-icon {
+    opacity: 0.9;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reel .reel-icon {
+    transition: none;
   }
 }

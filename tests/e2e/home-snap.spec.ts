@@ -26,9 +26,16 @@ test.describe('Стрічка-слайди головної', () => {
       }
       // FAQ — без snap
       expect(await page.locator('[aria-labelledby="home-faq-title"]').getAttribute('data-slide')).toBeNull();
-      // Крапки: стільки ж, скільки слайдів, перша активна; підказка видна до прокрутки
+      // Крапки: стільки ж, скільки слайдів, перша активна
       await expect(page.locator('[data-slide-nav] li')).toHaveCount(await slides.count());
       await expect(page.locator('[data-slide-nav] li').first()).toHaveAttribute('data-active', '');
+      // Підказка: поки видно банер cookie — схована; після вибору — видна до першої прокрутки
+      const banner = page.locator('#cookie-banner');
+      if (await banner.isVisible()) {
+        await expect(page.locator('.swipe-hint')).toBeHidden();
+        await banner.locator('[data-consent="necessary"]').click();
+        await expect(banner).toBeHidden();
+      }
       await expect(page.locator('.swipe-hint')).toBeVisible();
       await page.mouse.wheel(0, 500);
       await expect(page.locator('.swipe-hint')).toBeHidden();
