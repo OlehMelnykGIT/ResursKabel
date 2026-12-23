@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * E2E-тести форми заявки. Запуск: `npm run test:e2e` (спершу `npm run build`).
+ * E2E-тести. Запуск: `npm run test:e2e`. Сервер сам збирає сайт у dist-e2e з PLAYWRIGHT=1 —
+ * завжди тестовий режим форми (моки Apps Script), незалежно від .env.local.
  * Браузер — встановлений Google Chrome (channel: 'chrome'), окремо нічого не завантажується.
  */
 export default defineConfig({
@@ -15,9 +16,9 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1280, height: 900 } } },
   ],
   webServer: {
-    command: 'npx astro preview --port 4329',
+    command: 'npm run -s build:e2e && PLAYWRIGHT=1 npx astro preview --port 4329',
     url: 'http://localhost:4329/',
     reuseExistingServer: false,
-    timeout: 60_000,
+    timeout: 180_000,
   },
 });

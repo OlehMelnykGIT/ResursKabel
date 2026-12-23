@@ -19,8 +19,21 @@ interface Props {
   material?: string;
   clientType?: 'private' | 'company';
   id?: string;
+  /** Слайд мобільної стрічки головної */
+  slide?: boolean;
 }
-const { lang, uid, eyebrow, title, text, product, material, clientType, id = 'lead-form' } = Astro.props;
+const {
+  lang,
+  uid,
+  eyebrow,
+  title,
+  text,
+  product,
+  material,
+  clientType,
+  id = 'lead-form',
+  slide = false,
+} = Astro.props;
 const t = useT(lang);
 const site = await getSite();
 const phone = primaryPhone(site);
@@ -28,6 +41,7 @@ const phone = primaryPhone(site);
 
 <section
   id={id}
+  data-slide={slide ? '' : undefined}
   class="dark relative isolate overflow-hidden bg-graphite text-white section"
   aria-labelledby={`${id}-title`}
 >

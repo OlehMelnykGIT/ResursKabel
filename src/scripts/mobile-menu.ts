@@ -29,7 +29,11 @@ export function unlockScroll(): void {
   for (const p of ['position', 'top', 'left', 'right', 'overflow', 'paddingRight'] as const) {
     document.body.style[p] = '';
   }
+  // scroll-snap (стрічка головної) інакше «доклацнув» би повернену позицію до найближчого слайда
+  const html = document.documentElement;
+  html.style.scrollSnapType = 'none';
   window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+  requestAnimationFrame(() => (html.style.scrollSnapType = ''));
 }
 
 export function initMobileMenu(): void {
@@ -43,12 +47,14 @@ export function initMobileMenu(): void {
     lockScroll();
     menu.hidden = false;
     menu.scrollTop = 0;
+    document.documentElement.setAttribute('data-mobile-menu', '');
     opener.setAttribute('aria-expanded', 'true');
     closer.focus();
   };
   const close = ({ focus = true } = {}) => {
     if (menu.hidden) return;
     menu.hidden = true;
+    document.documentElement.removeAttribute('data-mobile-menu');
     opener.setAttribute('aria-expanded', 'false');
     unlockScroll();
     if (focus) opener.focus({ preventScroll: true });

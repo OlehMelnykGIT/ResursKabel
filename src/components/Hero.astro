@@ -19,6 +19,8 @@ interface Props {
   size?: 'xl' | 'md' | 'sm';
   /** Обрізати підзаголовок до 3 рядків на телефоні (щоб перший екран вміщав головне) */
   clampLead?: boolean;
+  /** Слайд мобільної стрічки головної (html.home-snap, див. global.css) */
+  slide?: boolean;
 }
 const {
   lang,
@@ -30,6 +32,7 @@ const {
   crumbs,
   size = 'md',
   clampLead = false,
+  slide = false,
 } = Astro.props;
 const minH = {
   xl: 'min-h-[560px] lg:min-h-[680px]',
@@ -40,6 +43,7 @@ const minH = {
 
 <section
   data-loc="hero"
+  data-slide={slide ? '' : undefined}
   class:list={['dark relative isolate flex overflow-hidden bg-graphite text-white', minH]}
 >
   {image && (

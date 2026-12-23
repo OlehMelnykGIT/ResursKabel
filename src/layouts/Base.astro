@@ -12,6 +12,7 @@ import Footer from '~/components/Footer.astro';
 import MobileCTA from '~/components/MobileCTA.astro';
 import CookieBanner from '~/components/CookieBanner.astro';
 import LeadModal from '~/components/LeadModal.astro';
+import SlideNav from '~/components/SlideNav.astro';
 import type { Lang } from '~/i18n/utils';
 import { HTML_LANG, localizePath, useT } from '~/i18n/utils';
 import { getSite } from '~/lib/data';
@@ -43,6 +44,8 @@ export interface Props {
   /** Вибрана послуга/товар у формі за замовчуванням */
   leadProduct?: string;
   leadMaterial?: string;
+  /** Мобільна стрічка-слайди (лише головна): клас home-snap на <html>, точки прогресу, підказка */
+  snapSlides?: boolean;
 }
 
 const {
@@ -55,6 +58,7 @@ const {
   jsonLd = [],
   leadProduct,
   leadMaterial,
+  snapSlides = false,
 } = Astro.props;
 const alternates = Astro.props.alternates === undefined ? alternatesFor(path) : Astro.props.alternates;
 const t = useT(lang);
@@ -97,7 +101,7 @@ const consentDefault = `window.dataLayer=window.dataLayer||[];function gtag(){da
 ---
 
 <!doctype html>
-<html lang={HTML_LANG[lang]} class="bg-graphite">
+<html lang={HTML_LANG[lang]} class:list={['bg-graphite', snapSlides && 'home-snap']}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -142,6 +146,7 @@ const consentDefault = `window.dataLayer=window.dataLayer||[];function gtag(){da
     <Footer lang={lang} />
     <MobileCTA lang={lang} />
     <LeadModal lang={lang} product={leadProduct} material={leadMaterial} />
+    {snapSlides && <SlideNav lang={lang} />}
     <CookieBanner lang={lang} gaId={site.google_tag_id} />
     <script>
       import '~/scripts/analytics';
