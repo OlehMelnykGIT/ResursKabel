@@ -1,0 +1,228 @@
+---
+/**
+ * Анімована карта України з містами → контакти (головна — слайд, /contacts — блок).
+ * Контур — src/assets/ukraine-map.svg (лише державний кордон, з Кримом; Natural Earth, public domain),
+ * міста — src/data/cities.projected.json (npm run build:map з content/cities.json).
+ * Жодних ліній фронту чи зон: лише кордон, міста й маршрут від бази.
+ *
+ * Поява: кордон «малюється» → маркери хвилею від бази → база пульсує. Тап/клік/Enter на місті:
+ * дуга-маршрут від бази, по ній точка, знизу картка з контактами. Анімації — CSS + WAAPI, без бібліотек;
+ * prefers-reduced-motion — без малювання й польоту. Без JS карта й список видно одразу.
+ * Скрипт (src/scripts/ukraine-map.ts) вантажиться, лише коли блок наближається до екрана.
+ */
+import { Icon } from 'astro-icon/components';
+import SectionHead from './SectionHead.astro';
+import type { Lang } from '~/i18n/utils';
+import { useT } from '~/i18n/utils';
+import { getSite, primaryPhone, telegramHref, telHref, viberHref } from '~/lib/data';
+import mapSvg from '~/assets/ukraine-map.svg?raw';
+import projected from '~/data/cities.projected.json';
+
+interface Props {
+  lang: Lang;
+  /** Слайд мобільної стрічки головної */
+  slide?: boolean;
+  /** Куди веде «Усі контакти» (блок з телефонами на цій сторінці) */
+  contactsHref?: string;
+}
+const { lang, slide = false, contactsHref = '#contacts' } = Astro.props;
+const t = useT(lang);
+const site = await getSite();
+const border = /<path d="([^"]+)"/.exec(mapSvg)?.[1];
+if (!border) throw new Error('ukraine-map.svg: немає контуру — npm run build:map');
+const [W, H] = projected.viewBox;
+const [hqX, hqY] = projected.hq;
+/** Підпис ліворуч/зверху/знизу там, де праворуч він налазить на сусідів. Без isolate на секції:
+    інакше z-index картки (fixed, над MobileCTA) рахувався б усередині секції. */
+const LABEL: Record<string, 'l' | 'b' | 't'> = {
+  'kryvyi-rih': 't',
+  dnipro: 't',
+  zaporizhzhia: 'b',
+  pivdennoukrainsk: 'l',
+  odesa: 'l',
+  lviv: 'l',
+  vinnytsia: 'l',
+};
+const cities = projected.cities.map((c) => ({
+  ...c,
+  label: c.name[lang],
+  tel: (c as { phone?: string }).phone ?? primaryPhone(site),
+  pos: (LABEL[c.id] ?? 'r') as 'r' | 'l' | 'b' | 't',
+}));
+const anchor = {
+  r: ['start', 18, 9],
+  l: ['end', -18, 9],
+  t: ['middle', 0, -20],
+  b: ['middle', 0, 38],
+} as const;
+---
+
+<section
+  class="dark section relative overflow-hidden bg-graphite text-white"
+  aria-labelledby="map-title"
+  data-slide={slide ? '' : undefined}
+  data-ukraine-map
+  data-hq={`${hqX},${hqY}`}
+>
+  <div class="container-site grid gap-8 lg:grid-cols-[1fr_1.6fr] lg:grid-rows-[auto_1fr] lg:gap-x-14">
+    <div>
+      <SectionHead eyebrow={t('map.label')} title={t('map.title')} id="map-title" dark />
+      <p class="mt-4 text-lg text-white/80">{t('map.lead')}</p>
+    </div>
+
+    <div class="relative lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        class="ukraine-map block h-auto w-full touch-manipulation"
+        role="group"
+        aria-label={t('map.mapLabel')}
+      >
+        <path class="map-border" d={border} pathLength="1"></path>
+        <path class="map-route" d="" pathLength="1" data-map-route></path>
+        <circle class="map-truck" r="9" cx={hqX} cy={hqY} data-map-truck></circle>
+        {cities.map((c) => (
+          <g transform={`translate(${c.x} ${c.y})`}>
+            <g
+              class:list={['map-city', c.hq && 'is-hq', c.major && 'is-major']}
+              style={`--wave:${c.wave}`}
+              role="button"
+              tabindex="0"
+              aria-label={t('map.cityAria', { city: c.label })}
+              aria-pressed="false"
+              data-city={c.id}
+            >
+              {c.hq && <circle class="map-pulse" r="12" />}
+              <circle class="map-dot" r={c.hq ? 11 : 7} />
+              <text
+                class="map-label"
+                text-anchor={anchor[c.pos][0]}
+                x={anchor[c.pos][1]}
+                y={anchor[c.pos][2]}
+                aria-hidden="true"
+              >
+                {c.label}
+              </text>
+            </g>
+          </g>
+        ))}
+      </svg>
+
+      <!-- Картка міста: bottom sheet на телефоні, поповер на десктопі -->
+      <div
+        class="map-card"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="map-card-title"
+        hidden
+        data-map-card
+      >
+        <div class="flex items-start justify-between gap-3">
+          <h3
+            id="map-card-title"
+            class="text-xl text-white outline-none"
+            tabindex="-1"
+            data-map-card-title
+          ></h3>
+          <button
+            type="button"
+            class="-mt-2 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-lg text-white/80 hover:text-white"
+            aria-label={t('map.close')}
+            data-map-close
+          >
+            <Icon name="lucide:x" class="size-5" aria-hidden="true" />
+          </button>
+        </div>
+        <p class="mt-1 text-white/80" data-map-card-text></p>
+        <div class="mt-4 grid grid-cols-2 gap-2">
+          <a href={telHref(primaryPhone(site))} class="btn btn-primary btn-sm col-span-2" data-map-tel>
+            <Icon name="lucide:phone" class="size-4" aria-hidden="true" />
+            {t('cta.call')}
+          </a>
+          <a href={viberHref(site.socials.viber)} class="btn btn-viber btn-sm">
+            <Icon name="lucide:message-circle" class="size-4" aria-hidden="true" />
+            Viber
+          </a>
+          <a
+            href={telegramHref(site.socials.telegram)}
+            class="btn btn-telegram btn-sm"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon name="lucide:send" class="size-4" aria-hidden="true" />
+            Telegram
+          </a>
+          <a href="#lead-form" class="btn btn-outline btn-sm col-span-2" data-open-lead data-map-estimate>
+            <Icon name="lucide:camera" class="size-4" aria-hidden="true" />
+            {t('cta.estimate')}
+          </a>
+        </div>
+        <a
+          href={contactsHref}
+          class="mt-3 inline-flex min-h-11 items-center gap-1 text-copper-light underline-offset-4 hover:underline"
+          data-map-contacts
+        >
+          {t('map.allContacts')}
+          <Icon name="lucide:arrow-down" class="size-4" aria-hidden="true" />
+        </a>
+      </div>
+    </div>
+
+    <!-- Список міст — справжній текст (пошук, запасний варіант): телефон — під картою, десктоп — ліворуч -->
+    <ul
+      class="flex flex-wrap content-start gap-2 lg:col-start-1"
+      aria-label={t('map.listLabel')}
+      data-map-list
+    >
+      {cities.map((c) => (
+        <li>
+          <button
+            type="button"
+            tabindex="-1"
+            class="map-chip min-h-11 rounded-full border border-white/15 px-3 py-1.5 text-sm text-white/85 aria-pressed:border-copper aria-pressed:bg-copper/20 aria-pressed:text-white"
+            data-city={c.id}
+            aria-pressed="false"
+          >
+            {c.label}
+          </button>
+        </li>
+      ))}
+    </ul>
+  </div>
+
+  <script
+    is:inline
+    type="application/json"
+    data-map-cities
+    set:html={JSON.stringify(
+      Object.fromEntries(
+        cities.map((c) => [
+          c.id,
+          {
+            name: c.label,
+            x: c.x,
+            y: c.y,
+            hq: Boolean(c.hq),
+            major: c.major,
+            tel: telHref(c.tel),
+            text: c.hq ? t('map.hqText', { city: c.label }) : t('map.cityText', { city: c.label }),
+          },
+        ]),
+      ),
+    )}
+  />
+</section>
+
+<script>
+  // Скрипт карти — лише коли блок поруч з екраном (бюджет JS головної)
+  for (const root of document.querySelectorAll<HTMLElement>('[data-ukraine-map]')) {
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e!.isIntersecting) return;
+        io.disconnect();
+        void import('~/scripts/ukraine-map').then((m) => m.initUkraineMap(root));
+      },
+      { rootMargin: '300px' },
+    );
+    io.observe(root);
+  }
+</script>

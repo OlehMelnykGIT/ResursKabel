@@ -7,6 +7,7 @@ import { SCHEDULE_DAYS, SCHEDULE_SCHEMA_DAYS } from '~/config';
 import type { Site } from './data';
 import { telegramHref } from './data';
 import { absUrl, SITE_URL } from './seo';
+import citiesData from '../../content/cities.json';
 
 type Json = Record<string, unknown>;
 
@@ -37,7 +38,10 @@ export function localBusiness(site: Site, lang: Lang, logoUrl: string, imageUrl:
       postalCode: postal,
       addressCountry: 'UA',
     },
-    areaServed: { '@type': 'Country', name: lang === 'uk' ? 'Україна' : 'Украина' },
+    areaServed: [
+      { '@type': 'Country', name: lang === 'uk' ? 'Україна' : 'Украина' },
+      ...citiesData.cities.filter((c) => c.active).map((c) => ({ '@type': 'City', name: c.name[lang] })),
+    ],
     openingHoursSpecification: [
       {
         '@type': 'OpeningHoursSpecification',

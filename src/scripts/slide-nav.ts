@@ -2,6 +2,8 @@
  * Крапки прогресу стрічки-слайдів (SlideNav.astro). Активна — слайд, що перетинає середину екрана.
  * Жодного керування прокруткою: лише читаємо її стан.
  */
+import { dotWindow } from '~/lib/slide-window';
+
 export function initSlideNav(): void {
   const nav = document.querySelector<HTMLOListElement>('[data-slide-nav]');
   const slides = [...document.querySelectorAll<HTMLElement>('[data-slide]')];
@@ -9,7 +11,14 @@ export function initSlideNav(): void {
   if (!nav || !slides.length) return;
 
   const dots = slides.map(() => nav.appendChild(document.createElement('li')));
-  const setActive = (i: number) => dots.forEach((d, j) => d.toggleAttribute('data-active', i === j));
+  // Більше 10 слайдів — видно лише 5 крапок довкола активної
+  const setActive = (i: number) => {
+    const [from, to] = dotWindow(dots.length, i);
+    dots.forEach((d, j) => {
+      d.toggleAttribute('data-active', i === j);
+      d.hidden = j < from || j > to;
+    });
+  };
   setActive(0);
 
   const io = new IntersectionObserver(

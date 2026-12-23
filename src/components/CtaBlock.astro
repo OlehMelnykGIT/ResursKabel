@@ -21,6 +21,8 @@ interface Props {
   id?: string;
   /** Слайд мобільної стрічки головної */
   slide?: boolean;
+  /** id блоку з телефонами й месенджерами (ціль «Усі контакти» з карти) */
+  contactsId?: string;
 }
 const {
   lang,
@@ -33,6 +35,7 @@ const {
   clientType,
   id = 'lead-form',
   slide = false,
+  contactsId,
 } = Astro.props;
 const t = useT(lang);
 const site = await getSite();
@@ -55,7 +58,7 @@ const phone = primaryPhone(site);
         {sentenceCase(title)}
       </h2>
       {text && <p class="mt-5 max-w-xl text-lg text-white/75">{text}</p>}
-      <div class="mt-8 grid max-w-md gap-3">
+      <div class="mt-8 grid max-w-md scroll-mt-24 gap-3" id={contactsId}>
         <WorkStatus lang={lang} />
         <a
           href={telHref(phone)}

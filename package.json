@@ -36,7 +36,8 @@
     "build:e2e": "PLAYWRIGHT=1 astro build && PLAYWRIGHT=1 tsx scripts/prune-assets.ts",
     "lighthouse:mobile": "tsx scripts/lighthouse-mobile.ts",
     "check:videos": "tsx scripts/check-videos.ts",
-    "test:e2e:check": "playwright test tests/e2e/mobile-menu.spec.ts tests/e2e/video.spec.ts"
+    "test:e2e:check": "playwright test tests/e2e/mobile-menu.spec.ts tests/e2e/video.spec.ts tests/e2e/map.spec.ts",
+    "build:map": "tsx scripts/build-ukraine-map.ts"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
@@ -57,11 +58,14 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
+    "@types/d3-geo": "^3.1.1",
     "@types/sanitize-html": "^2.16.2",
+    "d3-geo": "^3.1.2",
     "eslint": "^10.17.0",
     "eslint-plugin-astro": "^3.2.3",
     "globals": "^17.15.0",
     "lint-staged": "^17.7.1",
+    "mapshaper": "^0.6.121",
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
     "simple-git-hooks": "^2.14.0",

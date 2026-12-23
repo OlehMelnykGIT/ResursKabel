@@ -222,9 +222,11 @@ Vercel — тимчасовий показ і бойовий стенд форм
 
 Хуки ставляться самі під час `npm install` (скрипт `prepare`). Перевстановити: `npx simple-git-hooks`.
 
-**e2e локально:** просто `npm run test:e2e`. Playwright сам збирає сайт у `dist-e2e/` з `PLAYWRIGHT=1` — порожні `PUBLIC_GAS_URL`/`PUBLIC_FORM_KEY` (тестовий режим форми, моки Apps Script), що б не лежало в `.env.local`. Бойова `dist/` не перетирається. `npm run check` ганяє з e2e тести мобільного меню й відео (`test:e2e:check`), повний набір — у CI.
+**e2e локально:** просто `npm run test:e2e`. Playwright сам збирає сайт у `dist-e2e/` з `PLAYWRIGHT=1` — порожні `PUBLIC_GAS_URL`/`PUBLIC_FORM_KEY` (тестовий режим форми, моки Apps Script), що б не лежало в `.env.local`. Бойова `dist/` не перетирається. `npm run check` ганяє з e2e тести мобільного меню, відео й карти (`test:e2e:check`), повний набір — у CI.
 
 **Відео** (`content/videos.json` + `public/video/`): `npm run check:videos` (входить у `check:fast`) звіряє маніфест із файлами — обидві мови, файл і постер існують, loop ≤ 3 МБ, reel ≤ 6 МБ, постер ≤ 300 КБ, немає сиріт, `hasAudio: false` → у mp4 справді немає аудіо, `+faststart`. Замінити відео: новий файл з **новим** ім'ям (`-02`, а не перезапис `-01` — кеш на рік, `immutable`), оновити `src`/`poster` у маніфесті, старий файл видалити. Вантажаться відео й постери лише поруч з екраном (`src/scripts/video.ts`).
+
+**Карта України** (головна й `/contacts`): міста — `content/cities.json` (база першою, далі за населенням; підписи — перші 10; `active: false` ховає місто; `phone` — окремий номер міста). Після зміни міст: `npm run build:map` (потрібна мережа один раз — Natural Earth, кеш у `.cache/map/`) і закомітити `src/assets/ukraine-map.svg` та `src/data/cities.projected.json`. Скрипт падає, якщо Крим поза контуром або місто поза кордоном; `tests/unit/ukraine-map.test.ts` перевіряє те саме без мережі. На карті — лише державний кордон, міста й маршрут від бази.
 
 **Бюджет головної на телефоні:** `npm run lighthouse:mobile` (Lighthouse через `npx`, mobile, симуляція 4G): Performance ≥ 90, CLS < 0.05, JS свого домену ≤ 25 КБ gzip, жодного `.mp4` при завантаженні. За замовчуванням — production; `BASE_URL=…`, `LH_PATH=/ru`. У CI — job `lighthouse` лише з попередженням (оцінка «плаває» між запусками; перед висновком — 2–3 запуски).
 

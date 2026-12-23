@@ -53,6 +53,10 @@ const t = useT(lang);
       const group = trigger.dataset.leadGroup;
       const select = dialog.querySelector<HTMLSelectElement>('select[name=group]');
       if (select && group) select.value = group;
+      // Картка міста на карті передає місто: data-lead-city="Київ"
+      const city = trigger.dataset.leadCity;
+      const cityInput = dialog.querySelector<HTMLInputElement>('input[name=city]');
+      if (cityInput && city) cityInput.value = city;
       const form = dialog.querySelector<HTMLFormElement>('[data-lead-form]');
       if (form?.hasAttribute('data-steps') && !form.querySelector('[data-success][data-state]')) {
         form.dataset.current = '1';

@@ -52,7 +52,7 @@ test.describe('Відео: «Переробник, а не перекупник�
     await page.goto('/');
     await acceptNecessary(page);
     await scrollToEl(page, '[aria-labelledby="recycler-title"]');
-    // Крок 01 — фото (4 с), далі автоперехід на 02 — process-01
+    // Крок 01 — фото (2,5 с), далі автоперехід на 02 — process-01
     await expect.poll(() => mp4.length, { timeout: 8000 }).toBeGreaterThan(0);
     await page.waitForTimeout(800);
     expect(mp4).toEqual(['process-01-720.mp4']);
@@ -180,4 +180,17 @@ test('постери не вантажаться на першому заван�
   expect(posters).toEqual([]);
   await scrollToEl(page, '[aria-labelledby="recycler-title"]');
   await expect.poll(() => posters.length).toBeGreaterThan(0);
+});
+
+test.describe('Відео без JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('замість порожніх прямокутників — постери (<noscript>)', async ({ page }) => {
+    await page.goto('/');
+    const imgs = page.locator('img[src^="/video/"][src$=".webp"]');
+    // 3 відео кроків + 3 ролики
+    await expect(imgs).toHaveCount(6);
+    await imgs.last().scrollIntoViewIfNeeded();
+    await expect(imgs.last()).toBeVisible();
+    expect(await imgs.last().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  });
 });

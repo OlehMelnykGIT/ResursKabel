@@ -543,3 +543,165 @@ html[data-mobile-menu] #cookie-banner {
     transition: none;
   }
 }
+
+/* ── Карта України (UkraineMap) ──
+   Поява лише з JS (html.js) і коли блок на екрані (data-map-on); без JS і з reduced motion — одразу видно. */
+.ukraine-map .map-border {
+  fill: rgb(255 255 255 / 0.04);
+  stroke: var(--color-copper-light);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+.ukraine-map .map-route {
+  fill: none;
+  stroke: var(--color-copper);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.ukraine-map .map-truck {
+  fill: #fff;
+  stroke: var(--color-copper);
+  stroke-width: 4;
+  opacity: 0;
+}
+.ukraine-map .map-city {
+  cursor: pointer;
+  outline: none;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ukraine-map .map-dot {
+  fill: #fff;
+  stroke: var(--color-graphite);
+  stroke-width: 3;
+  transition: transform 0.2s var(--ease-out-soft);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ukraine-map .is-hq .map-dot,
+.ukraine-map .is-selected .map-dot {
+  fill: var(--color-copper);
+}
+.ukraine-map .is-selected .map-dot,
+.ukraine-map .map-city:focus-visible .map-dot {
+  transform: scale(1.6);
+}
+.ukraine-map .map-city:focus-visible .map-dot {
+  stroke: #fff;
+  stroke-width: 4;
+}
+.ukraine-map .map-pulse {
+  fill: none;
+  stroke: var(--color-copper);
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ukraine-map .map-label {
+  display: none;
+  fill: #fff;
+  font-size: 30px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--color-graphite);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.ukraine-map .is-major .map-label,
+.ukraine-map .is-selected .map-label {
+  display: block;
+}
+.ukraine-map .is-selected .map-label {
+  fill: var(--color-copper-light);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.js [data-ukraine-map] .map-border {
+    stroke-dashoffset: 1;
+  }
+  html.js [data-ukraine-map] .map-city {
+    opacity: 0;
+  }
+  html.js [data-ukraine-map][data-map-on] .map-border {
+    animation: map-draw 1.2s var(--ease-out-soft) forwards;
+  }
+  html.js [data-ukraine-map][data-map-on] .map-city {
+    animation: map-pop 0.4s var(--ease-out-soft) forwards;
+    animation-delay: calc(1s + var(--wave) * 0.9s);
+  }
+  html.js [data-ukraine-map][data-map-on] .map-pulse {
+    animation: map-pulse 1.8s ease-out 2s infinite;
+  }
+}
+@keyframes map-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes map-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes map-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+/* Картка міста: bottom sheet на телефоні, поповер над картою на десктопі */
+.map-card {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 45;
+  padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+  border-radius: 1.25rem 1.25rem 0 0;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background: var(--color-anthracite);
+  box-shadow: 0 -12px 40px rgb(0 0 0 / 0.45);
+}
+@media (min-width: 1024px) {
+  .map-card {
+    position: absolute;
+    inset: auto 0 auto auto;
+    top: 0;
+    bottom: auto;
+    width: 22rem;
+    border-radius: 1.25rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-card:not([hidden]):not(.is-instant) {
+    animation: map-card-in 0.25s var(--ease-out-soft);
+  }
+}
+@keyframes map-card-in {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+/* «Усі контакти»: номери телефонів коротко підсвічуються мідним */
+[data-contacts-flash] a[href^='tel:'] {
+  animation: contacts-flash 1.5s ease-out;
+}
+@keyframes contacts-flash {
+  0%,
+  60% {
+    color: var(--color-copper);
+    text-shadow: 0 0 18px rgb(200 116 58 / 0.55);
+  }
+}

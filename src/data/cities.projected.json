@@ -1,0 +1,331 @@
+{
+  "_comment": "Згенеровано scripts/build-ukraine-map.ts з content/cities.json — не редагувати вручну.",
+  "viewBox": [1000, 680],
+  "hq": [504.9, 386.8],
+  "checks": {
+    "sevastopol": [639.8, 645.5],
+    "simferopol": [672.5, 617.6]
+  },
+  "cities": [
+    {
+      "id": "pivdennoukrainsk",
+      "name": {
+        "uk": "Південноукраїнськ",
+        "ru": "Южноукраинск"
+      },
+      "x": 504.9,
+      "y": 386.8,
+      "hq": true,
+      "major": true,
+      "wave": 0
+    },
+    {
+      "id": "kyiv",
+      "name": {
+        "uk": "Київ",
+        "ru": "Киев"
+      },
+      "x": 472.2,
+      "y": 172.8,
+      "major": true,
+      "wave": 0.45
+    },
+    {
+      "id": "kharkiv",
+      "name": {
+        "uk": "Харків",
+        "ru": "Харьков"
+      },
+      "x": 769.9,
+      "y": 202.6,
+      "major": true,
+      "wave": 0.67
+    },
+    {
+      "id": "odesa",
+      "name": {
+        "uk": "Одеса",
+        "ru": "Одесса"
+      },
+      "x": 479.3,
+      "y": 495.3,
+      "major": true,
+      "wave": 0.23
+    },
+    {
+      "id": "dnipro",
+      "name": {
+        "uk": "Дніпро",
+        "ru": "Днепр"
+      },
+      "x": 713.8,
+      "y": 330.1,
+      "major": true,
+      "wave": 0.45
+    },
+    {
+      "id": "zaporizhzhia",
+      "name": {
+        "uk": "Запоріжжя",
+        "ru": "Запорожье"
+      },
+      "x": 721.2,
+      "y": 380.7,
+      "major": true,
+      "wave": 0.45
+    },
+    {
+      "id": "lviv",
+      "name": {
+        "uk": "Львів",
+        "ru": "Львов"
+      },
+      "x": 131.8,
+      "y": 203.8,
+      "major": true,
+      "wave": 0.86
+    },
+    {
+      "id": "kryvyi-rih",
+      "name": {
+        "uk": "Кривий Ріг",
+        "ru": "Кривой Рог"
+      },
+      "x": 625.8,
+      "y": 378.3,
+      "major": true,
+      "wave": 0.25
+    },
+    {
+      "id": "mykolaiv",
+      "name": {
+        "uk": "Миколаїв",
+        "ru": "Николаев"
+      },
+      "x": 550.2,
+      "y": 455.4,
+      "major": true,
+      "wave": 0.17
+    },
+    {
+      "id": "vinnytsia",
+      "name": {
+        "uk": "Вінниця",
+        "ru": "Винница"
+      },
+      "x": 362,
+      "y": 268.9,
+      "major": true,
+      "wave": 0.38
+    },
+    {
+      "id": "poltava",
+      "name": {
+        "uk": "Полтава",
+        "ru": "Полтава"
+      },
+      "x": 683.5,
+      "y": 240,
+      "major": true,
+      "wave": 0.48
+    },
+    {
+      "id": "chernihiv",
+      "name": {
+        "uk": "Чернігів",
+        "ru": "Чернигов"
+      },
+      "x": 512.1,
+      "y": 88.2,
+      "major": false,
+      "wave": 0.62
+    },
+    {
+      "id": "cherkasy",
+      "name": {
+        "uk": "Черкаси",
+        "ru": "Черкассы"
+      },
+      "x": 552.4,
+      "y": 254.8,
+      "major": false,
+      "wave": 0.29
+    },
+    {
+      "id": "kherson",
+      "name": {
+        "uk": "Херсон",
+        "ru": "Херсон"
+      },
+      "x": 585.1,
+      "y": 482.6,
+      "major": false,
+      "wave": 0.26
+    },
+    {
+      "id": "khmelnytskyi",
+      "name": {
+        "uk": "Хмельницький",
+        "ru": "Хмельницкий"
+      },
+      "x": 284.4,
+      "y": 249.7,
+      "major": false,
+      "wave": 0.54
+    },
+    {
+      "id": "zhytomyr",
+      "name": {
+        "uk": "Житомир",
+        "ru": "Житомир"
+      },
+      "x": 375.1,
+      "y": 186.3,
+      "major": false,
+      "wave": 0.49
+    },
+    {
+      "id": "sumy",
+      "name": {
+        "uk": "Суми",
+        "ru": "Сумы"
+      },
+      "x": 691.9,
+      "y": 132.3,
+      "major": false,
+      "wave": 0.65
+    },
+    {
+      "id": "rivne",
+      "name": {
+        "uk": "Рівне",
+        "ru": "Ровно"
+      },
+      "x": 252.2,
+      "y": 150.2,
+      "major": false,
+      "wave": 0.71
+    },
+    {
+      "id": "ivano-frankivsk",
+      "name": {
+        "uk": "Івано-Франківськ",
+        "ru": "Ивано-Франковск"
+      },
+      "x": 160.8,
+      "y": 281.4,
+      "major": false,
+      "wave": 0.74
+    },
+    {
+      "id": "ternopil",
+      "name": {
+        "uk": "Тернопіль",
+        "ru": "Тернополь"
+      },
+      "x": 211.7,
+      "y": 234.1,
+      "major": false,
+      "wave": 0.68
+    },
+    {
+      "id": "kropyvnytskyi",
+      "name": {
+        "uk": "Кропивницький",
+        "ru": "Кропивницкий"
+      },
+      "x": 563.8,
+      "y": 330.7,
+      "major": false,
+      "wave": 0.17
+    },
+    {
+      "id": "lutsk",
+      "name": {
+        "uk": "Луцьк",
+        "ru": "Луцк"
+      },
+      "x": 205.4,
+      "y": 136.2,
+      "major": false,
+      "wave": 0.8
+    },
+    {
+      "id": "bila-tserkva",
+      "name": {
+        "uk": "Біла Церква",
+        "ru": "Белая Церковь"
+      },
+      "x": 451,
+      "y": 225.7,
+      "major": false,
+      "wave": 0.35
+    },
+    {
+      "id": "kremenchuk",
+      "name": {
+        "uk": "Кременчук",
+        "ru": "Кременчуг"
+      },
+      "x": 625,
+      "y": 284.3,
+      "major": false,
+      "wave": 0.33
+    },
+    {
+      "id": "uzhhorod",
+      "name": {
+        "uk": "Ужгород",
+        "ru": "Ужгород"
+      },
+      "x": 29.2,
+      "y": 292.2,
+      "major": false,
+      "wave": 1
+    },
+    {
+      "id": "chernivtsi",
+      "name": {
+        "uk": "Чернівці",
+        "ru": "Черновцы"
+      },
+      "x": 222.3,
+      "y": 337.6,
+      "major": false,
+      "wave": 0.59
+    },
+    {
+      "id": "uman",
+      "name": {
+        "uk": "Умань",
+        "ru": "Умань"
+      },
+      "x": 454.3,
+      "y": 310.8,
+      "major": false,
+      "wave": 0.19
+    },
+    {
+      "id": "voznesensk",
+      "name": {
+        "uk": "Вознесенськ",
+        "ru": "Вознесенск"
+      },
+      "x": 513.7,
+      "y": 407.4,
+      "major": false,
+      "wave": 0.05
+    },
+    {
+      "id": "pervomaisk",
+      "name": {
+        "uk": "Первомайськ",
+        "ru": "Первомайск"
+      },
+      "x": 487.5,
+      "y": 368.5,
+      "major": false,
+      "wave": 0.05
+    }
+  ]
+}
