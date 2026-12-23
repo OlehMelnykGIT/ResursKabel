@@ -41,6 +41,10 @@ const v = getVideo(id);
     aria-hidden="true"
     tabindex="-1"
   ></video>
+  <!-- Без JS постер не підставиться (data-poster) — показуємо його картинкою -->
+  <noscript>
+    <img src={v.poster} alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+  </noscript>
   {overlay && (
     <div
       class="pointer-events-none absolute inset-0 bg-linear-to-t from-graphite/85 via-graphite/40 to-transparent"

@@ -103,7 +103,7 @@ export function initProcessSteps(): void {
   for (const root of document.querySelectorAll<HTMLElement>('[data-process-steps]')) {
     const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls')!)!);
-    const PHOTO_MS = 4000;
+    const PHOTO_MS = 2500;
     // canPlay — автоплей дозволено пристроєм; advance — автоперехід кроків (вимикається після дії людини)
     const canPlay = autoplayAllowed();
     let advance = canPlay;

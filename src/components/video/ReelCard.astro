@@ -41,6 +41,15 @@ const title = v.title[lang];
     height={v.height}
     aria-label={title}
   ></video>
+  <!-- Без JS постер не підставиться (data-poster) — показуємо його картинкою -->
+  <noscript>
+    <img
+      src={v.poster}
+      alt={title}
+      class="absolute inset-0 -z-10 h-full w-full object-cover"
+      loading="lazy"
+    />
+  </noscript>
 
   <!-- Прогрес відтворення: transform, без reflow -->
   <div class="absolute inset-x-0 top-0 h-1 bg-white/20" aria-hidden="true">
