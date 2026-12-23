@@ -7,6 +7,7 @@ import '~/styles/global.css';
 import { getImage } from 'astro:assets';
 import Seo from '~/components/Seo.astro';
 import Header from '~/components/Header.astro';
+import MobileMenu from '~/components/MobileMenu.astro';
 import Footer from '~/components/Footer.astro';
 import MobileCTA from '~/components/MobileCTA.astro';
 import CookieBanner from '~/components/CookieBanner.astro';
@@ -133,6 +134,8 @@ const consentDefault = `window.dataLayer=window.dataLayer||[];function gtag(){da
       {t('a11y.skip')}
     </a>
     <Header lang={lang} alternates={alternates} currentPath={path} />
+    <!-- fixed-елементи — лише прямі нащадки body (у шапки backdrop-filter) -->
+    <MobileMenu lang={lang} alternates={alternates} currentPath={path} />
     <main id="main" tabindex="-1" class="flex-1 outline-none">
       <slot />
     </main>
