@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import site from '../../content/site.json' with { type: 'json' };
+import uk from '../../src/i18n/uk.json' with { type: 'json' };
 
 /** Карта України (UkraineMap): місто → картка з контактами → «Усі контакти». */
 const PRIMARY_TEL = 'tel:+' + site.phones[0]!.replace(/\D/g, '');
@@ -44,6 +45,7 @@ test.describe('Карта України', () => {
     await page.locator('[data-map-list] [data-city="kyiv"]').click();
     await expect(card(page)).toBeVisible();
     await expect(card(page).locator('#map-card-title')).toHaveText('Київ');
+    await expect(card(page).locator('[data-map-card-text]')).toHaveText(uk.map.cityText);
     await expect(card(page).locator('a[href^="tel:"]')).toHaveAttribute('href', PRIMARY_TEL);
     // Картка над MobileCTA: «Усі контакти» видно й можна натиснути
     await expect(card(page).locator('[data-map-contacts]')).toBeInViewport();
@@ -62,6 +64,26 @@ test.describe('Карта України', () => {
     await expect(card(page)).toBeHidden();
     await expect(page.locator('#contacts')).toBeInViewport();
     await expect(page.locator('#contacts')).toHaveAttribute('data-contacts-flash', '');
+  });
+
+  test('клік по місту до завантаження скрипта: картка відкривається, щойно скрипт завантажився', async ({
+    page,
+  }) => {
+    // Затримуємо chunk карти, доки не натиснемо місто
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    await page.route(/ukraine-map\.[\w-]+\.js/, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await page.goto('/');
+    await acceptNecessary(page);
+    await page.locator('[data-map-list] [data-city="kyiv"]').click();
+    await expect(page.locator('[data-ukraine-map]')).not.toHaveAttribute('data-map-ready', '');
+    await expect(card(page)).toBeHidden();
+    release();
+    await expect(card(page)).toBeVisible();
+    await expect(card(page).locator('#map-card-title')).toHaveText('Київ');
   });
 
   test('тап по карті біля міста відкриває найближче велике місто', async ({ page, isMobile }) => {

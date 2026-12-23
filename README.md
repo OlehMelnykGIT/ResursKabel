@@ -86,7 +86,7 @@ npm run build:hosting   # те саме + dist/.htaccess + перевірка н
 
 | Команда | Що робить |
 | --- | --- |
-| `npm run check:fast` | `prettier --check` + `eslint` + `test:unit` (секунди) |
+| `npm run check:fast` | `prettier --check` + `eslint` + `astro check` (типи, ~15 с) + `check:videos` + `test:unit` |
 | `npm run check` | `check:fast` + `test:gas` + `build` (з `astro check` і `check-urls`), ~40 с |
 | `npm run smoke` | живий web app: схема прайсу, статус, час відповіді (лише GET, нічого не пише) |
 | `npm run smoke:lead` | одна заявка `smoke:true` з маленьким JPEG; повтор із тим самим `submissionId` → той самий номер |

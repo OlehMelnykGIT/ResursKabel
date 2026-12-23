@@ -10,7 +10,7 @@ type City = { name: string; x: number; y: number; hq: boolean; major: boolean; t
 const ROUTE_MS = 800;
 const TAP_PX = 22;
 
-export function initUkraineMap(root: HTMLElement): void {
+export function initUkraineMap(root: HTMLElement, pending: HTMLElement | SVGElement | null = null): void {
   const data = JSON.parse(root.querySelector('[data-map-cities]')!.textContent!) as Record<string, City>;
   const svg = root.querySelector<SVGSVGElement>('svg')!;
   const route = root.querySelector<SVGPathElement>('[data-map-route]')!;
@@ -158,4 +158,6 @@ export function initUkraineMap(root: HTMLElement): void {
     setTimeout(() => target.removeAttribute('data-contacts-flash'), 1600);
   });
   root.setAttribute('data-map-ready', '');
+  // Місто, натиснуте до завантаження скрипта
+  if (pending?.dataset.city) open(pending.dataset.city, pending);
 }
