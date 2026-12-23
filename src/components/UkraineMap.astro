@@ -204,7 +204,7 @@ const anchor = {
             hq: Boolean(c.hq),
             major: c.major,
             tel: telHref(c.tel),
-            text: c.hq ? t('map.hqText', { city: c.label }) : t('map.cityText', { city: c.label }),
+            text: c.hq ? t('map.hqText', { city: c.label }) : t('map.cityText'),
           },
         ]),
       ),
@@ -213,16 +213,33 @@ const anchor = {
 </section>
 
 <script>
-  // Скрипт карти — лише коли блок поруч з екраном (бюджет JS головної)
+  // Скрипт карти — лише коли блок поруч з екраном (бюджет JS головної).
+  // Клік по місту до завантаження скрипта не губиться: місто запам'ятовуємо
+  // й відкриваємо його картку, щойно скрипт завантажиться.
   for (const root of document.querySelectorAll<HTMLElement>('[data-ukraine-map]')) {
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e!.isIntersecting) return;
-        io.disconnect();
-        void import('~/scripts/ukraine-map').then((m) => m.initUkraineMap(root));
-      },
-      { rootMargin: '300px' },
-    );
+    let pending: HTMLElement | SVGElement | null = null;
+    let loading = false;
+    const early = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
+      const el = (e.target as Element).closest<HTMLElement | SVGElement>('[data-city]');
+      if (!el) return;
+      if (e instanceof KeyboardEvent) e.preventDefault();
+      pending = el;
+      load();
+    };
+    const load = () => {
+      if (loading) return;
+      loading = true;
+      io.disconnect();
+      void import('~/scripts/ukraine-map').then((m) => {
+        root.removeEventListener('click', early);
+        root.removeEventListener('keydown', early);
+        m.initUkraineMap(root, pending);
+      });
+    };
+    const io = new IntersectionObserver(([e]) => e!.isIntersecting && load(), { rootMargin: '300px' });
+    root.addEventListener('click', early);
+    root.addEventListener('keydown', early);
     io.observe(root);
   }
 </script>
