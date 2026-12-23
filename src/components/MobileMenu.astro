@@ -1,0 +1,113 @@
+---
+/**
+ * Повноекранне мобільне меню. Рендериться в Base.astro прямим нащадком <body>:
+ * у шапки є backdrop-filter, і всередині неї `fixed inset-0` рахувався б від шапки (64 px), а не від екрана.
+ */
+import { Icon } from 'astro-icon/components';
+import Logo from './Logo.astro';
+import LangSwitch from './LangSwitch.astro';
+import type { Lang } from '~/i18n/utils';
+import { localizePath, useT } from '~/i18n/utils';
+import { getNav } from '~/lib/nav';
+import { getSite, primaryPhone, telHref, telegramHref, viberHref } from '~/lib/data';
+import type { Alternates } from '~/lib/seo';
+
+interface Props {
+  lang: Lang;
+  alternates: Alternates | null;
+  currentPath: string;
+}
+const { lang, alternates, currentPath } = Astro.props;
+const t = useT(lang);
+const nav = await getNav(lang);
+const site = await getSite();
+const here = localizePath(currentPath, lang);
+const isCurrent = (href: string) => href === here;
+const phone = primaryPhone(site);
+---
+
+<div
+  id="mobile-menu"
+  class="dark fixed inset-0 z-[60] flex h-screen h-dvh flex-col overflow-y-auto overscroll-contain bg-graphite pb-[env(safe-area-inset-bottom)] text-white lg:hidden"
+  role="dialog"
+  aria-modal="true"
+  aria-label={t('a11y.mainNav')}
+  hidden
+>
+  <div class="container-site flex h-16 shrink-0 items-center justify-between">
+    <Logo lang={lang} />
+    <button
+      type="button"
+      class="-mr-2 flex size-11 items-center justify-center rounded-lg text-white"
+      data-menu-close
+    >
+      <Icon name="lucide:x" class="size-6" aria-hidden="true" />
+      <span class="sr-only">{t('a11y.menuClose')}</span>
+    </button>
+  </div>
+  <nav class="container-site flex-1 pt-4 pb-32" aria-label={t('a11y.mainNav')}>
+    <ul class="divide-y divide-white/8 border-y border-white/8">
+      {nav.map((item) =>
+        item.children.length ? (
+          <li class="py-3">
+            <p class="py-2 text-sm font-semibold tracking-[0.12em] text-copper-light uppercase">
+              {item.name}
+            </p>
+            <ul class="pb-1">
+              {item.children.map((c) => (
+                <li>
+                  <a
+                    href={c.href}
+                    aria-current={isCurrent(c.href) ? 'page' : undefined}
+                    class="flex items-center justify-between py-2.5 text-lg text-white/90 aria-[current=page]:text-copper-light"
+                  >
+                    {c.name}
+                    <Icon name="lucide:chevron-right" class="size-5 text-steel" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ) : (
+          <li>
+            <a
+              href={item.href}
+              aria-current={isCurrent(item.href) ? 'page' : undefined}
+              class="font-display flex items-center justify-between py-4 text-xl text-white aria-[current=page]:text-copper-light"
+            >
+              {item.name}
+              <Icon name="lucide:chevron-right" class="size-5 text-steel" aria-hidden="true" />
+            </a>
+          </li>
+        ),
+      )}
+    </ul>
+    <div class="mt-8 grid gap-3">
+      <a href={telHref(phone)} class="flex items-center gap-3 text-lg font-semibold text-white tabular">
+        <Icon name="lucide:phone" class="size-5 text-copper" aria-hidden="true" />
+        {phone}
+      </a>
+    </div>
+    <div class="mt-6 flex flex-wrap gap-3">
+      <a href={viberHref(site.socials.viber)} class="btn btn-viber btn-sm">
+        <Icon name="lucide:message-circle" class="size-4" aria-hidden="true" />
+        Viber
+      </a>
+      <a
+        href={telegramHref(site.socials.telegram)}
+        class="btn btn-telegram btn-sm"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <Icon name="lucide:send" class="size-4" aria-hidden="true" />
+        Telegram
+      </a>
+    </div>
+    <LangSwitch lang={lang} alternates={alternates} class="mt-8 inline-flex" />
+  </nav>
+</div>
+
+<script>
+  import { initMobileMenu } from '~/scripts/mobile-menu';
+  initMobileMenu();
+</script>

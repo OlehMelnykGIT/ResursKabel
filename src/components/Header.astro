@@ -5,7 +5,7 @@ import LangSwitch from './LangSwitch.astro';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
 import { getNav } from '~/lib/nav';
-import { getSite, primaryPhone, telHref, telegramHref, viberHref } from '~/lib/data';
+import { getSite, primaryPhone, telHref } from '~/lib/data';
 import type { Alternates } from '~/lib/seo';
 
 interface Props {
@@ -22,6 +22,10 @@ const isCurrent = (href: string) => href === here;
 const phone = primaryPhone(site);
 ---
 
+<!--
+  backdrop-blur робить шапку containing block для position: fixed нащадків:
+  НЕ вкладати сюди fixed-елементи (меню, модалки, банери) — вони рахуватимуться від шапки, а не від екрана.
+-->
 <header
   data-loc="header"
   class="dark sticky top-0 z-50 border-b border-white/8 bg-graphite/95 text-white backdrop-blur supports-[backdrop-filter]:bg-graphite/85"
@@ -112,92 +116,10 @@ const phone = primaryPhone(site);
       </button>
     </div>
   </div>
-
-  <!-- Повноекранне мобільне меню -->
-  <div
-    id="mobile-menu"
-    class="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-graphite lg:hidden"
-    role="dialog"
-    aria-modal="true"
-    aria-label={t('a11y.mainNav')}
-    hidden
-  >
-    <div class="container-site flex h-16 shrink-0 items-center justify-between">
-      <Logo lang={lang} />
-      <button
-        type="button"
-        class="-mr-2 flex size-11 items-center justify-center rounded-lg text-white"
-        data-menu-close
-      >
-        <Icon name="lucide:x" class="size-6" aria-hidden="true" />
-        <span class="sr-only">{t('a11y.menuClose')}</span>
-      </button>
-    </div>
-    <nav class="container-site flex-1 pt-4 pb-32" aria-label={t('a11y.mainNav')}>
-      <ul class="divide-y divide-white/8 border-y border-white/8">
-        {nav.map((item) =>
-          item.children.length ? (
-            <li class="py-3">
-              <p class="py-2 text-sm font-semibold tracking-[0.12em] text-copper-light uppercase">
-                {item.name}
-              </p>
-              <ul class="pb-1">
-                {item.children.map((c) => (
-                  <li>
-                    <a
-                      href={c.href}
-                      aria-current={isCurrent(c.href) ? 'page' : undefined}
-                      class="flex items-center justify-between py-2.5 text-lg text-white/90 aria-[current=page]:text-copper-light"
-                    >
-                      {c.name}
-                      <Icon name="lucide:chevron-right" class="size-5 text-steel" aria-hidden="true" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ) : (
-            <li>
-              <a
-                href={item.href}
-                aria-current={isCurrent(item.href) ? 'page' : undefined}
-                class="font-display flex items-center justify-between py-4 text-xl text-white aria-[current=page]:text-copper-light"
-              >
-                {item.name}
-                <Icon name="lucide:chevron-right" class="size-5 text-steel" aria-hidden="true" />
-              </a>
-            </li>
-          ),
-        )}
-      </ul>
-      <div class="mt-8 grid gap-3">
-        <a href={telHref(phone)} class="flex items-center gap-3 text-lg font-semibold text-white tabular">
-          <Icon name="lucide:phone" class="size-5 text-copper" aria-hidden="true" />
-          {phone}
-        </a>
-      </div>
-      <div class="mt-6 flex flex-wrap gap-3">
-        <a href={viberHref(site.socials.viber)} class="btn btn-viber btn-sm">
-          <Icon name="lucide:message-circle" class="size-4" aria-hidden="true" />
-          Viber
-        </a>
-        <a
-          href={telegramHref(site.socials.telegram)}
-          class="btn btn-telegram btn-sm"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Icon name="lucide:send" class="size-4" aria-hidden="true" />
-          Telegram
-        </a>
-      </div>
-      <LangSwitch lang={lang} alternates={alternates} class="mt-8 inline-flex" />
-    </nav>
-  </div>
 </header>
 
 <script>
-  // Випадаюче меню «Послуги» (клавіатура/тач) і повноекранне мобільне меню
+  // Випадаюче меню «Послуги» (клавіатура/тач). Мобільне меню — MobileMenu.astro
   for (const dd of document.querySelectorAll<HTMLElement>('[data-dropdown]')) {
     const btn = dd.querySelector<HTMLButtonElement>('[data-dropdown-toggle]')!;
     const set = (open: boolean) => {
@@ -212,46 +134,6 @@ const phone = primaryPhone(site);
       if (e.key === 'Escape') {
         set(false);
         btn.focus();
-      }
-    });
-  }
-
-  const menu = document.getElementById('mobile-menu');
-  const opener = document.querySelector<HTMLButtonElement>('[data-menu-open]');
-  if (menu && opener) {
-    const closer = menu.querySelector<HTMLButtonElement>('[data-menu-close]')!;
-    const open = () => {
-      menu.hidden = false;
-      opener.setAttribute('aria-expanded', 'true');
-      document.documentElement.style.overflow = 'hidden';
-      closer.focus();
-    };
-    const close = () => {
-      menu.hidden = true;
-      opener.setAttribute('aria-expanded', 'false');
-      document.documentElement.style.overflow = '';
-      opener.focus();
-    };
-    opener.addEventListener('click', open);
-    closer.addEventListener('click', close);
-    menu.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') close();
-      if (e.key === 'Tab') {
-        const f = menu.querySelectorAll<HTMLElement>('a[href],button');
-        const first = f[0]!;
-        const last = f[f.length - 1]!;
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    });
-    menu.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('a[href]')) {
-        document.documentElement.style.overflow = '';
       }
     });
   }

@@ -15,7 +15,7 @@
     "build:hosting": "npm run build && tsx scripts/build-htaccess.ts && npm run test:apache",
     "preview": "astro preview",
     "check:fast": "prettier --check . && eslint . && npm run -s test:unit",
-    "check": "npm run -s check:fast && npm run -s test:gas && npm run -s build",
+    "check": "npm run -s check:fast && npm run -s test:gas && npm run -s build && npm run -s test:e2e:menu",
     "smoke": "tsx scripts/gas-smoke.ts",
     "smoke:lead": "tsx scripts/smoke-lead.ts",
     "verify:live": "playwright test -c playwright.live.config.ts",
@@ -32,7 +32,8 @@
     "test": "npm run test:unit && npm run test:gas && npm run test:e2e",
     "gen:vercel": "tsx scripts/build-vercel.ts",
     "sync:prices": "tsx scripts/sync-prices.ts --strict",
-    "prepare": "simple-git-hooks"
+    "prepare": "simple-git-hooks",
+    "test:e2e:menu": "playwright test tests/e2e/mobile-menu.spec.ts --project=mobile"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
