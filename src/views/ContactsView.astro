@@ -1,6 +1,7 @@
 ---
 import { Icon } from 'astro-icon/components';
 import Base from '~/layouts/Base.astro';
+import UkraineMap from '~/components/UkraineMap.astro';
 import Hero from '~/components/Hero.astro';
 import MapEmbed from '~/components/MapEmbed.astro';
 import CtaBlock from '~/components/CtaBlock.astro';
@@ -43,7 +44,7 @@ import WorkStatus from '~/components/WorkStatus.astro';
 >
   <Hero lang={lang} title={text.h1} image={hero?.image} imageAlt={heroAlt} crumbs={crumbs} size="sm" />
 
-  <section class="on-light section bg-paper" aria-label={text.h1}>
+  <section class="on-light section scroll-mt-16 bg-paper" aria-label={text.h1} id="contacts">
     <div class="container-site grid gap-8 lg:grid-cols-[1fr_1.25fr] lg:gap-12">
       <div class="grid content-start gap-4">
         <div class={card}>
@@ -131,6 +132,8 @@ import WorkStatus from '~/components/WorkStatus.astro';
       </div>
     </div>
   </section>
+
+  <UkraineMap lang={lang} />
 
   <CtaBlock lang={lang} uid="contacts" title={formTitle} text={t('form.subtitle')} />
 </Base>

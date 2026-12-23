@@ -22,6 +22,7 @@ import Reviews from '~/components/Reviews.astro';
 import LineVideo from '~/components/LineVideo.astro';
 import ProcessSteps from '~/components/video/ProcessSteps.astro';
 import ReelFeed from '~/components/video/ReelFeed.astro';
+import UkraineMap from '~/components/UkraineMap.astro';
 import PricesUpdated from '~/components/PricesUpdated.astro';
 import WorkStatus from '~/components/WorkStatus.astro';
 import type { Lang } from '~/i18n/utils';
@@ -393,11 +394,15 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
     </div>
   </section>
 
+  <!-- 9а. Карта України: місто → контакти -->
+  <UkraineMap lang={lang} slide />
+
   <!-- 10. Форма -->
   <CtaBlock
     lang={lang}
     uid="home"
     slide
+    contactsId="contacts"
     eyebrow={cta.label}
     title={cta.title ?? t('form.title')}
     text={cta.paragraphs[0] ? plainText(cta.paragraphs[0]) : undefined}

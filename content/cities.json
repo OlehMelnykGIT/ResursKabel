@@ -1,0 +1,296 @@
+{
+  "_comment": "Міста на карті (UkraineMap). Перше — база (hq: true). Далі — у порядку населення: підписи на карті отримують перші 10 після бази. active: false — сховати місто. phone — інший номер для міста (порожньо → основний із site.json). Координати звірено з GeoNames (розбіжність ≤ 2,2 км). Після зміни: npm run build:map.",
+  "cities": [
+    {
+      "id": "pivdennoukrainsk",
+      "name": {
+        "uk": "Південноукраїнськ",
+        "ru": "Южноукраинск"
+      },
+      "lat": 47.82,
+      "lon": 31.171,
+      "hq": true,
+      "active": true
+    },
+    {
+      "id": "kyiv",
+      "name": {
+        "uk": "Київ",
+        "ru": "Киев"
+      },
+      "lat": 50.45,
+      "lon": 30.523,
+      "active": true
+    },
+    {
+      "id": "kharkiv",
+      "name": {
+        "uk": "Харків",
+        "ru": "Харьков"
+      },
+      "lat": 49.994,
+      "lon": 36.231,
+      "active": true
+    },
+    {
+      "id": "odesa",
+      "name": {
+        "uk": "Одеса",
+        "ru": "Одесса"
+      },
+      "lat": 46.482,
+      "lon": 30.723,
+      "active": true
+    },
+    {
+      "id": "dnipro",
+      "name": {
+        "uk": "Дніпро",
+        "ru": "Днепр"
+      },
+      "lat": 48.465,
+      "lon": 35.046,
+      "active": true
+    },
+    {
+      "id": "zaporizhzhia",
+      "name": {
+        "uk": "Запоріжжя",
+        "ru": "Запорожье"
+      },
+      "lat": 47.838,
+      "lon": 35.139,
+      "active": true
+    },
+    {
+      "id": "lviv",
+      "name": {
+        "uk": "Львів",
+        "ru": "Львов"
+      },
+      "lat": 49.839,
+      "lon": 24.03,
+      "active": true
+    },
+    {
+      "id": "kryvyi-rih",
+      "name": {
+        "uk": "Кривий Ріг",
+        "ru": "Кривой Рог"
+      },
+      "lat": 47.91,
+      "lon": 33.392,
+      "active": true
+    },
+    {
+      "id": "mykolaiv",
+      "name": {
+        "uk": "Миколаїв",
+        "ru": "Николаев"
+      },
+      "lat": 46.975,
+      "lon": 31.994,
+      "active": true
+    },
+    {
+      "id": "vinnytsia",
+      "name": {
+        "uk": "Вінниця",
+        "ru": "Винница"
+      },
+      "lat": 49.233,
+      "lon": 28.468,
+      "active": true
+    },
+    {
+      "id": "poltava",
+      "name": {
+        "uk": "Полтава",
+        "ru": "Полтава"
+      },
+      "lat": 49.588,
+      "lon": 34.551,
+      "active": true
+    },
+    {
+      "id": "chernihiv",
+      "name": {
+        "uk": "Чернігів",
+        "ru": "Чернигов"
+      },
+      "lat": 51.494,
+      "lon": 31.289,
+      "active": true
+    },
+    {
+      "id": "cherkasy",
+      "name": {
+        "uk": "Черкаси",
+        "ru": "Черкассы"
+      },
+      "lat": 49.444,
+      "lon": 32.06,
+      "active": true
+    },
+    {
+      "id": "kherson",
+      "name": {
+        "uk": "Херсон",
+        "ru": "Херсон"
+      },
+      "lat": 46.636,
+      "lon": 32.617,
+      "active": true
+    },
+    {
+      "id": "khmelnytskyi",
+      "name": {
+        "uk": "Хмельницький",
+        "ru": "Хмельницкий"
+      },
+      "lat": 49.422,
+      "lon": 26.987,
+      "active": true
+    },
+    {
+      "id": "zhytomyr",
+      "name": {
+        "uk": "Житомир",
+        "ru": "Житомир"
+      },
+      "lat": 50.254,
+      "lon": 28.658,
+      "active": true
+    },
+    {
+      "id": "sumy",
+      "name": {
+        "uk": "Суми",
+        "ru": "Сумы"
+      },
+      "lat": 50.907,
+      "lon": 34.798,
+      "active": true
+    },
+    {
+      "id": "rivne",
+      "name": {
+        "uk": "Рівне",
+        "ru": "Ровно"
+      },
+      "lat": 50.619,
+      "lon": 26.252,
+      "active": true
+    },
+    {
+      "id": "ivano-frankivsk",
+      "name": {
+        "uk": "Івано-Франківськ",
+        "ru": "Ивано-Франковск"
+      },
+      "lat": 48.922,
+      "lon": 24.711,
+      "active": true
+    },
+    {
+      "id": "ternopil",
+      "name": {
+        "uk": "Тернопіль",
+        "ru": "Тернополь"
+      },
+      "lat": 49.553,
+      "lon": 25.594,
+      "active": true
+    },
+    {
+      "id": "kropyvnytskyi",
+      "name": {
+        "uk": "Кропивницький",
+        "ru": "Кропивницкий"
+      },
+      "lat": 48.508,
+      "lon": 32.262,
+      "active": true
+    },
+    {
+      "id": "lutsk",
+      "name": {
+        "uk": "Луцьк",
+        "ru": "Луцк"
+      },
+      "lat": 50.747,
+      "lon": 25.325,
+      "active": true
+    },
+    {
+      "id": "bila-tserkva",
+      "name": {
+        "uk": "Біла Церква",
+        "ru": "Белая Церковь"
+      },
+      "lat": 49.795,
+      "lon": 30.131,
+      "active": true
+    },
+    {
+      "id": "kremenchuk",
+      "name": {
+        "uk": "Кременчук",
+        "ru": "Кременчуг"
+      },
+      "lat": 49.066,
+      "lon": 33.42,
+      "active": true
+    },
+    {
+      "id": "uzhhorod",
+      "name": {
+        "uk": "Ужгород",
+        "ru": "Ужгород"
+      },
+      "lat": 48.621,
+      "lon": 22.288,
+      "active": true
+    },
+    {
+      "id": "chernivtsi",
+      "name": {
+        "uk": "Чернівці",
+        "ru": "Черновцы"
+      },
+      "lat": 48.292,
+      "lon": 25.935,
+      "active": true
+    },
+    {
+      "id": "uman",
+      "name": {
+        "uk": "Умань",
+        "ru": "Умань"
+      },
+      "lat": 48.749,
+      "lon": 30.221,
+      "active": true
+    },
+    {
+      "id": "voznesensk",
+      "name": {
+        "uk": "Вознесенськ",
+        "ru": "Вознесенск"
+      },
+      "lat": 47.567,
+      "lon": 31.333,
+      "active": true
+    },
+    {
+      "id": "pervomaisk",
+      "name": {
+        "uk": "Первомайськ",
+        "ru": "Первомайск"
+      },
+      "lat": 48.044,
+      "lon": 30.85,
+      "active": true
+    }
+  ]
+}

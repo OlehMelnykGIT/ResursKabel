@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-e2e/
+.cache/
 .astro/
 .DS_Store
 .env
