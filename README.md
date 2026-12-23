@@ -214,7 +214,7 @@ Vercel — тимчасовий показ і бойовий стенд форм
 
 | Рівень | Хто запускає | Що робити, коли червоне |
 | --- | --- | --- |
-| **pre-commit** (`simple-git-hooks` + `lint-staged`) | git сам, при `git commit` | prettier і `eslint --fix` уже виправили, що могли; решту — руками, `git add`, ще раз commit |
+| **pre-commit** (`simple-git-hooks` + `lint-staged`) | git сам, при `git commit` | спершу `scripts/check-staged-names.sh`: копії Finder/iCloud (« 2.» у назві) і назви в NFD («й» як «и» + знак) — прибрати дубль або перейменувати в NFC (команда — у повідомленні); далі prettier і `eslint --fix` уже виправили, що могли; решту — руками, `git add`, ще раз commit |
 | **pre-push** (`scripts/pre-push.sh`) | git сам, при `git push` | `check` червоний → виправити (лог показує крок). `smoke` червоний → відкрити `<PUBLIC_GAS_URL>?action=prices` у браузері, Apps Script → «Виконання». Таблиця лежить не через вас → `SKIP_SMOKE=1 git push` (попередження в терміналі й у `.git/skip-smoke.log`) і `npm run smoke` пізніше |
 | **CI** (`.github/workflows/ci.yml`, push і PR у `main`) | GitHub | Actions → червоний job → лог; e2e — артефакт `playwright-results`. `smoke` без секрету `PUBLIC_GAS_URL` падає з підказкою |
 | **verify:live** | людина, після деплою | розділ 9; не той прайс у HTML → чекати перезбірку (~17 хв) або Redeploy; інше → Відкат (розділ 10) |
