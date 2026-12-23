@@ -1,0 +1,77 @@
+---
+/**
+ * «Переробник, а не перекупник»: 4 кроки (з контенту) — вкладки, що перемикають медіа.
+ * Десктоп: кроки ліворуч, медіа 9:16 праворуч. Телефон: медіа — фон секції під затемненням.
+ * У DOM src має лише активне відео (решта — постер); автоперехід після одного проходу відео
+ * або 4 с для фото, вимикається після першої дії людини (src/scripts/video.ts → initProcessSteps).
+ * Батьківська секція — relative isolate (фон на телефоні займає всю секцію).
+ */
+import { Image } from 'astro:assets';
+import type { Lang } from '~/i18n/utils';
+import { useT } from '~/i18n/utils';
+import LoopVideo from './LoopVideo.astro';
+import equipment from '~/assets/photos/equipment-01.webp';
+
+interface Props {
+  lang: Lang;
+  steps: { num: string; title: string }[];
+}
+const { lang, steps } = Astro.props;
+const t = useT(lang);
+/** Медіа кроків 01–04: фото дробарок, далі відео з content/videos.json */
+const MEDIA = ['photo', 'process-01', 'separation-01', 'copper-01'] as const;
+const items = steps.slice(0, MEDIA.length).map((s, i) => ({ ...s, media: MEDIA[i]! }));
+---
+
+<div class="container-site grid items-center gap-10 lg:grid-cols-2 lg:gap-16" data-process-steps>
+  <div>
+    <slot />
+    <div role="tablist" aria-label={t('home.stepsLabel')} class="mt-6 grid gap-2 sm:grid-cols-2">
+      {items.map((s, i) => (
+        <button
+          type="button"
+          role="tab"
+          id={`step-tab-${i}`}
+          aria-controls={`step-panel-${i}`}
+          aria-selected={i === 0 ? 'true' : 'false'}
+          tabindex={i === 0 ? 0 : -1}
+          class="flex min-h-12 items-center gap-3 rounded-xl border border-white/12 bg-graphite/60 px-4 py-3 text-left text-white/85 transition-colors hover:border-copper aria-selected:border-copper aria-selected:bg-copper/15 aria-selected:text-white"
+        >
+          <span class="font-display font-semibold text-copper-light tabular">{s.num}</span>
+          {s.title}
+        </button>
+      ))}
+    </div>
+    <slot name="after" />
+  </div>
+  <div class="absolute inset-0 -z-10 lg:relative lg:inset-auto lg:z-0 lg:mx-auto lg:aspect-9/16 lg:h-[min(640px,80vh)] lg:overflow-hidden lg:rounded-2xl">
+    {items.map((s, i) => (
+      <div
+        role="tabpanel"
+        id={`step-panel-${i}`}
+        aria-labelledby={`step-tab-${i}`}
+        class="absolute inset-0"
+        hidden={i !== 0}
+      >
+        {s.media === 'photo' ? (
+          <Image
+            src={equipment}
+            alt={s.title}
+            widths={[360, 540, 720, 960]}
+            sizes="(min-width: 1024px) 360px, 100vw"
+            class="h-full w-full object-cover"
+          />
+        ) : (
+          <LoopVideo id={s.media} lang={lang} class="h-full w-full" stepMedia />
+        )}
+      </div>
+    ))}
+    <!-- Телефон: затемнення під текстом (контраст AA для білого тексту поверх відео) -->
+    <div class="pointer-events-none absolute inset-0 bg-graphite/80 lg:hidden" aria-hidden="true"></div>
+  </div>
+</div>
+
+<script>
+  import { initProcessSteps } from '~/scripts/video';
+  initProcessSteps();
+</script>

@@ -1,0 +1,63 @@
+---
+/**
+ * Фонове відео без звуку (content/videos.json, kind: 'loop'). Займає весь контейнер (absolute inset-0),
+ * тож місце зарезервоване одразу — без CLS. src — лише з data-src, коли блок поруч з екраном
+ * (src/scripts/video.ts). Без автоплею (reduced motion, Save-Data, 2g, енергозбереження) — постер з ▶.
+ * stepMedia: медіа кроку в ProcessSteps (ним керує initProcessSteps, а не initLoopVideos).
+ */
+import { Icon } from 'astro-icon/components';
+import type { Lang } from '~/i18n/utils';
+import { useT } from '~/i18n/utils';
+import { getVideo } from '~/lib/videos';
+
+interface Props {
+  id: string;
+  lang: Lang;
+  class?: string;
+  /** Градієнт знизу, щоб текст поверх читався (AA) */
+  overlay?: boolean;
+  stepMedia?: boolean;
+}
+const { id, lang, class: cls, overlay = false, stepMedia = false } = Astro.props;
+const t = useT(lang);
+const v = getVideo(id);
+---
+
+<div
+  class:list={['video-host relative overflow-hidden bg-graphite', cls]}
+  data-loop-video={stepMedia ? undefined : ''}
+>
+  <video
+    class="absolute inset-0 h-full w-full object-cover"
+    muted
+    playsinline
+    loop
+    disablepictureinpicture
+    preload="none"
+    data-poster={v.poster}
+    data-src={v.src}
+    width={v.width}
+    height={v.height}
+    aria-hidden="true"
+    tabindex="-1"
+  ></video>
+  {overlay && (
+    <div
+      class="pointer-events-none absolute inset-0 bg-linear-to-t from-graphite/85 via-graphite/40 to-transparent"
+      aria-hidden="true"
+    />
+  )}
+  <button
+    type="button"
+    class="video-play"
+    data-video-play
+    aria-label={t('video.play', { title: v.title[lang] })}
+  >
+    <Icon name="lucide:play" class="size-7" aria-hidden="true" />
+  </button>
+</div>
+
+<script>
+  import { initLoopVideos } from '~/scripts/video';
+  initLoopVideos();
+</script>

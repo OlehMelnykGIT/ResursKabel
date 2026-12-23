@@ -3,7 +3,7 @@
  * Головна (мобільна версія — основна). Порядок блоків — за стратегією (етап 2, блок D):
  *  1 перший екран (заголовок, «Оцінити за фото» / «Подзвонити», три факти, 3 ключові ціни з датою)
  *  2 що приймаємо (5 послуг з ціною «від»)   3 міні-прайс   4 як працюємо (4 кроки)
- *  5 «Переробник, а не перекупник» (фото/відео + цифри)   6 для компаній   7 відгуки (від 3 записів)
+ *  5 «Переробник, а не перекупник» (кроки перемикають фото/відео + цифри), 5а стрічка роликів   6 для компаній   7 відгуки (від 3 записів)
  *  8 обладнання (3 машини)   9 FAQ (5)   10 форма
  * На телефоні (вужче за lg) блоки з data-slide — «слайди» стрічки (CSS scroll-snap proximity, global.css).
  * Тексти — зі старого сайту (heroes.json, pages.json → home), налаштування — content/home.json.
@@ -20,7 +20,8 @@ import Faq from '~/components/Faq.astro';
 import CtaBlock from '~/components/CtaBlock.astro';
 import Reviews from '~/components/Reviews.astro';
 import LineVideo from '~/components/LineVideo.astro';
-import LegacyPicture from '~/components/LegacyPicture.astro';
+import ProcessSteps from '~/components/video/ProcessSteps.astro';
+import ReelFeed from '~/components/video/ReelFeed.astro';
 import PricesUpdated from '~/components/PricesUpdated.astro';
 import WorkStatus from '~/components/WorkStatus.astro';
 import type { Lang } from '~/i18n/utils';
@@ -112,7 +113,6 @@ const card = (slug: string) => {
 const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug === slug))
   .filter((p): p is NonNullable<typeof p> => Boolean(p))
   .slice(0, 3);
-const recyclerImage = process.items.find((i) => i.img)?.img;
 ---
 
 <Base lang={lang} title={cleanMeta(text.title)} description={text.description} path="/" snapSlides>
@@ -301,47 +301,30 @@ const recyclerImage = process.items.find((i) => i.img)?.img;
     aria-labelledby="recycler-title"
     data-slide
   >
-    <div class="container-site grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
-      <div>
-        <SectionHead
-          eyebrow={t('home.recyclerLabel')}
-          title={t('home.recyclerTitle')}
-          id="recycler-title"
-          dark
-        />
-        <p class="mt-5 text-lg text-white/80">{t('home.recyclerText')}</p>
-        <ol class="mt-6 grid gap-2 sm:grid-cols-2">
-          {process.items.map((i) => (
-            <li class="flex gap-3 text-white/85">
-              <span class="font-display font-semibold text-copper-light tabular">{i.num}</span>
-              {sentenceCase(i.title)}
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div>
-        {homeConfig.videoUrl ? (
+    <ProcessSteps
+      lang={lang}
+      steps={process.items.map((i) => ({ num: i.num!, title: sentenceCase(i.title) }))}
+    >
+      <SectionHead
+        eyebrow={t('home.recyclerLabel')}
+        title={t('home.recyclerTitle')}
+        id="recycler-title"
+        dark
+      />
+      <p class="mt-5 text-lg text-white/80">{t('home.recyclerText')}</p>
+      {homeConfig.videoUrl && (
+        <div slot="after" class="mt-8">
           <LineVideo url={homeConfig.videoUrl} title={t('home.videoTitle')} playLabel={t('home.play')} />
-        ) : (
-          recyclerImage && (
-            <div class="aspect-video overflow-hidden rounded-2xl">
-              <LegacyPicture
-                src={recyclerImage.src}
-                alt={recyclerImage.alt}
-                sizes="(min-width: 1024px) 560px, 92vw"
-                widths={[480, 720, 960]}
-                aspect={16 / 9}
-                class="h-full w-full object-cover"
-              />
-            </div>
-          )
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+    </ProcessSteps>
     <div class="container-site mt-14 border-t border-white/10 pt-10">
       <Stats items={stats.chips} />
     </div>
   </section>
+
+  <!-- 5а. Стрічка роликів (на телефоні — 3 слайди) -->
+  <ReelFeed lang={lang} ids={['reel-03', 'reel-01', 'reel-02']} title={t('home.videosTitle')} />
 
   <!-- 6. Для компаній -->
   <section class="on-light bg-white py-14 lg:py-16" aria-labelledby="biz-title">

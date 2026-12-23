@@ -102,4 +102,16 @@ expect /.htaccess 403
 [ "$(curl -s -o /dev/null -w '%{redirect_url}' -H 'Host: www.resurskabel.com.ua' "$BASE/price")" = "https://resurskabel.com.ua/price" ] ||
   { echo "✗ www → без www"; fail=1; }
 
+# Відео: Range-запит (iOS) → 206, тип video/mp4, кеш на рік
+mp4="$(cd "$TMP/www" && ls video/*.mp4 2>/dev/null | head -1)"
+if [ -n "$mp4" ]; then
+  hdr="$(curl -s -o /dev/null -D - -r 0-1023 -H 'Host: resurskabel.com.ua' "$BASE/$mp4")"
+  echo "$hdr" | grep -q '^HTTP/1.1 206' || { echo "✗ /$mp4: Range-запит не 206"; fail=1; }
+  echo "$hdr" | grep -qi '^Content-Type: video/mp4' || { echo "✗ /$mp4: Content-Type не video/mp4"; fail=1; }
+  echo "$hdr" | grep -qi '^Cache-Control: public, max-age=31536000, immutable' || { echo "✗ /$mp4: немає кешу на рік"; fail=1; }
+  echo "  /$mp4: $(echo "$hdr" | head -1 | tr -d '\r'), $(echo "$hdr" | grep -i '^Content-Type' | tr -d '\r')"
+else
+  echo "✗ dist/video/*.mp4 не знайдено"; fail=1
+fi
+
 if [ "$fail" = 0 ]; then echo "✓ Apache: усі перевірки пройдено"; else echo "✗ Є помилки (лог: $TMP/logs/error.log)"; exit 1; fi

@@ -14,8 +14,8 @@
     "build:vercel": "tsx scripts/check-env.ts && tsx scripts/sync-prices.ts && astro build && tsx scripts/prune-assets.ts",
     "build:hosting": "npm run build && tsx scripts/build-htaccess.ts && npm run test:apache",
     "preview": "astro preview",
-    "check:fast": "prettier --check . && eslint . && npm run -s test:unit",
-    "check": "npm run -s check:fast && npm run -s test:gas && npm run -s build && npm run -s test:e2e:menu",
+    "check:fast": "prettier --check . && eslint . && npm run -s check:videos && npm run -s test:unit",
+    "check": "npm run -s check:fast && npm run -s test:gas && npm run -s build && npm run -s test:e2e:check",
     "smoke": "tsx scripts/gas-smoke.ts",
     "smoke:lead": "tsx scripts/smoke-lead.ts",
     "verify:live": "playwright test -c playwright.live.config.ts",
@@ -33,9 +33,10 @@
     "gen:vercel": "tsx scripts/build-vercel.ts",
     "sync:prices": "tsx scripts/sync-prices.ts --strict",
     "prepare": "simple-git-hooks",
-    "test:e2e:menu": "playwright test tests/e2e/mobile-menu.spec.ts --project=mobile",
     "build:e2e": "PLAYWRIGHT=1 astro build && PLAYWRIGHT=1 tsx scripts/prune-assets.ts",
-    "lighthouse:mobile": "tsx scripts/lighthouse-mobile.ts"
+    "lighthouse:mobile": "tsx scripts/lighthouse-mobile.ts",
+    "check:videos": "tsx scripts/check-videos.ts",
+    "test:e2e:check": "playwright test tests/e2e/mobile-menu.spec.ts tests/e2e/video.spec.ts"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
@@ -53,6 +54,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
     "@types/sanitize-html": "^2.16.2",
