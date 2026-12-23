@@ -394,3 +394,9 @@
   --tw-prose-th-borders: var(--color-line-light);
   --tw-prose-td-borders: var(--color-line-light);
 }
+
+/* Поки відкрите мобільне меню, банер cookie не перекриває пункти. Вибір згоди не скидається —
+   після закриття меню банер (якщо ще не відповіли) з'являється знову. */
+html[data-mobile-menu] #cookie-banner {
+  display: none;
+}

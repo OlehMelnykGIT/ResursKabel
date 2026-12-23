@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { join, extname } from 'node:path';
 
-const DIST = join(import.meta.dirname, '..', 'dist');
+const DIST = join(import.meta.dirname, '..', process.env.PLAYWRIGHT === '1' ? 'dist-e2e' : 'dist');
 const ASSETS = join(DIST, '_astro');
 const IMG = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.svg']);
 const TEXT = new Set(['.html', '.css', '.js', '.xml', '.webmanifest', '.json', '.txt']);

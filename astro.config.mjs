@@ -9,6 +9,18 @@ import { applyEnvAliases } from './scripts/lib/env-aliases.mjs';
 // GAS_URL / FORM_KEY без префікса (Vercel) → PUBLIC_*, до того як Vite збере import.meta.env
 applyEnvAliases();
 
+/**
+ * PLAYWRIGHT=1 — збірка для e2e: завжди тестовий режим форми (моки Apps Script), що б не лежало
+ * в .env.local, і окрема тека dist-e2e, щоб не перетирати бойову dist/. Змінні процесу мають
+ * пріоритет над .env-файлами у Vite, тож порожні значення тут перекривають .env.local.
+ */
+const E2E = process.env.PLAYWRIGHT === '1';
+if (E2E) {
+  for (const k of ['PUBLIC_GAS_URL', 'PUBLIC_FORM_KEY', 'PUBLIC_TURNSTILE_SITEKEY', 'PUBLIC_FORM_DISABLED']) {
+    process.env[k] = '';
+  }
+}
+
 const SITE = 'https://resurskabel.com.ua';
 /** `astro dev` (а не build/preview/check) */
 const IS_DEV = process.argv.includes('dev');
@@ -42,6 +54,7 @@ const NOINDEX = ['/terms', '/cookies-terms', '/404'];
 export default defineConfig({
   site: SITE,
   output: 'static',
+  outDir: E2E ? './dist-e2e' : './dist',
   // URL без слеша в кінці: /price, /service/…; .htaccess віддає відповідний .html без редіректу.
   // Головна RU — /ru/ (як на старому сайті), див. scripts/build-htaccess.ts.
   // У dev — 'ignore': інакше dev-сервер віддає 404 на /ru/, куди веде перемикач мов

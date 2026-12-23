@@ -71,6 +71,19 @@ test.describe('Мобільне меню на весь екран', () => {
     }
   }
 
+  test("cookie-банер схований, поки меню відкрите, і з'являється знову після закриття", async ({ page }) => {
+    await page.goto('/');
+    const banner = page.locator('#cookie-banner');
+    await expect(banner).toBeVisible();
+    await tapAt(page, '[data-menu-open]');
+    await expect(page.locator('#mobile-menu')).toBeVisible();
+    await expect(banner).toBeHidden();
+    await page.locator('[data-menu-close]').click();
+    await expect(banner).toBeVisible();
+    // Меню не записує й не скидає вибір згоди
+    expect(await page.evaluate(() => localStorage.getItem('rk-consent'))).toBeNull();
+  });
+
   test('після «Назад» (bfcache) меню закрите, сторінка прокручується', async ({ page }) => {
     await page.goto('/');
     await page.locator('[data-menu-open]').click();
