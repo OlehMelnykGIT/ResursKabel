@@ -5,6 +5,7 @@
  *  2 що приймаємо (5 послуг з ціною «від»)   3 міні-прайс   4 як працюємо (4 кроки)
  *  5 «Переробник, а не перекупник» (фото/відео + цифри)   6 для компаній   7 відгуки (від 3 записів)
  *  8 обладнання (3 машини)   9 FAQ (5)   10 форма
+ * На телефоні (вужче за lg) блоки з data-slide — «слайди» стрічки (CSS scroll-snap proximity, global.css).
  * Тексти — зі старого сайту (heroes.json, pages.json → home), налаштування — content/home.json.
  */
 import { Icon } from 'astro-icon/components';
@@ -114,8 +115,9 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
 const recyclerImage = process.items.find((i) => i.img)?.img;
 ---
 
-<Base lang={lang} title={cleanMeta(text.title)} description={text.description} path="/">
-  <!-- 1. Перший екран -->
+<Base lang={lang} title={cleanMeta(text.title)} description={text.description} path="/" snapSlides>
+  <!-- 1. Перший екран. Кнопки до sm — на всю ширину: з flex-1 вони вміщались в один рядок
+       на запасному шрифті й переносились після веб-шрифту — зсув 0.107 (Lighthouse CLS). -->
   <Hero
     lang={lang}
     title={heroTitle}
@@ -124,16 +126,17 @@ const recyclerImage = process.items.find((i) => i.img)?.img;
     imageAlt={heroText.image_alt}
     size="xl"
     clampLead
+    slide
   >
     <a
       href={`${localizePath('/contacts', lang)}#lead-form`}
-      class="btn btn-primary btn-lg flex-1 px-4 sm:flex-none sm:px-7"
+      class="btn btn-primary btn-lg w-full px-4 sm:w-auto sm:px-7"
       data-open-lead
     >
       <Icon name="lucide:camera" class="size-5" aria-hidden="true" />
       {t('cta.estimate')}
     </a>
-    <a href={telHref(phone)} class="btn btn-outline btn-lg flex-1 px-4 sm:flex-none sm:px-7">
+    <a href={telHref(phone)} class="btn btn-outline btn-lg w-full px-4 sm:w-auto sm:px-7">
       <Icon name="lucide:phone" class="size-5" aria-hidden="true" />
       {t('cta.call')}
     </a>
@@ -181,7 +184,7 @@ const recyclerImage = process.items.find((i) => i.img)?.img;
   </Hero>
 
   <!-- 2. Що приймаємо -->
-  <section class="on-light section bg-paper" aria-labelledby="accept-title">
+  <section class="on-light section bg-paper" aria-labelledby="accept-title" data-slide>
     <div class="container-site">
       <div class="grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
         <SectionHead
@@ -221,7 +224,7 @@ const recyclerImage = process.items.find((i) => i.img)?.img;
   </section>
 
   <!-- 3. Міні-прайс -->
-  <section class="dark section bg-graphite text-white" aria-labelledby="mini-price-title">
+  <section class="dark section bg-graphite text-white" aria-labelledby="mini-price-title" data-slide>
     <div class="container-site grid gap-10 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
       <div>
         <SectionHead
@@ -283,7 +286,7 @@ const recyclerImage = process.items.find((i) => i.img)?.img;
   </section>
 
   <!-- 4. Як ми працюємо -->
-  <section class="on-light section bg-paper" aria-labelledby="how-title">
+  <section class="on-light section bg-paper" aria-labelledby="how-title" data-slide>
     <div class="container-site">
       <SectionHead eyebrow={t('home.howLabel')} title={howTo.title} id="how-title" />
       <div class="mt-10">
@@ -296,6 +299,7 @@ const recyclerImage = process.items.find((i) => i.img)?.img;
   <section
     class="dark section relative isolate overflow-hidden bg-anthracite text-white"
     aria-labelledby="recycler-title"
+    data-slide
   >
     <div class="container-site grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
       <div>
@@ -410,6 +414,7 @@ const recyclerImage = process.items.find((i) => i.img)?.img;
   <CtaBlock
     lang={lang}
     uid="home"
+    slide
     eyebrow={cta.label}
     title={cta.title ?? t('form.title')}
     text={cta.paragraphs[0] ? plainText(cta.paragraphs[0]) : undefined}

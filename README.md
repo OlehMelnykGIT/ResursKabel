@@ -90,9 +90,10 @@ npm run build:hosting   # те саме + dist/.htaccess + перевірка н
 | `npm run check` | `check:fast` + `test:gas` + `build` (з `astro check` і `check-urls`), ~40 с |
 | `npm run smoke` | живий web app: схема прайсу, статус, час відповіді (лише GET, нічого не пише) |
 | `npm run smoke:lead` | одна заявка `smoke:true` з маленьким JPEG; повтор із тим самим `submissionId` → той самий номер |
-| `npm run verify:live` | розгорнутий сайт (`BASE_URL`, за замовчуванням production): сторінки 200, ціни й дата з таблиці в HTML `/price`, бойова форма, CORS |
+| `npm run verify:live` | розгорнутий сайт (`BASE_URL`, за замовчуванням production): сторінки 200, ціни й дата з таблиці в HTML `/price`, бойова форма, CORS; мобільне меню (тест з e2e на проді) |
+| `npm run lighthouse:mobile` | бюджет головної на телефоні: Performance ≥ 90, CLS < 0.05, JS ≤ 25 КБ gzip (розділ 8) |
 | `npm run gas:push` | `test:gas` → `clasp push` → нова версія **того самого** розгортання (URL `/exec` не змінюється) → `smoke` |
-| `npm run test:e2e` | сайт у браузері з моками Apps Script (Playwright, Google Chrome; перед цим збірка **без** бойових змінних, див. розділ 8) |
+| `npm run test:e2e` | сайт у браузері з моками Apps Script (Playwright, Google Chrome; сам збирає тестову `dist-e2e/`, див. розділ 8) |
 | `npm run test:apache` | `dist/.htaccess` на Apache |
 
 `clasp push` руками не робимо, лише `npm run gas:push`.
@@ -221,8 +222,9 @@ Vercel — тимчасовий показ і бойовий стенд форм
 
 Хуки ставляться самі під час `npm install` (скрипт `prepare`). Перевстановити: `npx simple-git-hooks`.
 
-**e2e локально:** тести мокають Apps Script і чекають «Тестовий режим», тому збирайте без бойових змінних:
-`PUBLIC_GAS_URL= PUBLIC_FORM_KEY= npx astro build && npx tsx scripts/prune-assets.ts && npm run test:e2e`.
+**e2e локально:** просто `npm run test:e2e`. Playwright сам збирає сайт у `dist-e2e/` з `PLAYWRIGHT=1` — порожні `PUBLIC_GAS_URL`/`PUBLIC_FORM_KEY` (тестовий режим форми, моки Apps Script), що б не лежало в `.env.local`. Бойова `dist/` не перетирається. `npm run check` ганяє з e2e лише тест мобільного меню (`test:e2e:menu`), повний набір — у CI.
+
+**Бюджет головної на телефоні:** `npm run lighthouse:mobile` (Lighthouse через `npx`, mobile, симуляція 4G): Performance ≥ 90, CLS < 0.05, JS свого домену ≤ 25 КБ gzip, жодного `.mp4` при завантаженні. За замовчуванням — production; `BASE_URL=…`, `LH_PATH=/ru`. У CI — job `lighthouse` лише з попередженням (оцінка «плаває» між запусками; перед висновком — 2–3 запуски).
 
 `gas:push` бере ID розгортання з `GAS_DEPLOYMENT_ID`, `"deploymentId"` у `apps-script/.clasp.json` або з `PUBLIC_GAS_URL` і відмовляється працювати, якщо вони різні.
 

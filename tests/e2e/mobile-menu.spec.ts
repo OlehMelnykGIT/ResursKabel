@@ -30,8 +30,11 @@ test.describe('Мобільне меню на весь екран', () => {
       test(`${vp.width}×${vp.height} ${path}`, async ({ page }) => {
         await page.setViewportSize(vp);
         await page.goto(path);
+        // На головній scroll-snap «доклацує» прокрутку до слайда — беремо фактичну позицію
         await scrollTo(page, SCROLL);
-        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(SCROLL);
+        await page.waitForTimeout(300);
+        const y0 = await page.evaluate(() => window.scrollY);
+        expect(y0).toBeGreaterThan(200);
 
         const opener = page.locator('[data-menu-open]');
         const menu = page.locator('#mobile-menu');
@@ -49,7 +52,7 @@ test.describe('Мобільне меню на весь екран', () => {
         // Прокрутка меню донизу: останній пункт видно, сторінка під меню стоїть на місці
         await menu.evaluate((m) => m.scrollTo({ top: m.scrollHeight, behavior: 'instant' }));
         await expect(menu.locator('a[href]').last()).toBeInViewport();
-        expect(await page.evaluate(() => -document.body.getBoundingClientRect().top)).toBe(SCROLL);
+        expect(await page.evaluate(() => -document.body.getBoundingClientRect().top)).toBe(y0);
         expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe('fixed');
 
         // Escape: закрито, фокус на гамбургері, позиція повернулась
@@ -58,7 +61,8 @@ test.describe('Мобільне меню на весь екран', () => {
         await expect(opener).toBeFocused();
         await expect(opener).toHaveAttribute('aria-expanded', 'false');
         expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe('static');
-        expect(Math.abs((await page.evaluate(() => window.scrollY)) - SCROLL)).toBeLessThanOrEqual(1);
+        await page.waitForTimeout(300);
+        expect(Math.abs((await page.evaluate(() => window.scrollY)) - y0)).toBeLessThanOrEqual(1);
 
         // Перехід із меню: на новій сторінці body не заблокований
         await opener.click();

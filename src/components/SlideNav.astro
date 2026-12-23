@@ -1,0 +1,28 @@
+---
+/**
+ * Стрічка-слайди головної на телефоні: крапки прогресу праворуч і підказка «Гортай ↓».
+ * Лише оформлення (aria-hidden): навігація — звичайна прокрутка + CSS scroll-snap, без JS-«доводчиків».
+ * Рендериться в Base.astro прямим нащадком <body> (fixed). Видимість — у global.css (html.home-snap, вужче за lg,
+ * без prefers-reduced-motion). Крапки будуються з [data-slide], тож нові слайди (ролики, карта) додаються самі.
+ */
+import { Icon } from 'astro-icon/components';
+import type { Lang } from '~/i18n/utils';
+import { useT } from '~/i18n/utils';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props as Props;
+const t = useT(lang);
+---
+
+<ol class="slide-nav" aria-hidden="true" data-slide-nav></ol>
+<p class="swipe-hint" aria-hidden="true">
+  {t('home.swipeHint')}
+  <Icon name="lucide:arrow-down" class="size-4" />
+</p>
+
+<script>
+  import { initSlideNav } from '~/scripts/slide-nav';
+  initSlideNav();
+</script>

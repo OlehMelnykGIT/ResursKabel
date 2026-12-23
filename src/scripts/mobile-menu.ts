@@ -29,7 +29,11 @@ export function unlockScroll(): void {
   for (const p of ['position', 'top', 'left', 'right', 'overflow', 'paddingRight'] as const) {
     document.body.style[p] = '';
   }
+  // scroll-snap (стрічка головної) інакше «доклацнув» би повернену позицію до найближчого слайда
+  const html = document.documentElement;
+  html.style.scrollSnapType = 'none';
   window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+  requestAnimationFrame(() => (html.style.scrollSnapType = ''));
 }
 
 export function initMobileMenu(): void {

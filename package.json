@@ -34,7 +34,8 @@
     "sync:prices": "tsx scripts/sync-prices.ts --strict",
     "prepare": "simple-git-hooks",
     "test:e2e:menu": "playwright test tests/e2e/mobile-menu.spec.ts --project=mobile",
-    "build:e2e": "PLAYWRIGHT=1 astro build && PLAYWRIGHT=1 tsx scripts/prune-assets.ts"
+    "build:e2e": "PLAYWRIGHT=1 astro build && PLAYWRIGHT=1 tsx scripts/prune-assets.ts",
+    "lighthouse:mobile": "tsx scripts/lighthouse-mobile.ts"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",

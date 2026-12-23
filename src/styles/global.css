@@ -400,3 +400,84 @@
 html[data-mobile-menu] #cookie-banner {
   display: none;
 }
+
+/* ── Головна на телефоні: стрічка-слайди (Base snapSlides → html.home-snap) ──
+   Лише CSS scroll-snap, proximity (не mandatory): довгі блоки (міні-прайс, форма) гортаються звичайно.
+   Жодних preventDefault на wheel/touch. prefers-reduced-motion: reduce — звичайна прокрутка. */
+.slide-nav,
+.swipe-hint {
+  display: none;
+}
+@media (max-width: 1023.98px) and (prefers-reduced-motion: no-preference) {
+  html.home-snap {
+    scroll-snap-type: y proximity;
+    /* Рівно висота шапки: h-16 + 1px border-b. З 4rem Hero (top 65px) «доклацувався» до y=1 одразу
+       після завантаження — Chrome вважав це прокруткою й не рахував LCP (Lighthouse NO_LCP). */
+    scroll-padding-top: calc(4rem + 1px);
+  }
+  html.home-snap [data-slide] {
+    scroll-snap-align: start;
+    min-height: calc(100vh - 4rem);
+    min-height: calc(100svh - 4rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  html.home-snap .slide-nav {
+    position: fixed;
+    top: 50%;
+    right: 0.375rem;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  html.home-snap .slide-nav li {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 9999px;
+    background: rgb(138 143 150 / 0.55);
+    box-shadow: 0 0 0 1px rgb(18 20 23 / 0.35);
+    transition:
+      height 0.2s var(--ease-out-soft),
+      background-color 0.2s;
+  }
+  html.home-snap .slide-nav li[data-active] {
+    height: 1.125rem;
+    background: var(--color-copper);
+  }
+  html.home-snap:not([data-scrolled]) .swipe-hint {
+    position: fixed;
+    left: 50%;
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.375rem 0.875rem;
+    border-radius: 9999px;
+    background: rgb(18 20 23 / 0.75);
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    transform: translateX(-50%);
+    pointer-events: none;
+    animation: swipe-hint 1.6s ease-in-out infinite;
+  }
+  /* Поки відкрите меню, підказка й крапки не потрібні */
+  html[data-mobile-menu] .slide-nav,
+  html[data-mobile-menu] .swipe-hint {
+    display: none;
+  }
+}
+@keyframes swipe-hint {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 4px;
+  }
+}

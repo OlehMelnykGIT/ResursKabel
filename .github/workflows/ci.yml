@@ -36,6 +36,33 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  lighthouse:
+    # Бюджет головної (Performance ≥ 90, CLS < 0.05, JS ≤ 25 КБ gzip) — лише попередження, не блок:
+    # оцінка Lighthouse «плаває» між запусками. Збірка — тестова (dist-e2e), як для e2e.
+    name: lighthouse (головна, mobile, попередження)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:e2e
+      - name: npm run lighthouse:mobile
+        run: |
+          PLAYWRIGHT=1 npx astro preview --port 4329 &
+          npx -y wait-on@8 -t 60000 http://localhost:4329/
+          for p in / /ru; do
+            BASE_URL=http://localhost:4329 LH_PATH=$p LH_WARN_ONLY=1 npm run -s lighthouse:mobile 2>&1 \
+              | tee -a lh.txt
+          done
+          if grep -q '^⚠ Бюджет' lh.txt; then
+            echo "::warning::Бюджет головної перевищено — див. лог кроку lighthouse"
+          fi
+
   smoke:
     name: smoke (живий Apps Script, лише GET)
     runs-on: ubuntu-latest
