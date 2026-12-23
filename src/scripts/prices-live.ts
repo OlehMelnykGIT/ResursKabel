@@ -8,7 +8,7 @@
  *    Нові позиції не додаються (лише HTML після перезбірки). Будь-яка помилка — мовчки лишаємо ціни зі збірки.
  */
 import { formatDate, formatPrice, type PriceLike } from '~/lib/price';
-import { isStale } from '~/lib/prices-schema';
+import { isStale } from '~/lib/prices-stale';
 
 interface LiveItem extends PriceLike {
   id: string;
