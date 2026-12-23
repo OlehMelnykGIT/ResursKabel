@@ -466,6 +466,11 @@ html[data-mobile-menu] #cookie-banner {
     pointer-events: none;
     animation: swipe-hint 1.6s ease-in-out infinite;
   }
+  /* Поки видно банер cookie, підказки немає (банер важливіший); після вибору з'явиться,
+     якщо людина ще не гортала */
+  html:has(#cookie-banner:not([hidden])) .swipe-hint {
+    display: none;
+  }
   /* Поки відкрите меню, підказка й крапки не потрібні */
   html[data-mobile-menu] .slide-nav,
   html[data-mobile-menu] .swipe-hint {

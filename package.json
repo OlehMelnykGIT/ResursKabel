@@ -71,7 +71,7 @@
     "@astrojs/language-server": "2.16.16"
   },
   "simple-git-hooks": {
-    "pre-commit": "npx lint-staged && npm run -s test:unit",
+    "pre-commit": "bash scripts/check-staged-names.sh && npx lint-staged && npm run -s test:unit",
     "pre-push": "bash scripts/pre-push.sh"
   },
   "lint-staged": {
