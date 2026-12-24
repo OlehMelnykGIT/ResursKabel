@@ -1,0 +1,12 @@
+---
+import MetalPriceView from '~/views/MetalPriceView.astro';
+import { getMetalPrices } from '~/lib/data';
+
+/** Сторінки цін на метали: /tsina-midi тощо (content/metal_prices.json) */
+export async function getStaticPaths() {
+  return (await getMetalPrices()).map((metal) => ({ params: { metal: metal.slug }, props: { metal } }));
+}
+const { metal } = Astro.props;
+---
+
+<MetalPriceView lang="uk" metal={metal} />

@@ -14,6 +14,7 @@ import { descriptionFor, getHero, getPage, getServices, servicePath, titleFor } 
 import { extractSections, norm } from '~/lib/extract';
 import { formatPrice } from '~/lib/price';
 import { pricesFor } from '~/lib/prices';
+import MetalPriceLinks from '~/components/MetalPriceLinks.astro';
 import PricesUpdated from '~/components/PricesUpdated.astro';
 import { breadcrumbList, offerCatalog } from '~/lib/schema';
 import { plainText } from '~/lib/sanitize';
@@ -171,6 +172,9 @@ const title = await titleFor('page:price', lang, text.title);
         >
           {t('price.noResults')}
         </p>
+
+        <h3 class="mt-10 text-xl text-graphite">{t('metal.othersTitle')}</h3>
+        <MetalPriceLinks lang={lang} class="mt-4" />
 
         {notes.length > 0 && (
           <div class="mt-10 grid gap-3 rounded-2xl border border-copper/30 bg-copper/5 p-6 text-ink lg:p-8">

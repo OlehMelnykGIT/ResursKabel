@@ -75,6 +75,12 @@ export async function getHero(url: string): Promise<Hero | undefined> {
   return (await getEntry('heroes', url))?.data;
 }
 
+/** Сторінки цін на метали (content/metal_prices.json), у порядку файла. */
+export async function getMetalPrices() {
+  return (await getCollection('metalPrices')).map((e) => e.data).sort((a, b) => a.order - b.order);
+}
+export type MetalPrice = CollectionEntry<'metalPrices'>['data'];
+
 export async function getFaqs() {
   return (await getCollection('faqs', (e) => e.data.active)).map((e) => e.data).sort(bySort);
 }

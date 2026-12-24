@@ -1,0 +1,122 @@
+---
+/**
+ * Калькулятор «вага × ціна» на сторінках цін. Позиції й ціни — з того самого прайсу, що й таблиця;
+ * свіжі ціни з таблиці приходять подією rk:prices (src/scripts/prices-live.ts). Без JS — схований.
+ */
+import { Icon } from 'astro-icon/components';
+import type { Lang } from '~/i18n/utils';
+import { localizePath, useT } from '~/i18n/utils';
+import { formatPrice } from '~/lib/price';
+import type { PriceItem } from '~/lib/prices-schema';
+
+interface Props {
+  lang: Lang;
+  rows: PriceItem[];
+}
+const { lang, rows } = Astro.props;
+const t = useT(lang);
+const items = rows
+  .map((r) => ({ r, p: formatPrice(r, lang) }))
+  // «Договірна» й «За аналізом» порахувати не можна
+  .filter(({ p }) => p.isNumeric);
+---
+
+{items.length > 0 && (
+  <section
+    id="calc"
+    class="dark scroll-mt-24 rounded-2xl bg-graphite p-5 text-white sm:p-7 lg:sticky lg:top-28 [html:not(.js)_&]:hidden"
+    aria-labelledby="calc-title"
+    data-price-calc
+    data-empty={t('metal.calcEmpty')}
+  >
+    <h2 id="calc-title" class="text-xl">
+      {t('metal.calcTitle')}
+    </h2>
+    <div class="mt-5 grid gap-4">
+      <div>
+        <label class="field-label" for="calc-item">
+          {t('metal.calcItem')}
+        </label>
+        <select id="calc-item" class="field" data-calc-item>
+          {items.map(({ r, p }) => (
+            <option value={r.id} data-min={p.min} data-max={p.max} data-group={r.group}>
+              {r.name[lang]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="calc-weight">
+          {t('metal.calcWeight')}
+        </label>
+        <input
+          id="calc-weight"
+          class="field tabular"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          value="100"
+          data-calc-weight
+        />
+      </div>
+    </div>
+    <p class="mt-6 text-sm text-white/70">{t('metal.calcResult')}</p>
+    <output
+      class="mt-1 block font-display text-2xl font-semibold text-copper-light tabular"
+      for="calc-item calc-weight"
+      aria-live="polite"
+      data-calc-result
+    ></output>
+    <p class="mt-3 text-sm text-white/70">{t('metal.calcNote')}</p>
+    <a
+      href={`${localizePath('/contacts', lang)}#lead-form`}
+      class="btn btn-primary mt-5 w-full"
+      data-open-lead
+      data-calc-lead
+    >
+      <Icon name="lucide:camera" class="size-5" aria-hidden="true" />
+      {t('cta.estimate')}
+    </a>
+  </section>
+)}
+
+<script>
+  import { formatPrice, type PriceLike } from '~/lib/price';
+  import { calcTotal, parseWeight } from '~/lib/price-calc';
+
+  const root = document.querySelector<HTMLElement>('[data-price-calc]');
+  if (root) {
+    const lang = document.documentElement.lang === 'ru' ? 'ru' : 'uk';
+    const item = root.querySelector<HTMLSelectElement>('[data-calc-item]')!;
+    const weight = root.querySelector<HTMLInputElement>('[data-calc-weight]')!;
+    const result = root.querySelector<HTMLElement>('[data-calc-result]')!;
+    const lead = root.querySelector<HTMLElement>('[data-calc-lead]')!;
+    const num = (v: string | undefined) => (v ? Number(v) : undefined);
+
+    const update = () => {
+      const o = item.selectedOptions[0]!;
+      const kg = parseWeight(weight.value);
+      result.textContent = kg
+        ? calcTotal(kg, num(o.dataset.min), num(o.dataset.max), lang)
+        : root.dataset.empty!;
+      // Форма відкриється з уже вибраною групою й вагою
+      lead.dataset.leadGroup = o.dataset.group;
+      if (kg) lead.dataset.leadWeight = `${weight.value.replace(/кг/i, '').trim()} кг`;
+      else delete lead.dataset.leadWeight;
+    };
+    item.addEventListener('change', update);
+    weight.addEventListener('input', update);
+    document.addEventListener('rk:prices', (e) => {
+      for (const i of (e as CustomEvent<(PriceLike & { id: string })[]>).detail) {
+        const o = [...item.options].find((x) => x.value === i.id);
+        if (!o) continue;
+        const p = formatPrice(i, lang);
+        o.dataset.min = String(p.min ?? '');
+        o.dataset.max = String(p.max ?? '');
+        o.disabled = !p.isNumeric;
+      }
+      update();
+    });
+    update();
+  }
+</script>

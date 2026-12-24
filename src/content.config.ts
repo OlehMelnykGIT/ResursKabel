@@ -226,7 +226,49 @@ const seoDescriptions = defineCollection({
     .strict(),
 });
 
+/* ------------------------- сторінки цін на метали (/tsina-midi тощо) */
+const metalText = z
+  .object({
+    name: str.min(1),
+    h1: str.min(1),
+    title: str.min(35).max(65),
+    description: str.min(120).max(170),
+    lead: str.min(1),
+  })
+  .strict();
+const metalPoint = both(z.object({ title: str.min(1), text: str.min(1) }).strict());
+const metalPrices = defineCollection({
+  loader: file('content/metal_prices.json', { parser: withOrder('slug') }),
+  schema: z
+    .object({
+      id: str,
+      order: z.number().int(),
+      slug: z.string().regex(/^tsina-[a-z]+$/),
+      /** Група прайсу для форми заявки */
+      group: str,
+      /** Фото першого екрана — з heroes.json */
+      hero: str,
+      /** Позиції прайсу: група + початок чи частина української назви (regex без урахування регістру) */
+      tables: z
+        .array(
+          z
+            .object({
+              name: both(str.min(1)),
+              match: z.array(z.object({ group: str, name: str.min(1) }).strict()).min(1),
+            })
+            .strict(),
+        )
+        .min(1),
+      uk: metalText,
+      ru: metalText,
+      factors: z.array(metalPoint).min(3),
+      prepare: z.array(metalPoint).min(3),
+    })
+    .strict(),
+});
+
 export const collections = {
+  metalPrices,
   seoDescriptions,
   seoTitles,
   site,

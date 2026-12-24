@@ -143,6 +143,8 @@ function apply(data: LivePrices) {
     const cell = row.querySelector<HTMLElement>('[data-price-cell]');
     if (item && cell) renderCell(cell, item);
   }
+  // Калькулятор на сторінках цін (PriceCalc.astro)
+  document.dispatchEvent(new CustomEvent('rk:prices', { detail: data.items }));
   setDate(data.updatedAt, data.updatedAtIso);
   markStale(data.updatedAt);
 }
