@@ -158,10 +158,13 @@ try {
   if (sixOk === 3 && sixRate === 3) console.log('✓ ліміт на номер: 3 ok, 3 rate');
   else fail(`ліміт на номер: ${sixOk} ok, ${sixRate} rate — очікували 3 і 3`);
 
-  // 5. Перенесення в «Заявки» — до 90 с від останньої відповіді
+  // 5. Перенесення в «Заявки» — до 90 с від останньої відповіді; поза графіком minuteTick працює раз на 10 хв
+  const { open } = await json<{ open?: boolean }>(withAction(GAS, 'status'));
+  const waitS = open === false ? 660 : 90;
+  if (open === false) console.log('  зараз поза графіком: заявки переносяться раз на 10 хв, чекаю до 11 хв');
   const allIds = okIds.map((x) => x.id);
   if (new Set(allIds).size !== allIds.length) fail(`номери повторюються: ${allIds.join(', ')}`);
-  const deadline = Date.now() + 90_000;
+  const deadline = Date.now() + waitS * 1000;
   const pending = new Map(okIds.map((x) => [x.id, x.at]));
   const movedIn: number[] = [];
   let after = before;
@@ -180,20 +183,22 @@ try {
     }
   };
   while (pending.size && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 5000));
+    await new Promise((r) => setTimeout(r, open === false ? 30_000 : 5000));
     await Promise.all([...pending].map(([id, at]) => check(id, at)));
   }
   for (const id of pending.keys()) {
     const s = await status(id);
     fail(
-      `${id} — за 90 с не в «Заявках» (рядків ${s.rows.length}, «Вхідні»: ${s.inbox.join(', ') || 'немає'})`,
+      `${id} — за ${waitS} с не в «Заявках» (рядків ${s.rows.length}, «Вхідні»: ${s.inbox.join(', ') || 'немає'})`,
     );
   }
   if (movedIn.length)
     console.log(
       `✓ у «Заявках» рівно по одному рядку: ${movedIn.length} заявок, найдовше ${sec(Math.max(...movedIn))}`,
     );
-  report.push(`до появи в «Заявках»: до ${sec(Math.max(0, ...movedIn))} (точність — 5 с опитування)`);
+  report.push(
+    `до появи в «Заявках»: до ${sec(Math.max(0, ...movedIn))} (точність — ${open === false ? 30 : 5} с опитування)`,
+  );
 
   // Старі порожні рядки прибирає власник (removeBlankLeadRowsApply), тож помилка — лише якщо додалися нові
   if (after.blankTotal > before.blankTotal)

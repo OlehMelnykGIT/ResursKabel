@@ -114,6 +114,7 @@ function setup() {
     { timeout: 60000, flush: true },
   );
   try {
+    CacheService.getScriptCache().remove('cfg');
     ensureMinuteTrigger_();
   } catch (e) {
     log_('WARN', 'setup: тригер minuteTick', String((e && e.message) || e));
@@ -618,19 +619,20 @@ function getSchedule_() {
   return out;
 }
 
-/** Графік із кешу (година): читання «Налаштувань» відкриває таблицю, а minuteTick має бути швидким. */
-function scheduleCached_() {
-  const cache = CacheService.getScriptCache();
-  const hit = cache.get('sched');
+/**
+ * Те, що minuteTick потребує з «Налаштувань»: { sched, remind }. Кеш — година (скидається при зміні аркуша):
+ * читання «Налаштувань» відкриває таблицю. hit — уже прочитане з кешу значення.
+ */
+function tickConfig_(hit) {
   if (hit)
     try {
       return JSON.parse(hit);
     } catch (e) {
       /* зіпсований — перечитаємо */
     }
-  const s = getSchedule_();
-  cache.put('sched', JSON.stringify(s), 3600);
-  return s;
+  const cfg = { sched: getSchedule_(), remind: featureOn_('Нагадування 15 хв') };
+  CacheService.getScriptCache().put('cfg', JSON.stringify(cfg), 3600);
+  return cfg;
 }
 
 function isOpenAt_(d, sched) {
@@ -1027,23 +1029,70 @@ const TRIGGER_HANDLERS = [
   'weeklyBackup',
   'dailyMaintenance',
   'minuteTick',
-  'syncInbox', // старі назви щохвилинного тригера — видаляються
+  'syncInbox', // старі тригери — видаляються
 ];
-const MINUTE_LEGACY = ['pollTelegram', 'syncInbox'];
+const MINUTE_LEGACY = ['pollTelegram', 'syncInbox', 'tick']; // усе це тепер робить minuteTick
 
 /**
- * Один тригер щохвилини (minuteTick: «Вхідні» + кнопки Telegram). Створює, лише якщо його немає;
- * старі щохвилинні pollTelegram / syncInbox прибирає — щоб не рахувати квоту двічі.
+ * Ставить minuteTick раз на every (1 або 10) хв і прибирає решту регулярних тригерів, зокрема старі.
+ * Спершу створюємо новий, потім видаляємо старі: якщо Google відмовить посередині, без тригера не лишимось.
  */
+function setMinuteTrigger_(every) {
+  const old = ScriptApp.getProjectTriggers().filter(function (t) {
+    const h = t.getHandlerFunction();
+    return h === 'minuteTick' || MINUTE_LEGACY.indexOf(h) >= 0;
+  });
+  ScriptApp.newTrigger('minuteTick').timeBased().everyMinutes(every).create();
+  old.forEach(function (t) {
+    ScriptApp.deleteTrigger(t);
+  });
+  setProp_('TICK_MODE', every); // останнім: не дійшли сюди — наступний запуск усе повторить
+}
+
+/**
+ * З minuteTick: щохвилини в робочий час, раз на 10 хв поза ним. Щоденні тригери «на відкриття/закриття» не потрібні:
+ * Google запускає їх із похибкою до 15 хв, а тут — точно за графіком, з вихідними і зі змінами в «Налаштуваннях».
+ * Повертає, як часто тригер працює насправді.
+ */
+function switchMinuteTrigger_(fast, props) {
+  const want = fast ? 1 : 10;
+  const mode = Number((props || {}).TICK_MODE || 0);
+  if (mode === want) return want;
+  const cache = CacheService.getScriptCache();
+  try {
+    const res = withLock_(
+      function () {
+        if (Number(prop_('TICK_MODE', '0')) !== want) setMinuteTrigger_(want);
+        return want;
+      },
+      { timeout: 1000, flush: true, skipIfBusy: true },
+    );
+    if (res !== LOCK_BUSY) return want;
+  } catch (e) {
+    if (!cache.get('trigger_err')) {
+      cache.put('trigger_err', '1', 3600);
+      log_(
+        'ERROR',
+        'Тригер minuteTick',
+        'не вдалося перемкнути на ' + want + ' хв: ' + ((e && e.message) || e),
+      );
+    }
+  }
+  return mode || 1;
+}
+
+/** Рівно один minuteTick і жодного старого тригера; якщо не так — ставить заново. Із setup() і щоденно. */
 function ensureMinuteTrigger_() {
-  let has = false;
+  let n = 0,
+    legacy = 0;
   ScriptApp.getProjectTriggers().forEach(function (t) {
     const h = t.getHandlerFunction();
-    if (h === 'minuteTick') has = true;
-    else if (MINUTE_LEGACY.indexOf(h) >= 0) ScriptApp.deleteTrigger(t);
+    if (h === 'minuteTick') n++;
+    else if (MINUTE_LEGACY.indexOf(h) >= 0) legacy++;
   });
-  if (!has) ScriptApp.newTrigger('minuteTick').timeBased().everyMinutes(1).create();
-  return !has;
+  if (n === 1 && !legacy && prop_('TICK_MODE')) return false;
+  setMinuteTrigger_(minuteFast_(new Date(), getSchedule_()) ? 1 : 10);
+  return true;
 }
 
 function installTriggers() {
@@ -1052,8 +1101,8 @@ function installTriggers() {
     if (TRIGGER_HANDLERS.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('onEditInstalled').forSpreadsheet(ss).onEdit().create();
-  ScriptApp.newTrigger('tick').timeBased().everyMinutes(5).create();
-  ScriptApp.newTrigger('minuteTick').timeBased().everyMinutes(1).create();
+  CacheService.getScriptCache().remove('cfg');
+  setMinuteTrigger_(minuteFast_(new Date(), getSchedule_()) ? 1 : 10);
   ScriptApp.newTrigger('morningSummary')
     .timeBased()
     .atHour(8)
@@ -1070,37 +1119,28 @@ function installTriggers() {
   ScriptApp.newTrigger('dailyMaintenance').timeBased().atHour(4).everyDays(1).inTimezone(TZ).create();
   const msg =
     'Тригери встановлено' +
-    ' (minuteTick щохвилини: «Вхідні»' +
+    ' (minuteTick: щохвилини в робочий час, раз на 10 хв поза ним; «Вхідні», нагадування, прайс' +
     (tgButtonsOn_() ? ' + кнопки Telegram)' : '; кнопки Telegram вимкнено: TG_BUTTONS≠true)');
   log_('INFO', 'installTriggers', msg);
   toast_(msg);
 }
 
-/** Кожні 5 хв: повтор Telegram, нагадування, відкладена перезбірка сайту. */
+/** Вручну з редактора: те, що minuteTick робить раз на ~5 хв. Окремого тригера більше немає. */
 function tick() {
   const t0 = Date.now();
   const ms = {};
-  const step = function (k, fn) {
-    const t = Date.now();
-    try {
-      fn();
-    } catch (e) {
-      log_('ERROR', 'tick: ' + k, String(e));
-    } finally {
-      ms[k] = Date.now() - t;
-    }
-  };
-  step('повтор Telegram', retryTelegramQueue_);
-  step('нагадування', function () {
-    if (featureOn_('Нагадування 15 хв')) sendReminders_();
-  });
-  step('прайс', checkPricesChanged_);
-  step('перезбірка', maybeDeploy_);
+  tickJobs_(stepper_('tick', ms), null, new Date());
   tickReport_('tick', t0, ms, '');
 }
 
 /** Щодня о 04:00: чистка журналу і службового стану. */
 function dailyMaintenance() {
+  try {
+    if (ensureMinuteTrigger_())
+      log_('WARN', 'Тригер minuteTick', 'бракувало або був зайвий — поставлено заново');
+  } catch (e) {
+    log_('ERROR', 'Тригер minuteTick', String(e));
+  }
   const n = cleanupLog_();
   try {
     const k = cleanupInbox_();
@@ -1212,7 +1252,7 @@ function checkConfig() {
   const handlers = ScriptApp.getProjectTriggers().map(function (t) {
     return t.getHandlerFunction();
   });
-  ['onEditInstalled', 'tick', 'minuteTick', 'morningSummary', 'weeklyBackup', 'dailyMaintenance'].forEach(
+  ['onEditInstalled', 'minuteTick', 'morningSummary', 'weeklyBackup', 'dailyMaintenance'].forEach(
     function (h) {
       handlers.indexOf(h) >= 0
         ? ok('Тригер ' + h)
