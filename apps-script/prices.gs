@@ -87,7 +87,7 @@ function priceSync_(who) {
     function () {
       const rows = readPriceRows_();
       assignPriceIds_(rows);
-      const snap = jsonProp_('PRICE_SNAPSHOT', null);
+      const snap = storeGet_('PRICE_SNAPSHOT', null);
       const now = new Date();
       const hist = [];
       const newSnap = {};
@@ -115,7 +115,7 @@ function priceSync_(who) {
           .getRange('A1')
           .setValue('Ціни оновлено: ' + fmtDate_(now, 'dd.MM.yyyy HH:mm'));
       }
-      setJsonProp_('PRICE_SNAPSHOT', newSnap);
+      storeSet_('PRICE_SNAPSHOT', newSnap);
 
       // Помилки перевірки → «Журнал» (лише коли список змінився).
       const groupNames = getGroups_().map(function (g) {
@@ -424,7 +424,7 @@ function importPriceTable_(table) {
     const sh = sheet_(SH.PRICES);
     sh.getRange(priceFirstRow_(), 1, rows.length, PRICE_COLS.length).setValues(rows);
   }
-  props_().deleteProperty('PRICE_SNAPSHOT'); // початковий імпорт — без записів в «Історію цін»
+  storeDelete_('PRICE_SNAPSHOT'); // початковий імпорт — без записів в «Історію цін»
   setProp_('PRICES_UPDATED_AT', Date.now());
   sheet_(SH.PRICES)
     .getRange('A1')

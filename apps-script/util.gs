@@ -16,7 +16,8 @@ const SH = {
   LOG: 'Журнал',
   SETTINGS: 'Налаштування',
   HELP: 'Інструкція', // як користуватися таблицею; створює setup() (help.gs)
-  INBOX: 'Вхідні', // прихований: сюди сайт дописує заявки, syncInbox_() переносить їх у «Заявки»/«Обладнання»
+  INBOX: 'Вхідні',
+  STORE: 'Службове', // прихований: великі службові значення (знімок прайсу), щоб не займали місце черги в Script Properties // прихований: сюди сайт дописує заявки, syncInbox_() переносить їх у «Заявки»/«Обладнання»
 };
 
 const FMT = {
@@ -236,6 +237,83 @@ function isTestEnv_() {
 }
 function tgButtonsOn_() {
   return String(prop_('TG_BUTTONS', 'false')).toLowerCase() === 'true';
+}
+
+// ---- Службове сховище (прихований аркуш) ----
+// Script Properties — 500 КБ на все, і там тепер черга заявок (IN_…). Великі службові значення — сюди:
+// рядок = ключ, змінено, JSON частинами по 40 000 символів (межа клітинки — 50 000).
+const STORE_CHUNK = 40000;
+
+function storeSheet_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName(SH.STORE);
+  if (!sh) {
+    sh = ss.insertSheet(SH.STORE);
+    sh.getRange(1, 1, 1, 3).setValues([['Ключ', 'Змінено', 'Значення (JSON, частинами)']]);
+    sh.setFrozenRows(1);
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function storeRow_(sh, key) {
+  if (sh.getLastRow() < 2) return 0;
+  const keys = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (let i = 0; i < keys.length; i++) if (keys[i][0] === key) return i + 2;
+  return 0;
+}
+
+/** Значення з «Службового»; старі версії тримали його в Script Properties — переносить звідти й видаляє. */
+function storeGet_(key, def) {
+  const sh = ss_().getSheetByName(SH.STORE);
+  const r = sh ? storeRow_(sh, key) : 0;
+  if (r) {
+    const parts = sh.getRange(r, 3, 1, Math.max(1, sh.getLastColumn() - 2)).getValues()[0];
+    const json = parts.join('');
+    if (!json) return def;
+    try {
+      return JSON.parse(json);
+    } catch (e) {
+      console.error('storeGet_ ' + key + ': ' + e);
+      return def;
+    }
+  }
+  const old = prop_(key, null);
+  if (old !== null && old !== undefined) {
+    try {
+      const v = JSON.parse(old);
+      storeSet_(key, v);
+      props_().deleteProperty(key);
+      return v;
+    } catch (e) {
+      /* не JSON — лишаємо як є */
+    }
+  }
+  return def;
+}
+
+function storeSet_(key, value) {
+  const sh = storeSheet_();
+  const json = JSON.stringify(value);
+  const parts = [];
+  for (let i = 0; i < json.length; i += STORE_CHUNK) parts.push(json.slice(i, i + STORE_CHUNK));
+  if (!parts.length) parts.push('');
+  let r = storeRow_(sh, key);
+  if (!r) r = sh.getLastRow() + 1;
+  const width = Math.max(parts.length, sh.getLastColumn() - 2, 1);
+  if (sh.getMaxColumns() < width + 2)
+    sh.insertColumnsAfter(sh.getMaxColumns(), width + 2 - sh.getMaxColumns());
+  if (sh.getMaxRows() < r) sh.insertRowsAfter(sh.getMaxRows(), r - sh.getMaxRows() + 10);
+  const row = [key, new Date()].concat(parts);
+  while (row.length < width + 2) row.push('');
+  sh.getRange(r, 1, 1, row.length).setValues([row]);
+}
+
+function storeDelete_(key) {
+  const sh = ss_().getSheetByName(SH.STORE);
+  const r = sh ? storeRow_(sh, key) : 0;
+  if (r) sh.getRange(r, 2, 1, Math.max(2, sh.getLastColumn() - 1)).clearContent();
+  props_().deleteProperty(key);
 }
 
 // ---- Блокування ----

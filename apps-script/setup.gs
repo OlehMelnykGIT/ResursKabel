@@ -618,6 +618,21 @@ function getSchedule_() {
   return out;
 }
 
+/** Графік із кешу (година): читання «Налаштувань» відкриває таблицю, а minuteTick має бути швидким. */
+function scheduleCached_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('sched');
+  if (hit)
+    try {
+      return JSON.parse(hit);
+    } catch (e) {
+      /* зіпсований — перечитаємо */
+    }
+  const s = getSchedule_();
+  cache.put('sched', JSON.stringify(s), 3600);
+  return s;
+}
+
 function isOpenAt_(d, sched) {
   sched = sched || getSchedule_();
   const p = kyivParts_(d),
@@ -1063,26 +1078,25 @@ function installTriggers() {
 
 /** Кожні 5 хв: повтор Telegram, нагадування, відкладена перезбірка сайту. */
 function tick() {
-  try {
-    retryTelegramQueue_();
-  } catch (e) {
-    log_('ERROR', 'tick: retry', String(e));
-  }
-  try {
+  const t0 = Date.now();
+  const ms = {};
+  const step = function (k, fn) {
+    const t = Date.now();
+    try {
+      fn();
+    } catch (e) {
+      log_('ERROR', 'tick: ' + k, String(e));
+    } finally {
+      ms[k] = Date.now() - t;
+    }
+  };
+  step('повтор Telegram', retryTelegramQueue_);
+  step('нагадування', function () {
     if (featureOn_('Нагадування 15 хв')) sendReminders_();
-  } catch (e) {
-    log_('ERROR', 'tick: reminders', String(e));
-  }
-  try {
-    checkPricesChanged_();
-  } catch (e) {
-    log_('ERROR', 'tick: prices', String(e));
-  }
-  try {
-    maybeDeploy_();
-  } catch (e) {
-    log_('ERROR', 'tick: deploy', String(e));
-  }
+  });
+  step('прайс', checkPricesChanged_);
+  step('перезбірка', maybeDeploy_);
+  tickReport_('tick', t0, ms, '');
 }
 
 /** Щодня о 04:00: чистка журналу і службового стану. */

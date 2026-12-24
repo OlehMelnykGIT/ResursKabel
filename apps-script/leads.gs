@@ -105,7 +105,7 @@ function handleLead_(b) {
   t = Date.now();
   let saved = true;
   try {
-    stashLead_(lead, ms);
+    stashLead_(lead);
   } catch (e) {
     saved = false;
     lead.notSaved = true;
@@ -142,13 +142,28 @@ function handleLead_(b) {
   lap('Telegram', t);
   lap('разом', tStart);
 
-  // Повний час кроків — у ту саму чергу: рядок «Нова заявка» в «Журнал» пише перенесення (без запису в таблицю тут).
-  if (saved)
-    try {
-      stashLead_(lead, ms);
-    } catch (e) {
-      /* заявка вже в черзі; бракуватиме лише часу Telegram у «Журналі» */
-    }
+  // Рядок «Нова заявка» з часом усіх кроків — окремим ключем MS_<номер>: «Журнал» пише перенесення.
+  // Окремий ключ, а не повторний запис IN_: перенесення могло вже забрати IN_ (тоді рядок у «Журналі» був
+  // обрізаний на «ліміт і номер», RK-2026-0179), а повторний IN_ створив би зайвий ключ.
+  const line =
+    lead.id +
+    ' · ' +
+    lead.groupName +
+    ' · ' +
+    maskPhone_(phone) +
+    ' · фото ' +
+    photos.length +
+    ' · с: ' +
+    Object.keys(ms)
+      .map(function (k) {
+        return k + ' ' + ms[k];
+      })
+      .join(', ');
+  try {
+    PropertiesService.getScriptProperties().setProperty(MS_PREFIX + lead.id, line);
+  } catch (e) {
+    log_('INFO', 'Нова заявка', line);
+  }
   const res = { ok: true, id: lead.id };
   if (sub) cache.put(sub, JSON.stringify(res), 1800);
   return res;
@@ -480,6 +495,168 @@ function fixDuplicateIds(opts) {
   };
 }
 
+/**
+ * Чи тестова заявка: причина (для плану) або ''. Обережно, щоб не зачепити справжні:
+ * «Тестовий Іван» — не тест, «ТЕСТ один номер» — тест.
+ */
+function testLeadReason_(o) {
+  const name = String(o.name || '').trim(),
+    comment = String(o.comment || ''),
+    utm = String(o.utm || '')
+      .split(' / ')[0]
+      .trim(),
+    page = String(o.page || '');
+  if (/^\[SMOKE\]/.test(comment)) return '[SMOKE] у коментарі';
+  if (/^(smoke|test|livetest)$/i.test(utm)) return 'UTM «' + utm + '»';
+  if (/^(тест|test|livetest|smoke)(?![а-яіїєґa-z])/i.test(name)) return "ім'я «" + name.slice(0, 40) + '»';
+  if (/видаліть/i.test(comment)) return '«видаліть» у коментарі';
+  if (/^\/smoke(\s|·|$)/.test(page)) return 'сторінка /smoke';
+  return '';
+}
+
+/** Для кнопки «Виконати» в редакторі: застосувати план purgeTestLeads(). */
+function purgeTestLeadsApply() {
+  return purgeTestLeads({ apply: true });
+}
+
+/**
+ * Разово, вручну з редактора: тестові заявки (SMOKE, «ТЕСТ…», UTM test/smoke/livetest, «видаліть»), створені
+ * до запуску, у «Заявках», «Обладнанні» і «Вхідних».
+ *   purgeTestLeads()                 — лише план у «Журнал» і лог виконання, нічого не змінює
+ *   purgeTestLeads({ apply: true })  — видалити рядки (знизу вгору, під блокуванням) і папки їхніх фото (у кошик Drive)
+ * Справжні заявки з такими словами в імені виявить план — перегляньте його перед apply.
+ */
+function purgeTestLeads(opts) {
+  const apply = !!(opts && opts.apply === true);
+  const before = new Date();
+  const scan = function () {
+    const plan = [];
+    const ids = {};
+    [
+      [SH.LEADS, LEAD_COLS, LC],
+      [SH.EQUIP, EQ_COLS, EC],
+    ].forEach(function (t) {
+      const sh = sheet_(t[0]),
+        C = t[2],
+        last = sh.getLastRow();
+      const p = { sheet: t[0], rows: [], items: [] };
+      plan.push(p);
+      if (last < 2) return;
+      const vals = sh.getRange(2, 1, last - 1, t[1].length).getValues();
+      const photos = sh.getRange(2, C.photos, last - 1, 1).getFormulas();
+      vals.forEach(function (r, i) {
+        const created = r[C.created - 1];
+        if (created instanceof Date && created > before) return;
+        const why = testLeadReason_({
+          name: r[C.name - 1],
+          comment: r[C.comment - 1],
+          utm: r[C.utm - 1],
+          page: r[C.page - 1],
+        });
+        if (!why) return;
+        const m = String(photos[i][0]).match(/folders\/([\w-]+)/);
+        p.rows.push(i + 2);
+        p.items.push({ row: i + 2, id: String(r[0]), why: why, folder: m ? m[1] : '' });
+        if (r[0]) ids[String(r[0])] = true;
+      });
+    });
+    const ish = ss_().getSheetByName(SH.INBOX);
+    const pi = { sheet: SH.INBOX, rows: [], items: [] };
+    plan.push(pi);
+    if (ish && ish.getLastRow() > 1) {
+      ish
+        .getRange(2, 1, ish.getLastRow() - 1, INBOX_COLS.length)
+        .getValues()
+        .forEach(function (r, i) {
+          const id = String(r[IC.id - 1]);
+          let why = ids[id] ? 'тестова в «Заявках»' : '';
+          if (!why)
+            try {
+              const d = leadFromInbox_(r[IC.data - 1]);
+              why = d.smoke ? 'SMOKE' : testLeadReason_(d);
+            } catch (e) {
+              /* не читається — не чіпаємо */
+            }
+          if (why) {
+            pi.rows.push(i + 2);
+            pi.items.push({ row: i + 2, id: id, why: why, folder: '' });
+          }
+        });
+    }
+    return plan;
+  };
+  const del = function (sh, rows) {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const end = rows[i];
+      while (i > 0 && rows[i - 1] === rows[i] - 1) i--;
+      sh.deleteRows(rows[i], end - rows[i] + 1);
+    }
+  };
+  // З apply шукаємо вже під блокуванням: за старим планом рядки могли зсунутися.
+  const plan = apply
+    ? withLock_(
+        function () {
+          const found = scan();
+          found.forEach(function (p) {
+            if (p.rows.length) del(sheet_(p.sheet), p.rows);
+          });
+          // Рядки «Вхідних» зсунулись — наступне перенесення читає аркуш спочатку (повтор безпечний)
+          if (found[2].rows.length) setProp_('INBOX_FROM', 2);
+          return found;
+        },
+        { timeout: 120000, flush: true },
+      )
+    : scan();
+  let trashed = 0;
+  if (apply)
+    plan.forEach(function (p) {
+      p.items.forEach(function (x) {
+        if (!x.folder) return;
+        try {
+          DriveApp.getFolderById(x.folder).setTrashed(true);
+          trashed++;
+        } catch (e) {
+          /* папки вже немає */
+        }
+      });
+    });
+  const text =
+    plan
+      .map(function (p) {
+        return (
+          '«' +
+          p.sheet +
+          '»: ' +
+          p.rows.length +
+          (p.items.length
+            ? '\n' +
+              p.items
+                .slice(0, 200)
+                .map(function (x) {
+                  return '  рядок ' + x.row + ' ' + x.id + ' — ' + x.why;
+                })
+                .join('\n') +
+              (p.items.length > 200 ? '\n  … і ще ' + (p.items.length - 200) : '')
+            : '')
+        );
+      })
+      .join('\n') + (apply ? '\nПапок фото в кошик: ' + trashed : '');
+  log_('INFO', 'purgeTestLeads' + (apply ? ' (видалено)' : ' (план, нічого не змінено)'), text);
+  console.log(text);
+  return {
+    apply: apply,
+    changes: plan.map(function (p) {
+      return {
+        sheet: p.sheet,
+        rows: p.rows,
+        ids: p.items.map(function (x) {
+          return x.id;
+        }),
+      };
+    }),
+  };
+}
+
 /** Для кнопки «Виконати» в редакторі: застосувати план removeBlankLeadRows(). */
 function removeBlankLeadRowsApply() {
   return removeBlankLeadRows({ apply: true });
@@ -677,6 +854,7 @@ function onEditInstalled(e) {
     if (name === SH.LEADS) onEditLeadRows_(e, sh, LEAD_COLS, LC, false);
     else if (name === SH.EQUIP) onEditLeadRows_(e, sh, EQ_COLS, EC, true);
     else if (name === SH.PRICES) onEditPrices_(e, sh);
+    else if (name === SH.SETTINGS) CacheService.getScriptCache().remove('sched'); // графік змінився
   } catch (err) {
     log_('ERROR', 'onEdit', name + '!' + e.range.getA1Notation() + ': ' + err);
   }

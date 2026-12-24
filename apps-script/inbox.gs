@@ -16,6 +16,10 @@ const INBOX_STUCK_MIN = 5; // «нова» довше — сповіщення
 const INBOX_KEEP_DAYS = 30; // перенесені рядки старші — видаляються (dailyMaintenance)
 const INBOX_TRIES = 3; // спроб перенести заявку з «помилкою»; далі — лише вручну з меню
 const STASH_PREFIX = 'IN_'; // ключі Script Properties із заявками, що ще не у «Вхідних»
+const MS_PREFIX = 'MS_'; // рядок «Нова заявка» з часом кроків — для «Журналу»
+const QUEUE_WARN_N = 50; // ключів IN_ — попередження
+const QUEUE_WARN_BYTES = 300 * 1024; // розмір Script Properties (межа Google — 500 КБ)
+const INBOX_FULL_READ_S = 3600; // повне читання «Вхідних» без нових заявок — раз на годину
 const STASH_MAX = 8500; // байтів на значення (межа Google — 9 КБ)
 // Поля заявки, що зберігаються в «Дані» (JSON). Байтів фото там немає — вони на Drive.
 const INBOX_FIELDS = [
@@ -124,9 +128,8 @@ function inboxJson_(lead) {
  * Кладе заявку в Script Properties окремим ключем і перевіряє, що вона там. Без блокування й без таблиці.
  * ms — час кроків для рядка «Нова заявка» в «Журналі» (його пише drainStash_). Невдало двічі — виняток.
  */
-function stashLead_(lead, ms) {
+function stashLead_(lead) {
   const data = inboxJson_(lead);
-  if (ms) data.ms = ms;
   let json = JSON.stringify(data);
   // Межа значення — 9 КБ: довгий коментар (кирилиця — 2 байти на літеру) скорочуємо, решта завжди коротка.
   while (Utilities.newBlob(json).getBytes().length > STASH_MAX && data.comment) {
@@ -140,10 +143,7 @@ function stashLead_(lead, ms) {
     try {
       if (attempt > 1) Utilities.sleep(300);
       props.setProperty(key, json);
-      if (props.getProperty(key) === json) {
-        CacheService.getScriptCache().put('inbox_dirty', '1', 600);
-        return true;
-      }
+      if (props.getProperty(key) === json) return true;
       err = new Error('після запису ключа ' + key + ' немає');
     } catch (e) {
       err = e;
@@ -153,26 +153,36 @@ function stashLead_(lead, ms) {
   throw err;
 }
 
-/** Ключі заявок, що чекають перенесення у «Вхідні». */
+/** Скільки ключів черги: { inbox: IN_…, ms: MS_… }. Лише getKeys() — без значень і без таблиці. */
 function stashKeys_() {
-  return PropertiesService.getScriptProperties()
+  const out = { inbox: 0, ms: 0 };
+  PropertiesService.getScriptProperties()
     .getKeys()
-    .filter(function (k) {
-      return k.indexOf(STASH_PREFIX) === 0;
+    .forEach(function (k) {
+      if (k.indexOf(STASH_PREFIX) === 0) out.inbox++;
+      else if (k.indexOf(MS_PREFIX) === 0) out.ms++;
     });
+  return out;
 }
 
 /**
  * Переносить заявки з Script Properties у «Вхідні» одним записом знизу, пише «Нова заявка» в «Журнал»
  * і видаляє ключі. Викликати під withLock_(…, { flush: true }). Заявка, що вже є у «Вхідних», лише знімається з черги.
  */
-function drainStash_(sh) {
+function drainStash_(sh, stats) {
+  stats = stats || {};
   const props = PropertiesService.getScriptProperties();
   const all = props.getProperties();
   const keys = Object.keys(all).filter(function (k) {
     return k.indexOf(STASH_PREFIX) === 0;
   });
-  if (!keys.length) return 0;
+  const msKeys = Object.keys(all).filter(function (k) {
+    return k.indexOf(MS_PREFIX) === 0;
+  });
+  // Розмір сховища — для попередження (межа Google — 500 КБ на всі властивості)
+  stats.bytes = Utilities.newBlob(JSON.stringify(all)).getBytes().length;
+  stats.queued = keys.length;
+  if (!keys.length && !msKeys.length) return 0;
   const have = {};
   if (sh.getLastRow() > 1)
     sh.getRange(2, IC.id, sh.getLastRow() - 1, 1)
@@ -203,9 +213,6 @@ function drainStash_(sh) {
     sh.getRange(start, 1, items.length, INBOX_COLS.length).setValues(
       items.map(function (x) {
         const d = x.d;
-        const ms = d.ms;
-        delete d.ms;
-        x.ms = ms;
         return [
           new Date(d.created),
           d.id,
@@ -222,35 +229,18 @@ function drainStash_(sh) {
     );
     SpreadsheetApp.flush();
     const got = sh.getRange(start, IC.id, items.length, 1).getValues();
-    const logRows = [];
     items.forEach(function (x, i) {
-      if (String(got[i][0]) !== x.d.id) return; // не записалось — ключ лишається, наступний запуск повторить
-      drop.push(x.key);
-      logRows.push([
-        new Date(),
-        'INFO',
-        'Нова заявка',
-        maskPhones_(
-          x.d.id +
-            ' · ' +
-            (x.d.groupName || '') +
-            ' · ' +
-            maskPhone_(x.d.phone) +
-            ' · фото ' +
-            (x.d.photoCount || 0) +
-            (x.ms
-              ? ' · с: ' +
-                Object.keys(x.ms)
-                  .map(function (k) {
-                    return k + ' ' + x.ms[k];
-                  })
-                  .join(', ')
-              : ''),
-        ),
-      ]);
+      if (String(got[i][0]) === x.d.id) drop.push(x.key); // не записалось — ключ лишається, наступний запуск повторить
     });
-    logRows_(logRows);
   }
+  // «Нова заявка» з часом кроків (MS_…) — одним записом у «Журнал»
+  const logRows = msKeys.map(function (k) {
+    return [new Date(), 'INFO', 'Нова заявка', maskPhones_(all[k])];
+  });
+  logRows_(logRows);
+  msKeys.forEach(function (k) {
+    drop.push(k);
+  });
   drop.forEach(function (k) {
     props.deleteProperty(k);
   });
@@ -302,10 +292,14 @@ function inboxTries_(err) {
  */
 function syncInbox_(opts) {
   opts = opts || {};
+  const t0 = Date.now();
   const cache = CacheService.getScriptCache();
-  // Порожній запуск — лише кеш. Але раз на 10 хв читаємо аркуш усе одно: кеш може зникнути.
-  if (!opts.force && !cache.get('inbox_dirty') && cache.get('inbox_seen') && !stashKeys_().length)
-    return { skipped: true };
+  const q = stashKeys_();
+  if (q.inbox > QUEUE_WARN_N) queueAlert_('У черзі ' + q.inbox + ' заявок (понад ' + QUEUE_WARN_N + ')');
+  // Порожній запуск — лише getKeys() і кеш, без таблиці. Повне читання «Вхідних» — раз на годину
+  // (застряглі «нова»/«помилка» між тим тримають позначку inbox_dirty).
+  if (!opts.force && !q.inbox && !q.ms && !cache.get('inbox_dirty') && cache.get('inbox_seen'))
+    return { skipped: true, ms: { черга: Date.now() - t0 } };
   const res = withLock_(
     function () {
       return syncInboxLocked_(opts);
@@ -313,8 +307,30 @@ function syncInbox_(opts) {
     { timeout: 20000, flush: true, skipIfBusy: true },
   );
   if (res === LOCK_BUSY) return { busy: true };
+  if (res.bytes > QUEUE_WARN_BYTES)
+    queueAlert_('Script Properties займають ' + Math.round(res.bytes / 1024) + ' КБ (межа Google — 500 КБ)');
   inboxAlerts_(res);
+  res.ms.разом = Date.now() - t0;
   return res;
+}
+
+/** Одне попередження про переповнену чергу на 6 годин. */
+function queueAlert_(text) {
+  const cache = CacheService.getScriptCache();
+  if (cache.get('queue_alert')) return;
+  cache.put('queue_alert', '1', 21600);
+  log_('WARN', 'Черга заявок', text);
+  try {
+    tgApi_('sendMessage', {
+      chat_id: prop_('TG_CHAT_ID'),
+      text:
+        '⚠️ ' +
+        text +
+        '. Заявки не губляться, але перенесення в таблицю не встигає — перевірте «Виконання» Apps Script і «Журнал».',
+    });
+  } catch (e) {
+    /* уже в «Журналі» */
+  }
 }
 
 /**
@@ -324,14 +340,24 @@ function syncInbox_(opts) {
  */
 function syncInboxLocked_(opts) {
   opts = opts || {};
-  const out = { moved: 0, already: 0, dups: 0, errors: [], stuck: [], left: 0 };
+  const out = { moved: 0, already: 0, dups: 0, errors: [], stuck: [], left: 0, ms: {} };
+  let t = Date.now();
+  const lap = function (k) {
+    out.ms[k] = Date.now() - t;
+    t = Date.now();
+  };
   const cache = CacheService.getScriptCache();
   // Знімаємо позначку до читання: заявка, що прийде після читання, поставить її знову.
   cache.remove('inbox_dirty');
-  cache.put('inbox_seen', '1', 600);
-  const sh = stashKeys_().length ? inboxSheet_() : ss_().getSheetByName(SH.INBOX);
+  cache.put('inbox_seen', '1', INBOX_FULL_READ_S);
+  const q = stashKeys_();
+  const sh = q.inbox ? inboxSheet_() : ss_().getSheetByName(SH.INBOX);
   if (!sh) return out;
-  out.queued = drainStash_(sh);
+  lap('аркуш');
+  const stats = {};
+  out.queued = drainStash_(sh, stats);
+  out.bytes = stats.bytes || 0;
+  lap('черга→Вхідні');
   const last = sh.getLastRow();
   // Рядки до INBOX_FROM усі перенесені — не читаємо їх щоразу.
   let from = Math.max(2, Number(prop_('INBOX_FROM', '2')) || 2);
@@ -339,6 +365,7 @@ function syncInboxLocked_(opts) {
   if (from > last) return out;
   const n = INBOX_COLS.length;
   const vals = sh.getRange(from, 1, last - from + 1, n).getValues();
+  lap('читання');
   const st = vals.map(function (r) {
     return [r[IC.state - 1], r[IC.movedAt - 1], r[IC.row - 1], r[IC.error - 1]];
   });
@@ -444,6 +471,7 @@ function syncInboxLocked_(opts) {
     }
   });
 
+  lap('запис у «Заявки»');
   dups.forEach(function (d) {
     mark(d.i, INBOX_DONE, st[d.first][2], 'дубль у «Вхідних» (перший — рядок ' + (from + d.first) + ')');
     out.dups++;
@@ -465,6 +493,7 @@ function syncInboxLocked_(opts) {
       hi = Math.max.apply(null, touched);
     sh.getRange(from + lo, IC.state, hi - lo + 1, 4).setValues(st.slice(lo, hi + 1));
   }
+  lap('позначки');
   // Наступний запуск читає з першого неперенесеного рядка.
   let k = 0;
   while (k < st.length && st[k][0] === INBOX_DONE) k++;
@@ -493,7 +522,15 @@ function syncInboxLocked_(opts) {
     );
   });
   if (out.stuck.length) setJsonProp_('INBOX_ALERTED', alerted.slice(-300));
-  if (out.left) cache.put('inbox_dirty', '1', 600);
+  // Лишилась робота (понад 50, «нова», «помилка» з невичерпаними спробами) — наступний запуск читає аркуш,
+  // не чекаючи години.
+  const more =
+    out.left ||
+    st.some(function (x) {
+      return x[0] === INBOX_NEW || (x[0] === INBOX_ERR && inboxTries_(x[3]) < INBOX_TRIES);
+    });
+  if (more) cache.put('inbox_dirty', '1', 600);
+  lap('завислі');
   if (out.moved || out.errors.length)
     console.log('syncInbox: перенесено ' + out.moved + ', помилок ' + out.errors.length);
   return out;

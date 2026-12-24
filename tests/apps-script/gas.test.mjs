@@ -1378,7 +1378,7 @@ test('черга: запис перевіряється (не з’явився 
   assert.deepEqual(idsIn(e, 'Заявки'), [a.id]);
 });
 
-test('заявки, що прийшли під час перенесення, переносить наступний запуск (позначка inbox_dirty)', () => {
+test('заявки, що прийшли під час перенесення, переносить наступний запуск (ключі черги)', () => {
   const e = queueEnv({ atomicAppend: ['Вхідні', 'Журнал'] });
   e.parallel(many(4).map((b) => () => postRaw(e, b)));
   const flush = e.ctx.SpreadsheetApp.flush;
@@ -1393,8 +1393,7 @@ test('заявки, що прийшли під час перенесення, п
     }
   };
   assert.equal(e.gs.syncInbox_().moved, 4);
-  assert.equal(inboxRows(e).filter((r) => r.state === 'нова').length, 3);
-  assert.equal(e.cache.get('inbox_dirty'), '1');
+  assert.equal(stashed(e).length, 3, 'нові — у черзі, наступний запуск їх побачить без кешу');
   assert.equal(e.gs.syncInbox_().moved, 3, 'звичайний запуск тригера — без force');
   assert.equal(idsIn(e, 'Заявки').length, 7);
   assert.equal(e.gs.syncInbox_().skipped, true, 'нових немає — аркуш не читаємо');
@@ -1818,4 +1817,141 @@ test('заповнені аркуші: перенесення черги дод�
   assert.equal(inboxRows(e).length, 5);
   assert.equal((logText(e).match(/Нова заявка RK-/g) || []).length, 5);
   assert.ok(e.sheets.get('Вхідні').getMaxRows() >= 6 + 100, 'запас рядків');
+});
+
+// ---------- Квота тригерів, черга, службове сховище, тестові заявки ----------
+
+test('minuteTick без заявок не відкриває таблицю; поза графіком — лише раз на 5 хв', () => {
+  const e = env();
+  e.ctx.tgApi_ = () => ({ ok: true, result: [] });
+  e.gs.minuteTick(); // перший запуск: графік у кеш, повне читання «Вхідних»
+  let touched = 0;
+  const get = e.ss.getSheetByName;
+  e.ss.getSheetByName = (n) => (touched++, get(n));
+  const r = e.gs.minuteTick();
+  assert.equal(touched, 0, 'порожній запуск — без таблиці');
+  assert.ok(r.ms.графік !== undefined && r.ms.заявки !== undefined);
+  // Поза графіком, хвилина не кратна 5 — ранній вихід: навіть черга не переноситься
+  e.ss.getSheetByName = get;
+  postRaw(e, lead());
+  e.ctx.isOpenAt_ = () => false;
+  e.ctx.kyivParts_ = () => ({ min: 7, dow: 3 });
+  e.gs.minuteTick();
+  assert.equal(stashed(e).length, 1, 'чекає до кратної 5 хвилини');
+  e.ctx.kyivParts_ = () => ({ min: 10, dow: 3 });
+  e.gs.minuteTick();
+  assert.equal(stashed(e).length, 0);
+  assert.equal(idsIn(e, 'Заявки').length, 1);
+});
+
+test('повільний запуск → WARN у «Журнал» з часом кроків', () => {
+  const e = env();
+  let now = 1_000_000;
+  const RealDate = e.ctx.Date;
+  e.ctx.tgApi_ = () => ({ ok: true, result: [] });
+  const origNow = RealDate.now;
+  RealDate.now = () => (now += 3000);
+  try {
+    e.gs.minuteTick();
+  } finally {
+    RealDate.now = origNow;
+  }
+  assert.match(logText(e), /WARN minuteTick повільно разом \d+ мс · графік/);
+});
+
+test('«Нова заявка» в «Журналі» завжди повна, навіть якщо перенесення забрало заявку до Telegram (RK-2026-0179)', () => {
+  const e = env();
+  const send = e.ctx.sendLeadToTelegram_;
+  e.ctx.sendLeadToTelegram_ = (...a) => {
+    sync(e); // тригер спрацював між чергою і Telegram
+    return send(...a);
+  };
+  const id = postRaw(e, lead()).id;
+  e.ctx.sendLeadToTelegram_ = send;
+  assert.deepEqual(stashed(e), [], 'IN_ уже забрано, повторного IN_ немає');
+  assert.ok(e.propStore.has('MS_' + id));
+  sync(e);
+  assert.ok(!e.propStore.has('MS_' + id));
+  const line = logText(e)
+    .split('\n')
+    .find((l) => l.includes('Нова заявка ' + id));
+  assert.match(line, /ліміт і номер .*черга .*Telegram .*разом/);
+  assert.deepEqual(idsIn(e, 'Заявки'), [id], 'один рядок');
+});
+
+test('черга: понад 50 заявок або понад 300 КБ у Script Properties → одне попередження', () => {
+  const e = env();
+  for (let i = 0; i < 51; i++) e.propStore.set('IN_RK-2026-' + String(5000 + i), 'x');
+  e.ctx.withLock_ = () => e.gs.LOCK_BUSY; // перенесення зайняте — лише перевірка черги
+  e.gs.syncInbox_();
+  e.gs.syncInbox_();
+  const alerts = () => tg(e, 'sendMessage').filter((f) => /У черзі 51 заявок/.test(tgBody(f).text));
+  assert.equal(alerts().length, 1);
+  const e2 = env();
+  e2.propStore.set('BIG', 'x'.repeat(310 * 1024));
+  postRaw(e2, lead());
+  sync(e2);
+  sync(e2);
+  assert.equal(
+    tg(e2, 'sendMessage').filter((f) => /Script Properties займають \d+ КБ/.test(tgBody(f).text)).length,
+    1,
+  );
+});
+
+test('знімок прайсу — у прихованому «Службовому», не в Script Properties; старий переноситься', () => {
+  const e = env();
+  e.propStore.set('PRICE_SNAPSHOT', JSON.stringify({ 'p-old': ['10', '—', '—'] }));
+  e.gs.priceSync_('тест');
+  assert.ok(!e.propStore.has('PRICE_SNAPSHOT'), 'з Script Properties прибрано');
+  const sh = e.sheets.get('Службове');
+  assert.ok(sh && sh.isSheetHidden());
+  assert.equal(sh.getRange(2, 1).getValue(), 'PRICE_SNAPSHOT');
+  const snap = e.gs.storeGet_('PRICE_SNAPSHOT', null);
+  assert.equal(typeof snap, 'object');
+  // великий знімок — частинами
+  const big = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => ['id-' + i, ['12345', '—', '—']]));
+  e.gs.storeSet_('PRICE_SNAPSHOT', big);
+  assert.deepEqual(JSON.parse(JSON.stringify(e.gs.storeGet_('PRICE_SNAPSHOT', null))), big);
+});
+
+test('purgeTestLeads: план нічого не змінює; apply видаляє лише тестові («Заявки», «Вхідні») і папки фото', () => {
+  const e = env();
+  const real = post(e, lead({ name: 'Тестовий Іван', phone: '0671110001' })).id;
+  const real2 = post(e, lead({ name: 'Марія', phone: '0671110002', comment: 'тестування кабелю' })).id;
+  const smoke = post(
+    e,
+    lead({ smoke: true, phone: '0671110003', photos: [{ name: '1.png', mime: 'image/png', data: PNG }] }),
+  ).id;
+  const t1 = post(e, lead({ name: 'ТЕСТ один номер', phone: '0671110004' })).id;
+  const t2 = post(e, lead({ phone: '0671110005', utm: { source: 'livetest', medium: 'claude' } })).id;
+  const t3 = post(e, lead({ phone: '0671110006', comment: 'перевірка, видаліть' })).id;
+  const snapshot = JSON.stringify(
+    [...e.sheets.values()]
+      .filter((sh) => sh.getName() !== 'Журнал')
+      .map((sh) => sh.getDataRange().getValues()),
+  );
+  const plan = e.gs.purgeTestLeads();
+  assert.equal(plan.apply, false);
+  assert.deepEqual([...plan.changes[0].ids].sort(), [smoke, t1, t2, t3].sort());
+  assert.equal(plan.changes[2].rows.length, 4, '«Вхідні» теж');
+  assert.equal(
+    JSON.stringify(
+      [...e.sheets.values()]
+        .filter((sh) => sh.getName() !== 'Журнал')
+        .map((sh) => sh.getDataRange().getValues()),
+    ),
+    snapshot,
+    'план — без змін',
+  );
+  const folders = [...e.folders.values()].filter((f) => f.name === smoke);
+  assert.equal(folders.length, 1);
+  e.gs.purgeTestLeadsApply();
+  assert.deepEqual(idsIn(e, 'Заявки'), [real, real2]);
+  assert.deepEqual(
+    inboxRows(e, { noDrain: true }).map((r) => r.id),
+    [real, real2],
+  );
+  assert.equal(folders[0].trashed, true, 'папка фото SMOKE — у кошику');
+  assert.match(logText(e), /purgeTestLeads \(видалено\)/);
+  assert.equal(e.gs.purgeTestLeads().changes[0].rows.length, 0, 'повторний план порожній');
 });
