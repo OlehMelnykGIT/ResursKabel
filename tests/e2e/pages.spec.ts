@@ -51,6 +51,7 @@ test.describe('Головна й нові сторінки', () => {
       'на рахунок підприємства',
       'Акт приймання-передачі',
       'Рахунок-фактура',
+      'довгострокові договори з підприємствами',
     ])
       await expect(terms).toContainText(text);
     await page.goto('/ru/dlya-biznesu');
@@ -89,9 +90,7 @@ test.describe('Головна й нові сторінки', () => {
       '/ru/postiyni-postachalnyky',
     ]) {
       await page.goto(url);
-      await expect(page.locator('main')).not.toContainText(
-        /сертифік|сертифиц|лаборатор|довгостроков|долгосрочн/i,
-      );
+      await expect(page.locator('main')).not.toContainText(/сертифік|сертифиц|лаборатор/i);
       await expect(page.locator(`footer a[href="${url}"]`)).toHaveCount(1);
       await expect(page.locator(`#mobile-menu a[href="${url}"]`)).toHaveCount(1);
       expect(sitemap).toContain(`${url}</loc>`);

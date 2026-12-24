@@ -1,31 +1,28 @@
 ---
 /**
- * Умови угоди (згода на обробку даних) / Політика cookies — текст з типографікою (санітизований HTML).
- * «Умови угоди»: оператор — компанія з content/company.json. Поки реквізити не заповнені,
- * замість тексту — плашка «Документ оновлюється».
+ * Юридичні документи: умови користування, політика конфіденційності, обробка персональних даних, cookies.
+ * Тексти — content/pages.json (санітизований HTML); {operator} — content/company.json, {email} і {phone} — site.json.
  */
 import Base from '~/layouts/Base.astro';
 import Breadcrumbs from '~/components/Breadcrumbs.astro';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
-import { descriptionFor, getPage, getSite, primaryPhone, telHref, titleFor } from '~/lib/data';
-import { company, companyReady } from '~/lib/company';
+import { descriptionFor, getPage, getSite, primaryPhone, titleFor } from '~/lib/data';
+import { company } from '~/lib/company';
 import { sanitizeRich } from '~/lib/sanitize';
 
 interface Props {
   lang: Lang;
-  slug: 'terms' | 'cookies-terms';
+  slug: 'terms' | 'privacy-policy' | 'personal-data' | 'cookies-terms';
 }
 const { lang, slug } = Astro.props;
 const t = useT(lang);
 const page = await getPage(slug);
 const text = page.i18n[lang];
 const site = await getSite();
-const pending = slug === 'terms' && !companyReady;
-const email = site.emails[0] ?? '';
 const vars: Record<string, string> = {
-  operator: `${company.name[lang]}, ${lang === 'uk' ? 'код ЄДРПОУ' : 'код ЕГРПОУ'} ${company.edrpou}`,
-  email,
+  operator: company.name[lang],
+  email: site.emails[0]!,
   phone: primaryPhone(site),
 };
 const html = sanitizeRich(
@@ -44,29 +41,11 @@ const description = await descriptionFor(`page:${slug}`, lang, text.description)
   <section class="on-light bg-paper py-10 lg:py-16">
     <div class="container-site max-w-3xl">
       <Breadcrumbs lang={lang} items={crumbs} class="text-steel-ink" />
-      <h1 class="mt-6 text-3xl text-graphite lg:text-[2.75rem]">{text.h1}</h1>
-      {pending ? (
-        <div
-          class="mt-8 rounded-2xl border border-copper/30 bg-copper/5 p-6 text-lg text-ink lg:p-8"
-          role="status"
-        >
-          <p class="font-display text-xl font-semibold text-graphite">{t('legal.updating')}</p>
-          <p class="mt-3">{t('legal.updatingText')}</p>
-          <p class="mt-3 flex flex-wrap gap-x-6 gap-y-1">
-            <a href={`mailto:${email}`} class="link">
-              {email}
-            </a>
-            <a href={telHref(primaryPhone(site))} class="link tabular">
-              {primaryPhone(site)}
-            </a>
-          </p>
-        </div>
-      ) : (
-        <div
-          class="prose prose-site prose-lg mt-8 max-w-none prose-headings:font-display prose-h2:text-2xl"
-          set:html={html}
-        />
-      )}
+      <h1 class="mt-6 text-[clamp(1.2rem,6.2vw,1.875rem)] text-graphite lg:text-[2.75rem]">{text.h1}</h1>
+      <div
+        class="prose prose-site prose-lg mt-8 max-w-none prose-headings:font-display prose-h2:text-2xl max-sm:prose-table:block max-sm:prose-table:overflow-x-auto"
+        set:html={html}
+      />
     </div>
   </section>
 </Base>
