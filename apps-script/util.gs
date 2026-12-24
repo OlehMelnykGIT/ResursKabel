@@ -455,6 +455,32 @@ function log_(level, event, details) {
   }
 }
 
+/**
+ * Кілька рядків у «Журнал» одним записом. appendRow на кожен рядок займає ~2,5 с (перерахунок таблиці):
+ * 17 заявок з живого тесту 24.12 перенесення писало 60 с. Викликати під блокуванням документа.
+ */
+function logRows_(rows) {
+  if (!rows.length) return;
+  rows.forEach(function (r) {
+    console.log('[' + r[1] + '] ' + r[2] + ': ' + r[3]);
+  });
+  try {
+    const sh = ss_().getSheetByName(SH.LOG);
+    if (!sh) return;
+    const start = sh.getLastRow() + 1;
+    // setValues за межею аркуша — помилка (appendRow додавав рядки сам): спершу запас рядків
+    if (sh.getMaxRows() < start + rows.length - 1)
+      sh.insertRowsAfter(sh.getMaxRows(), start + rows.length - 1 - sh.getMaxRows() + 100);
+    sh.getRange(start, 1, rows.length, 4).setValues(
+      rows.map(function (r) {
+        return [r[0], r[1], r[2], String(r[3]).slice(0, 5000)];
+      }),
+    );
+  } catch (e) {
+    console.error('logRows_ failed: ' + e);
+  }
+}
+
 /** Видаляє з «Журналу» записи, старші за 90 днів. */
 function cleanupLog_() {
   const sh = ss_().getSheetByName(SH.LOG);

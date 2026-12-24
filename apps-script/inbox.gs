@@ -198,6 +198,8 @@ function drainStash_(sh) {
   });
   if (items.length) {
     const start = sh.getLastRow() + 1;
+    // setValues за межею аркуша — помилка (appendRow додавав рядки сам): спершу запас рядків
+    ensureMinRows_(sh, start + items.length - 1 + 100);
     sh.getRange(start, 1, items.length, INBOX_COLS.length).setValues(
       items.map(function (x) {
         const d = x.d;
@@ -220,29 +222,34 @@ function drainStash_(sh) {
     );
     SpreadsheetApp.flush();
     const got = sh.getRange(start, IC.id, items.length, 1).getValues();
+    const logRows = [];
     items.forEach(function (x, i) {
       if (String(got[i][0]) !== x.d.id) return; // не записалось — ключ лишається, наступний запуск повторить
       drop.push(x.key);
-      log_(
+      logRows.push([
+        new Date(),
         'INFO',
         'Нова заявка',
-        x.d.id +
-          ' · ' +
-          (x.d.groupName || '') +
-          ' · ' +
-          maskPhone_(x.d.phone) +
-          ' · фото ' +
-          (x.d.photoCount || 0) +
-          (x.ms
-            ? ' · с: ' +
-              Object.keys(x.ms)
-                .map(function (k) {
-                  return k + ' ' + x.ms[k];
-                })
-                .join(', ')
-            : ''),
-      );
+        maskPhones_(
+          x.d.id +
+            ' · ' +
+            (x.d.groupName || '') +
+            ' · ' +
+            maskPhone_(x.d.phone) +
+            ' · фото ' +
+            (x.d.photoCount || 0) +
+            (x.ms
+              ? ' · с: ' +
+                Object.keys(x.ms)
+                  .map(function (k) {
+                    return k + ' ' + x.ms[k];
+                  })
+                  .join(', ')
+              : ''),
+        ),
+      ]);
     });
+    logRows_(logRows);
   }
   drop.forEach(function (k) {
     props.deleteProperty(k);

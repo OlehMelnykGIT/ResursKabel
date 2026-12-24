@@ -1781,3 +1781,41 @@ test('приймання бере блокування один раз (лімі
   assert.deepEqual(postRaw(e, lead({ phone: '0671112233' })), { ok: false, error: 'rate' });
   assert.deepEqual(taken, ['script', 'script', 'script', 'script'], 'і для відмови за лімітом — одне');
 });
+
+test('перенесення черги пише «Журнал» одним записом, а не appendRow на кожну заявку', () => {
+  const e = env();
+  many(10).forEach((b) => postRaw(e, b));
+  const log = e.sheets.get('Журнал');
+  let appends = 0;
+  const orig = log.appendRow.bind(log);
+  log.appendRow = (v) => (appends++, orig(v));
+  const before = log.getLastRow();
+  assert.equal(sync(e).queued, 10);
+  assert.equal(appends, 0, 'жодного appendRow у «Журнал» за 10 заявок');
+  assert.equal(log.getLastRow() - before, 10);
+  assert.match(logText(e), /Нова заявка RK-\d{4}-\d{4} · Прийом кабелю · \+38067\*\*\*\d{4}/);
+  assert.doesNotMatch(logText(e), /\+380673330/, 'телефони замасковано');
+});
+
+test('заповнені аркуші: перенесення черги додає рядки у «Вхідні» і «Журнал», а не падає', () => {
+  const e = env();
+  // Як у Google: рядків стільки, скільки є; запис за межею — помилка; insertRowsAfter додає
+  for (const name of ['Вхідні', 'Журнал']) {
+    const sh = e.sheets.get(name);
+    let max = sh.getLastRow();
+    sh.getMaxRows = () => max;
+    sh.insertRowsAfter = (_r, n) => (max += n);
+    const getRange = sh.getRange.bind(sh);
+    sh.getRange = (a, b, nr = 1, nc = 1) => {
+      if (typeof a === 'number' && a + nr - 1 > max)
+        throw new Error('Ці координати діапазону виходять за межі аркуша: ' + name);
+      return getRange(a, b, nr, nc);
+    };
+  }
+  many(5).forEach((b) => postRaw(e, b));
+  const out = sync(e);
+  assert.deepEqual([out.queued, out.moved], [5, 5]);
+  assert.equal(inboxRows(e).length, 5);
+  assert.equal((logText(e).match(/Нова заявка RK-/g) || []).length, 5);
+  assert.ok(e.sheets.get('Вхідні').getMaxRows() >= 6 + 100, 'запас рядків');
+});
