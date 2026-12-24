@@ -146,6 +146,7 @@ const jsonLd = [
       <div class="mt-8">
         <Steps lang={lang} steps={metal.prepare.map((x) => x[lang])} dark />
       </div>
+      {metal.cableNote && <p class="mt-6 text-white/80">{t('metal.cableNote')}</p>}
     </div>
   </section>
 

@@ -263,6 +263,8 @@ const metalPrices = defineCollection({
       ru: metalText,
       factors: z.array(metalPoint).min(3),
       prepare: z.array(metalPoint).min(3),
+      /** Рядок «кабель чистити не треба» під порадами — там, де його немає серед кроків */
+      cableNote: z.boolean().optional(),
     })
     .strict(),
 });

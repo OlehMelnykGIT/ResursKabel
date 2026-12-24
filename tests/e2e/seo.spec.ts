@@ -33,6 +33,39 @@ test('title: 35–65 символів, без повторів', () => {
   }
 });
 
+test('факти власника: жодних старих цифр, службових позначок і поради чистити кабель', () => {
+  for (const p of pages) {
+    expect(p.html, p.f).not.toMatch(/\{\{|OWNER/);
+    expect(main(p.html), p.f).not.toMatch(/5\+|100\+|років досвіду|лет опыта/);
+  }
+  for (const [file, since, official] of [
+    ['about.html', 'Працюємо з 2023 року', 'Працюємо офіційно як ТОВ'],
+    ['ru/about.html', 'Работаем с 2023 года', 'Работаем официально как ООО'],
+  ] as const) {
+    expect(html(file)).toContain(since);
+    expect(html(file)).toContain(official);
+  }
+  for (const f of [
+    'tsina-midi',
+    'tsina-aliuminiiu',
+    'tsina-latuni',
+    'tsina-kabeliu',
+    'service/pryiom-kabeliu',
+  ])
+    expect(html(`${f}.html`), f).toMatch(/[Чч]истити чи випалювати його не треба/);
+});
+
+test('графік: щодня 08:00–20:00 у мікророзмітці, підвалі й на «Контактах»', () => {
+  for (const f of ['index.html', 'ru.html', 'contacts.html', 'ru/contacts.html']) {
+    const biz = jsonLd(html(f)).find((n) => n['@type'] === 'RecyclingCenter')!;
+    const [hours] = biz.openingHoursSpecification as { dayOfWeek: string[]; opens: string; closes: string }[];
+    expect(hours!.dayOfWeek, f).toHaveLength(7);
+    expect([hours!.opens, hours!.closes], f).toEqual(['08:00', '20:00']);
+    const footer = html(f).slice(html(f).indexOf('<footer'));
+    expect(footer, f).toMatch(f.startsWith('ru') ? /Пн – Вс, 08:00–20:00/ : /Пн – Нд, 08:00–20:00/);
+  }
+});
+
 test('alt: кожне фото в <main> описане або декоративне (alt="" і aria-hidden)', () => {
   const bad: string[] = [];
   for (const p of pages)
