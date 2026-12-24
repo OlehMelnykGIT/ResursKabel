@@ -65,16 +65,29 @@ function setupInbox_(ss) {
   return sh;
 }
 
-/** Аркуш «Вхідні»; якщо його ще немає (код оновили, а setup() не запускали) — створює під блокуванням. */
+/**
+ * Аркуш «Вхідні»; якщо його ще немає (код оновили, а setup() не запускали) — створює найпростіший: заголовок і приховати.
+ * Під КОРОТКИМ блокуванням скрипту, не документа: блокування документа тримає setup() (до хвилини), і запит сайту
+ * чекав би на нього (24.12: 25 с, потім «не записано»). Оформлення доробить setup().
+ */
 function inboxSheet_() {
-  const sh = ss_().getSheetByName(SH.INBOX);
-  if (sh) return sh;
-  return withLock_(
-    function () {
-      return ss_().getSheetByName(SH.INBOX) || setupInbox_(ss_());
-    },
-    { flush: true },
-  );
+  const found = ss_().getSheetByName(SH.INBOX);
+  if (found) return found;
+  return withLock_(function () {
+    let sh = ss_().getSheetByName(SH.INBOX);
+    if (sh) return sh;
+    sh = ss_().insertSheet(SH.INBOX);
+    sh.getRange(1, 1, 1, INBOX_COLS.length).setValues([
+      INBOX_COLS.map(function (c) {
+        return c.h;
+      }),
+    ]);
+    sh.setFrozenRows(1);
+    sh.hideSheet();
+    SpreadsheetApp.flush(); // до звільнення блокування: наступний бачить аркуш із заголовком
+    console.warn('«Вхідні» створено із заявки — запустіть setup() для оформлення');
+    return sh;
+  }, 10000);
 }
 
 // ---------- Запис із сайту ----------

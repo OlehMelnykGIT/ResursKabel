@@ -436,8 +436,15 @@ function minToHhmm_(m) {
 }
 
 // ---- Журнал ----
+/** Токени ботів (123456:AA…) — ніколи в «Журнал» чи лог виконання. */
+function maskSecrets_(text) {
+  return String(text || '').replace(/\d{5,}:[A-Za-z0-9_-]{25,}/g, '***:***');
+}
+
 function log_(level, event, details) {
-  const text = maskPhones_(typeof details === 'string' ? details : JSON.stringify(details || ''));
+  const text = maskPhones_(
+    maskSecrets_(typeof details === 'string' ? details : JSON.stringify(details || '')),
+  );
   console.log('[' + level + '] ' + event + ': ' + text);
   try {
     const sh = ss_().getSheetByName(SH.LOG);

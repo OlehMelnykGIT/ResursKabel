@@ -121,8 +121,9 @@ try {
       const st = await status(s.res.id);
       if (!st.found && !st.inbox.length)
         throw new Error(
-          `${s.res.id} прийнято як СПРАВЖНЮ заявку: SMOKE_KEY у .env.local не збігається зі Script Properties. ` +
-            'Позначте її «Спам» у таблиці вручну.',
+          `${s.res.id}: web app не бачить її як SMOKE-заявку. Або SMOKE_KEY у .env.local не збігається зі ` +
+            'Script Properties (тоді вона прийнята як справжня — позначте «Спам»), або її не записано у «Вхідні» ' +
+            '(тоді в Telegram «НЕ ЗАПИСАНО», а в «Журналі» — ERROR «Запис заявки»). Перевірте «Журнал».',
         );
     }
     report.push(`одна без фото #${i}: ${sec(s.ms)}`);

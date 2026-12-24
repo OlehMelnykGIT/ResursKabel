@@ -31,7 +31,20 @@ function tgApi_(method, payload) {
     opts.contentType = 'application/json';
     opts.payload = JSON.stringify(payload);
   }
-  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, opts);
+  let res;
+  try {
+    res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, opts);
+  } catch (e) {
+    // Помилка UrlFetchApp містить адресу — разом із токеном. Токен у «Журнал» не пишемо.
+    throw new Error(
+      'Telegram ' +
+        method +
+        ': ' +
+        String((e && e.message) || e)
+          .split(token)
+          .join('***'),
+    );
+  }
   let j;
   try {
     j = JSON.parse(res.getContentText());

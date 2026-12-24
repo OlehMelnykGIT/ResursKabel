@@ -1611,3 +1611,41 @@ test('чистка «Вхідних»: перенесені старші за 30
   assert.equal(sync(e).moved, 1);
   assert.equal(idsIn(e, 'Заявки').length, 4);
 });
+
+test('«Вхідних» немає (setup() не запускали), блокування документа зайняте → заявка все одно у «Вхідних», без очікування', () => {
+  const e = env();
+  e.sheets.delete('Вхідні');
+  e.ctx.LockService.getDocumentLock = () => ({
+    waitLock() {
+      throw new Error('Lock timeout: another process was holding the lock for too long.');
+    },
+    tryLock: () => false,
+    releaseLock() {},
+  });
+  const a = postRaw(e, lead());
+  const b = postRaw(e, lead({ phone: '0671112233' }));
+  assert.ok(a.ok && b.ok);
+  const sh = e.sheets.get('Вхідні');
+  assert.ok(sh.isSheetHidden());
+  assert.equal(sh.getRange(1, 2).getValue(), '№');
+  assert.deepEqual(
+    inboxRows(e).map((r) => r.id),
+    [a.id, b.id],
+  );
+  assert.doesNotMatch(logText(e), /не записано/);
+  assert.doesNotMatch(tgBody(tg(e, 'sendMessage').at(-1)).text, /НЕ ЗАПИСАНО/);
+});
+
+test('токен бота не потрапляє в «Журнал»: помилка UrlFetchApp з адресою', () => {
+  const TOKEN = '9092988167:AAFakeTokenForTests_0123456789abcdef';
+  const e = env({ props: { TG_TOKEN: TOKEN } });
+  e.ctx.UrlFetchApp.fetch = (url) => {
+    throw new Error('Invalid argument: ' + url);
+  };
+  assert.throws(
+    () => e.gs.tgApi_('getUpdates', {}),
+    (err) => !err.message.includes('AAFake') && /getUpdates/.test(err.message),
+  );
+  e.gs.log_('ERROR', 'x', 'адреса https://api.telegram.org/bot' + TOKEN + '/getUpdates');
+  assert.doesNotMatch(logText(e), /AAFake/);
+});
