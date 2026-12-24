@@ -19,7 +19,11 @@ const e164 = (p: string) => '+' + p.replace(/\D/g, '');
 export function localBusiness(site: Site, lang: Lang, logoUrl: string, imageUrl: string): Json {
   // Адреса: «Молодіжна вулиця, 4В, Південноукраїнськ, Миколаївська область, 55002, Україна»
   const parts = site.address[lang].address_1.split(',').map((s) => s.trim());
-  const [street, city, region, postal] = parts;
+  const [street, house, city, region, postal] = parts;
+  if (!/^\d{5}$/.test(postal ?? ''))
+    throw new Error(
+      `schema: адреса не «вулиця, будинок, місто, область, індекс, країна»: ${parts.join(', ')}`,
+    );
   return {
     '@context': 'https://schema.org',
     '@type': 'RecyclingCenter',
@@ -32,7 +36,7 @@ export function localBusiness(site: Site, lang: Lang, logoUrl: string, imageUrl:
     email: site.emails[0],
     address: {
       '@type': 'PostalAddress',
-      streetAddress: street,
+      streetAddress: `${street}, ${house}`,
       addressLocality: city,
       addressRegion: region,
       postalCode: postal,

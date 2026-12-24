@@ -73,6 +73,15 @@ test('RecyclingCenter: повний лише на головній і /contacts,
       expect(biz, p.f).toHaveLength(1);
       for (const k of ['address', 'telephone', 'openingHoursSpecification', 'areaServed'])
         expect(biz[0]![k], `${p.f}: ${k}`).toBeTruthy();
+      const ru = p.f.startsWith('ru');
+      expect(biz[0]!.address, p.f).toEqual({
+        '@type': 'PostalAddress',
+        streetAddress: ru ? 'Молодёжная улица, 4В' : 'Молодіжна вулиця, 4В',
+        addressLocality: ru ? 'Южноукраинск' : 'Південноукраїнськ',
+        addressRegion: ru ? 'Николаевская область' : 'Миколаївська область',
+        postalCode: '55002',
+        addressCountry: 'UA',
+      });
     } else {
       expect(biz, p.f).toHaveLength(0);
       const page = nodes.find((n) => n['@type'] === 'WebPage');
