@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * npm run verify:live — перевірка розгорнутого сайту (після деплою Vercel), НЕ локальної збірки.
  *   BASE_URL=https://<preview>.vercel.app npm run verify:live   (за замовчуванням — production)
- * Спершу запускається smoke:concurrency (scripts/smoke-concurrency.ts): він пише 3 тестові заявки «Спам».
+ * Спершу запускається smoke:concurrency (scripts/smoke-concurrency.ts): він пише тестові заявки «Спам»; без нього — `-- --skip-concurrency`.
  * PUBLIC_GAS_URL — з .env.local або середовища (для звірки цін і CORS). Самі тести Playwright нічого не записують.
  * Проєкт «mobile» повторно ганяє на проді мобільні e2e, що не залежать від моків Apps Script.
  */

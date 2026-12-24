@@ -173,6 +173,10 @@ export function buildLeadPayload(
 
 type Msgs = Record<string, string>;
 
+/** Скільки чекати на токен Turnstile, якщо «Надіслати» натиснули раніше, ніж пройшла перевірка. */
+const TURNSTILE_WAIT_MS = 10_000;
+type TurnstileApi = { reset(widget: HTMLElement): void };
+
 export function initLeadForm(form: HTMLFormElement): void {
   const msgs = JSON.parse(form.dataset.msgs ?? '{}') as Msgs;
   const endpoint = () => form.dataset.endpoint ?? '';
@@ -194,6 +198,19 @@ export function initLeadForm(form: HTMLFormElement): void {
   const idleText = submitText.textContent ?? '';
   const company = $<HTMLElement>('[data-company-field]');
   const stepped = form.hasAttribute('data-steps');
+
+  /* --------------------------------------------- Turnstile (якщо задано ключ) */
+  const widget = $<HTMLElement>('.cf-turnstile');
+  /** Не дочекались (Cloudflare заблоковано) — шлемо без токена: сервер відповість, а форма покаже телефон. */
+  const waitForToken = async () => {
+    const until = Date.now() + TURNSTILE_WAIT_MS;
+    while (!$<HTMLInputElement>('[name="cf-turnstile-response"]')?.value && Date.now() < until)
+      await new Promise((r) => setTimeout(r, 200));
+  };
+  /** Токен одноразовий: після відмови сервера для повторної спроби потрібен новий. */
+  const resetToken = () => {
+    if (widget) (window as { turnstile?: TurnstileApi }).turnstile?.reset(widget);
+  };
 
   form.classList.add('is-enhanced');
   const page = $<HTMLInputElement>('input[name=page]');
@@ -336,6 +353,7 @@ export function initLeadForm(form: HTMLFormElement): void {
         return;
       }
 
+      if (widget && endpoint()) await waitForToken();
       const payload = buildLeadPayload(new FormData(form), photosPayload, formKey, submissionId);
 
       const url = endpoint();
@@ -357,6 +375,7 @@ export function initLeadForm(form: HTMLFormElement): void {
       });
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; id?: string };
       if (!res.ok || !json.ok) {
+        resetToken();
         // Коди помилок — контракт API: phone | files | rate | server | key
         const byCode: Record<string, string | undefined> = {
           phone: msgs.phone,
@@ -381,6 +400,7 @@ export function initLeadForm(form: HTMLFormElement): void {
         photos: photosPayload.length,
       });
     } catch {
+      resetToken();
       showServerError(); // мережа або тайм-аут
     } finally {
       if (!status.dataset.state) setBusy(false);

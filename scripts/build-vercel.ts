@@ -9,12 +9,20 @@
  * що й mod_rewrite, і мають фазу `filesystem` — так fallback «невідомий товар → каталог»
  * спрацьовує лише коли сторінки справді немає, як на Apache.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CSP_HEADER, cspFor } from './csp';
 import { buildRedirects, UNKNOWN_PRODUCT_FALLBACK } from './redirects';
 
 const ROOT = join(import.meta.dirname, '..');
 const FILE = join(ROOT, 'vercel.json');
+const DIST = join(ROOT, 'dist');
+if (!existsSync(DIST)) {
+  console.error(
+    'build-vercel: немає папки dist/ (з неї беруться хеші для CSP) — спочатку `npm run build:fast`',
+  );
+  process.exit(1);
+}
 
 /** Опубліковані товари: fallback «невідомий товар → каталог» їх не чіпає. */
 const published = (
@@ -40,6 +48,7 @@ const routes = [
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'SAMEORIGIN',
+      [CSP_HEADER]: cspFor(ROOT, DIST),
     },
     continue: true,
   },
@@ -104,7 +113,7 @@ if (process.argv.includes('--check')) {
   const current = readFileSync(FILE, 'utf8');
   if (current !== json) {
     console.error(
-      '✗ vercel.json застарів відносно scripts/redirects.ts — запустіть `npm run gen:vercel` і закомітьте.',
+      '✗ vercel.json застарів (редіректи або inline-скрипти для CSP змінились) — запустіть `npm run gen:vercel` і закомітьте.',
     );
     process.exit(1);
   }

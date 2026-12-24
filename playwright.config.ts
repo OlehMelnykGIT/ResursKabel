@@ -16,7 +16,8 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1280, height: 900 } } },
   ],
   webServer: {
-    command: 'npm run -s build:e2e && PLAYWRIGHT=1 npx astro preview --port 4329',
+    command:
+      'npm run -s build:e2e && npm run -s build:e2e:keys && PLAYWRIGHT=1 npx astro preview --port 4329',
     url: 'http://localhost:4329/',
     reuseExistingServer: false,
     timeout: 180_000,

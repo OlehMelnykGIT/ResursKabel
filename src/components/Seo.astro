@@ -4,6 +4,7 @@
  */
 import type { Lang } from '~/i18n/utils';
 import { OG_LOCALE } from '~/i18n/utils';
+import { jsonForScript } from '~/lib/json-script';
 import { absUrl, type Alternates } from '~/lib/seo';
 
 interface Props {
@@ -60,5 +61,5 @@ const otherLocale = OG_LOCALE[lang === 'uk' ? 'ru' : 'uk'];
 <meta name="twitter:image" content={ogImage} />
 
 {jsonLd.map((data) => (
-  <script type="application/ld+json" set:html={JSON.stringify(data)} />
+  <script is:inline type="application/ld+json" set:html={jsonForScript(data)} />
 ))}

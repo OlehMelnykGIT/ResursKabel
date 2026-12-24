@@ -92,7 +92,9 @@ test.describe('Мобільне меню на весь екран', () => {
     await page.goto('/');
     await page.locator('[data-menu-open]').click();
     const link = page.locator('#mobile-menu nav a[href^="/"]:not([aria-current])').first();
-    await Promise.all([page.waitForNavigation(), link.click()]);
+    const href = (await link.getAttribute('href'))!;
+    await link.click();
+    await page.waitForURL((u) => u.pathname === href);
     await page.goBack();
     await expect(page.locator('#mobile-menu')).toBeHidden();
     expect(await page.evaluate(() => getComputedStyle(document.body).position)).toBe('static');

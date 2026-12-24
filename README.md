@@ -91,7 +91,7 @@ npm run build:hosting   # те саме + dist/.htaccess + перевірка н
 | `npm run smoke` | живий web app: схема прайсу, статус, час відповіді (лише GET, нічого не пише) |
 | `npm run smoke:lead` | одна заявка `smoke:true` з маленьким JPEG; повтор із тим самим `submissionId` → той самий номер |
 | `npm run smoke:concurrency` | 6 одночасних SMOKE-заявок з одного випадкового номера: рівно 3 `ok` і 3 `rate`, кожен прийнятий номер є в «Заявках», порожніх рядків не додалося. **Пише** 3 рядки «Спам» і 3 повідомлення в Telegram |
-| `npm run verify:live` | спершу `smoke:concurrency` (пише 3 тестові заявки), далі розгорнутий сайт (`BASE_URL`, за замовчуванням production): сторінки 200, ціни й дата з таблиці в HTML `/price`, бойова форма, CORS; мобільне меню (тест з e2e на проді) |
+| `npm run verify:live` | спершу `smoke:concurrency` (пише тестові заявки; `npm run verify:live -- --skip-concurrency` — без них), далі розгорнутий сайт (`BASE_URL`, за замовчуванням production): сторінки 200, ціни й дата з таблиці в HTML `/price`, бойова форма, CORS; мобільне меню (тест з e2e на проді) |
 | `npm run lighthouse:mobile` | бюджет головної на телефоні: Performance ≥ 90, CLS < 0.05, JS ≤ 25 КБ gzip (розділ 8) |
 | `npm run gas:push` | `test:gas` → `clasp push` → нова версія **того самого** розгортання (URL `/exec` не змінюється) → `smoke` |
 | `npm run test:e2e` | сайт у браузері з моками Apps Script (Playwright, Google Chrome; сам збирає тестову `dist-e2e/`, див. розділ 8) |
@@ -118,8 +118,21 @@ npm run build:hosting   # те саме + dist/.htaccess + перевірка н
 - Поки триває запит — «Надсилаємо… це може тривати до 30 секунд», кнопка неактивна. Збій сервера чи мережі → повідомлення з кнопками «Подзвонити», Viber і Telegram.
 - Заявка з фото — до 8 МБ, тому форма шле **напряму** в Apps Script, без проксі через Vercel Functions (там ліміт тіла запиту 4,5 МБ).
 - Форма: крок 1 — що здаєте, фото (до 5, стискаються в браузері до 1600 px), вага, місто, вивіз; крок 2 — телефон, ім'я, приватна особа / компанія, коментар. Без JavaScript видно всі поля одразу, а фото пропонується надіслати в Viber/Telegram.
-- Захист від спаму: приховане поле-пастка, ліміт 3 заявки з номера за 10 хвилин, опційно Cloudflare Turnstile (`PUBLIC_TURNSTILE_SITEKEY` + `TURNSTILE_SECRET`).
+- Захист від спаму: приховане поле-пастка, ліміт 3 заявки з номера за 10 хвилин, опційно Cloudflare Turnstile (як увімкнути — нижче).
 - Події GA4 (лише після згоди на аналітику): `generate_lead`, `form_step_2`, `click_phone`, `click_viber`, `click_telegram`, `click_whatsapp`, `price_search`. UTM-мітки й джерело переходу записуються в заявку.
+
+### Увімкнути Turnstile (захист форми від ботів)
+
+Без ключів форма працює як зараз. Порядок важливий: **спершу ключ на сайті, потім секрет у скрипті**. Якщо секрет уже є, а сайт ще без віджета, усі заявки відхилятимуться.
+
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → увійти або зареєструватися (безкоштовно; домен на Cloudflare переносити не треба) → у меню **Turnstile** → **Add widget**.
+2. Назва — `Ресурс Кабель`. **Hostname:** `resurskabel.com.ua` і `resurs-kabel.vercel.app`. **Widget Mode** — `Managed`. → **Create**.
+3. Cloudflare покаже два ключі: **Site Key** (публічний) і **Secret Key** (нікому не надсилати, у репозиторій не додавати).
+4. **Site Key:** Vercel → Settings → Environment Variables → `PUBLIC_TURNSTILE_SITEKEY` (Production, Preview, Development) → Deployments → останній → **Redeploy**. Відкрийте форму: на другому кроці над кнопкою «Надіслати» має бути віджет Cloudflare.
+5. **Secret Key:** Apps Script → Налаштування проєкту → Властивості скрипту → `TURNSTILE_SECRET`. Діє одразу, без нового розгортання.
+6. Перевірка: надішліть заявку з сайту з телефона — вона має з'явитися в Telegram і таблиці. `npm run smoke:lead` і `smoke:concurrency` після цього відхилятимуться (`key`): вони не мають токена. На час перевірок приберіть `TURNSTILE_SECRET`.
+
+Вимкнути: **спершу** прибрати `TURNSTILE_SECRET`, потім `PUBLIC_TURNSTILE_SITEKEY` + Redeploy.
 
 Тести:
 
@@ -184,6 +197,7 @@ Vercel — тимчасовий показ і бойовий стенд форм
 
 - Збірка: `npm run build:vercel` = `check-env` → `sync-prices` → `astro build`. У лозі збірки шукайте два рядки: список змінних (лише «задано / —», без значень) і `Ціни: з таблиці (N позицій, оновлено …)` або `Ціни: ЗАПАСНИЙ файл (причина)`.
 - `vercel.json` генерується з того самого списку редіректів, що й `.htaccess` (`npm run gen:vercel`; `npm run build` перевіряє, що файл актуальний).
+- **CSP** (`scripts/csp.ts`) — спільна для Vercel і `.htaccess`, поки `Report-Only`: браузер пише порушення в консоль, нічого не блокує. Inline-скрипти дозволені за хешем, хеші рахуються з `dist/`. Після зміни скрипта в компоненті: `npm run build:fast` → `npm run gen:vercel` → закомітити `vercel.json`. Новий сторонній сервіс (відео, чат, карта) — додати його адресу в `scripts/csp.ts`.
 - Усі сторінки мають `X-Robots-Tag: noindex`: домен поки на старому хостингу, а тариф Hobby — некомерційний. Перемикач для майбутнього — `TODO.md` → «Після MVP».
 
 **Що задає людина (один раз):**

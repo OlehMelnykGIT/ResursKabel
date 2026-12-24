@@ -5,6 +5,7 @@
  */
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CSP_HEADER, cspFor } from './csp';
 import { buildRedirects, UNKNOWN_PRODUCT_FALLBACK } from './redirects';
 
 /** Абсолютна ціль: одразу https і канонічний хост (www→без www уже відпрацював вище). */
@@ -15,6 +16,8 @@ if (!existsSync(DIST)) {
   console.error('build-htaccess: немає папки dist/ — спочатку `astro build`');
   process.exit(1);
 }
+
+const csp = cspFor(join(import.meta.dirname, '..'), DIST);
 
 const redirects = buildRedirects()
   .map((r) => `# ${r.note}\nRewriteRule ${r.pattern} ${ABS}${r.target} [R=301,L]`)
@@ -104,6 +107,9 @@ RewriteRule ^(.+?)/?$ - [R=404,L]
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
+  # Рік лише https, разом із піддоменами. Без preload: зі списку браузерів швидко не вийти.
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set ${CSP_HEADER} "${csp}"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
 </IfModule>
 

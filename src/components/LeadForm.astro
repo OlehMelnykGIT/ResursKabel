@@ -375,10 +375,7 @@ const phoneHref = telHref(primaryPhone(site));
       </div>
 
       {TURNSTILE_SITEKEY && (
-        <>
-          <div class="cf-turnstile mt-4" data-sitekey={TURNSTILE_SITEKEY} data-language={lang} />
-          <script is:inline async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js" />
-        </>
+        <div class="cf-turnstile mt-4" data-sitekey={TURNSTILE_SITEKEY} data-language={lang} />
       )}
       <p class="form-error mt-4" data-form-error role="alert" hidden></p>
       <!-- Збій на сервері або мережі: готові посилання, щоб клієнт не пішов ні з чим -->

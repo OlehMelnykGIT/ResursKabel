@@ -1,7 +1,7 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "dist-e2e", "node_modules", "public"],
+  "exclude": ["dist", "dist-e2e", "dist-e2e-keys", "node_modules", "public"],
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
