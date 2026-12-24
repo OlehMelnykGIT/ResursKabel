@@ -182,7 +182,7 @@ const faqs = defineCollection({
     .strict(),
 });
 
-/* ------------------------------------------- короткі <title> товарів */
+/* ------------------------------------------- короткі <title> */
 const seoTitles = defineCollection({
   loader: file('content/seo_titles.json', {
     parser: (t) =>
@@ -192,9 +192,9 @@ const seoTitles = defineCollection({
   }),
   schema: z
     .object({
-      id: z.string().regex(/^product:[a-z0-9-]+$/),
-      uk: str.min(20).max(60),
-      ru: str.min(20).max(60),
+      id: z.string().regex(/^(page|service|category|product):[a-z0-9-]+$/),
+      uk: str.min(35).max(65),
+      ru: str.min(35).max(65),
     })
     .strict(),
 });

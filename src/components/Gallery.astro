@@ -8,6 +8,7 @@ import { getImage } from 'astro:assets';
 import LegacyPicture from './LegacyPicture.astro';
 import type { Lang } from '~/i18n/utils';
 import { useT } from '~/i18n/utils';
+import { imageAlt } from '~/lib/image-alt';
 import { resolveLegacyImage } from '~/lib/legacyImage';
 
 interface Props {
@@ -26,7 +27,13 @@ const list = await Promise.all(
       format: 'webp',
       quality: 82,
     });
-    return { meta, full: full.src, w: full.attributes.width as number, h: full.attributes.height as number };
+    return {
+      meta,
+      alt: imageAlt(src, lang, alt),
+      full: full.src,
+      w: full.attributes.width as number,
+      h: full.attributes.height as number,
+    };
   }),
 );
 const first = list[0]!;
@@ -41,7 +48,7 @@ const first = list[0]!;
   >
     <LegacyPicture
       src={first.meta}
-      alt={alt}
+      alt={first.alt}
       sizes="(min-width: 1024px) 600px, 100vw"
       widths={[480, 720, 960, 1200]}
       priority
@@ -66,7 +73,7 @@ const first = list[0]!;
           >
             <LegacyPicture
               src={img.meta}
-              alt=""
+              alt={img.alt}
               sizes="96px"
               widths={[96, 192]}
               aspect={1}
@@ -83,7 +90,7 @@ const first = list[0]!;
     class="m-auto h-[100dvh] max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-graphite/95"
     aria-label={t('product.gallery')}
     data-lightbox
-    data-sources={JSON.stringify(list.map((i) => ({ src: i.full, w: i.w, h: i.h })))}
+    data-sources={JSON.stringify(list.map((i) => ({ src: i.full, w: i.w, h: i.h, alt: i.alt })))}
   >
     <div class="flex h-full flex-col">
       <div class="flex items-center justify-between p-3 text-white">
@@ -100,7 +107,11 @@ const first = list[0]!;
       <div class="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-6 sm:px-16">
         {/* <img> створюється скриптом при відкритті — без порожнього src (зайвого запиту) */}
         <template data-lightbox-tpl>
-          <img alt={alt} class="max-h-full max-w-full rounded-lg bg-white object-contain" decoding="async" />
+          <img
+            alt={first.alt}
+            class="max-h-full max-w-full rounded-lg bg-white object-contain"
+            decoding="async"
+          />
         </template>
         {list.length > 1 && (
           <>
@@ -131,7 +142,12 @@ const first = list[0]!;
   for (const root of document.querySelectorAll<HTMLElement>('[data-gallery]')) {
     const dlg = root.querySelector<HTMLDialogElement>('[data-lightbox]');
     if (!dlg || typeof dlg.showModal !== 'function') continue;
-    const sources = JSON.parse(dlg.dataset.sources ?? '[]') as { src: string; w: number; h: number }[];
+    const sources = JSON.parse(dlg.dataset.sources ?? '[]') as {
+      src: string;
+      w: number;
+      h: number;
+      alt: string;
+    }[];
     const tpl = dlg.querySelector<HTMLTemplateElement>('[data-lightbox-tpl]')!;
     let img: HTMLImageElement | null = null;
     const counter = dlg.querySelector<HTMLElement>('[data-lightbox-counter]')!;
@@ -144,6 +160,7 @@ const first = list[0]!;
         tpl.after(img);
       }
       img.src = s.src;
+      img.alt = s.alt;
       img.width = s.w;
       img.height = s.h;
       counter.textContent = `${index + 1} / ${sources.length}`;

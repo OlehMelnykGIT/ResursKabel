@@ -1,6 +1,8 @@
 ---
 /** Кроки процесу з номерами (і, за наявності, фото). */
 import LegacyPicture from './LegacyPicture.astro';
+import type { Lang } from '~/i18n/utils';
+import { imageAlt } from '~/lib/image-alt';
 import { tryLegacyImage } from '~/lib/legacyImage';
 
 interface Step {
@@ -9,11 +11,12 @@ interface Step {
   img?: { src: string; alt: string };
 }
 interface Props {
+  lang: Lang;
   steps: Step[];
   dark?: boolean;
   headingLevel?: 'h3' | 'h4';
 }
-const { steps, dark = false, headingLevel = 'h3' } = Astro.props;
+const { lang, steps, dark = false, headingLevel = 'h3' } = Astro.props;
 const H = headingLevel;
 const cols = steps.length === 5 ? 'lg:grid-cols-5' : steps.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4';
 ---
@@ -27,7 +30,7 @@ const cols = steps.length === 5 ? 'lg:grid-cols-5' : steps.length === 3 ? 'lg:gr
           <div class="aspect-[16/10] overflow-hidden">
             <LegacyPicture
               src={img}
-              alt={s.img!.alt}
+              alt={imageAlt(s.img!.src, lang, s.img!.alt || s.title)}
               sizes="(min-width: 1024px) 280px, (min-width: 640px) 45vw, 92vw"
               widths={[320, 480, 640]}
               aspect={16 / 10}

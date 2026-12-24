@@ -7,6 +7,7 @@ import SectionHead from './SectionHead.astro';
 import Steps from './Steps.astro';
 import LegacyPicture from './LegacyPicture.astro';
 import { type ExSection, sentenceCase, splitChip } from '~/lib/extract';
+import { imageAlt } from '~/lib/image-alt';
 import { tryLegacyImage } from '~/lib/legacyImage';
 import { iconFor } from '~/lib/icons';
 import type { Lang } from '~/i18n/utils';
@@ -69,6 +70,7 @@ const cols = (n: number) =>
     {isSteps && (
       <div class="mt-10">
         <Steps
+          lang={lang}
           steps={s.items.map((i) => ({ title: i.title, text: i.text.join(' '), img: i.img }))}
           dark={dark}
         />
@@ -85,7 +87,7 @@ const cols = (n: number) =>
                 <div class="aspect-[3/2] overflow-hidden">
                   <LegacyPicture
                     src={img}
-                    alt={it.img!.alt || it.title}
+                    alt={imageAlt(it.img!.src, lang, it.img!.alt || it.title)}
                     sizes="(min-width: 1024px) 380px, (min-width: 640px) 45vw, 92vw"
                     widths={[360, 560, 760]}
                     aspect={3 / 2}
@@ -221,7 +223,7 @@ const cols = (n: number) =>
           <div class="reveal aspect-[4/3] overflow-hidden rounded-2xl">
             <LegacyPicture
               src={im.src}
-              alt={im.alt || heading || ''}
+              alt={imageAlt(im.src, lang, im.alt || heading)}
               sizes="(min-width: 1024px) 400px, (min-width: 640px) 32vw, 92vw"
               widths={[400, 640, 800]}
               aspect={4 / 3}

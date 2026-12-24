@@ -38,7 +38,7 @@
     "build:e2e:keys": "PLAYWRIGHT=1 E2E_KEYS=1 astro build",
     "lighthouse:mobile": "tsx scripts/lighthouse-mobile.ts",
     "check:videos": "tsx scripts/check-videos.ts",
-    "test:e2e:check": "playwright test tests/e2e/mobile-menu.spec.ts tests/e2e/video.spec.ts tests/e2e/map.spec.ts tests/e2e/security.spec.ts",
+    "test:e2e:check": "playwright test tests/e2e/mobile-menu.spec.ts tests/e2e/video.spec.ts tests/e2e/map.spec.ts tests/e2e/security.spec.ts tests/e2e/seo.spec.ts",
     "build:map": "tsx scripts/build-ukraine-map.ts"
   },
   "dependencies": {

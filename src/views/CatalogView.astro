@@ -7,10 +7,10 @@ import SectionHead from '~/components/SectionHead.astro';
 import CtaBlock from '~/components/CtaBlock.astro';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
-import { catalogPath, getEquipmentCategory, getHero, getProducts } from '~/lib/data';
+import { catalogPath, getEquipmentCategory, getHero, getProducts, titleFor } from '~/lib/data';
 import { extractSections } from '~/lib/extract';
 import { breadcrumbList } from '~/lib/schema';
-import { absUrl, withBrand } from '~/lib/seo';
+import { absUrl } from '~/lib/seo';
 import { plainText } from '~/lib/sanitize';
 import { productPath, productShortName } from '~/lib/data';
 
@@ -49,11 +49,12 @@ const jsonLd = [
     })),
   },
 ];
+const title = await titleFor('category:recycle-cable-equipment', lang, text.h1);
 ---
 
 <Base
   lang={lang}
-  title={withBrand(text.title === text.name ? text.h1 : text.title)}
+  title={title}
   description={text.description}
   path="/categories/recycle-cable-equipment"
   jsonLd={jsonLd}

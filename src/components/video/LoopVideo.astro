@@ -8,6 +8,7 @@
 import { Icon } from 'astro-icon/components';
 import type { Lang } from '~/i18n/utils';
 import { useT } from '~/i18n/utils';
+import { imageAlt } from '~/lib/image-alt';
 import { getVideo } from '~/lib/videos';
 
 interface Props {
@@ -43,7 +44,12 @@ const v = getVideo(id);
   ></video>
   <!-- Без JS постер не підставиться (data-poster) — показуємо його картинкою -->
   <noscript>
-    <img src={v.poster} alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+    <img
+      src={v.poster}
+      alt={imageAlt(v.poster, lang, v.title[lang])}
+      class="absolute inset-0 h-full w-full object-cover"
+      loading="lazy"
+    />
   </noscript>
   {overlay && (
     <div

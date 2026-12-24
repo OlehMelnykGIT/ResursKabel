@@ -48,7 +48,18 @@ const items = rows.map((r) => ({ r, p: formatPrice(r, lang), name: r.name[lang] 
           caption
         )}
       </h3>
-      <span class="text-sm text-steel-ink">{pluralText(rows.length, t('price.count'))}</span>
+      <span class="flex items-center gap-4 text-sm text-steel-ink">
+        {pluralText(rows.length, t('price.count'))}
+        {captionHref && (
+          <a
+            href={captionHref}
+            class="link inline-flex min-h-11 items-center"
+            aria-label={t('price.serviceLinkLabel', { name: caption })}
+          >
+            {t('price.serviceLink')}
+          </a>
+        )}
+      </span>
     </div>
   )}
 

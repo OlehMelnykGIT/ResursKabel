@@ -10,13 +10,12 @@ import PriceTable from '~/components/PriceTable.astro';
 import CtaBlock from '~/components/CtaBlock.astro';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT, type TKey } from '~/i18n/utils';
-import { descriptionFor, getHero, getPage, getServices, servicePath } from '~/lib/data';
+import { descriptionFor, getHero, getPage, getServices, servicePath, titleFor } from '~/lib/data';
 import { extractSections, norm } from '~/lib/extract';
 import { formatPrice } from '~/lib/price';
 import { pricesFor } from '~/lib/prices';
 import PricesUpdated from '~/components/PricesUpdated.astro';
 import { breadcrumbList, offerCatalog } from '~/lib/schema';
-import { withBrand } from '~/lib/seo';
 import { plainText } from '~/lib/sanitize';
 
 interface Props {
@@ -75,9 +74,10 @@ const jsonLd = [
   ),
 ];
 const description = await descriptionFor('page:price', lang, text.description);
+const title = await titleFor('page:price', lang, text.title);
 ---
 
-<Base lang={lang} title={withBrand(text.title)} description={description} path="/price" jsonLd={jsonLd}>
+<Base lang={lang} title={title} description={description} path="/price" jsonLd={jsonLd}>
   <Hero
     lang={lang}
     title={text.h1}
