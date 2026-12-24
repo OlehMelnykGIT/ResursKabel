@@ -20,6 +20,7 @@ const INBOX_KEEP_DAYS = 30; // перенесені рядки старші — 
 const INBOX_TRIES = 3; // спроб перенести заявку з «помилкою»; далі — лише вручну з меню
 const INBOX_RETRY_MIN = 10; // повтор «помилки» — не раніше ніж через стільки хвилин
 const STASH_PREFIX = 'IN_'; // ключі Script Properties із заявками, що ще не у «Вхідних»
+const INBOX_CACHE_KEYS = ['inbox_dirty', 'inbox_seen', 'inbox_retry_at'];
 const MS_PREFIX = 'MS_'; // рядок «Нова заявка» з часом кроків — для «Журналу»
 const QUEUE_WARN_N = 50; // ключів IN_ — попередження
 const QUEUE_WARN_BYTES = 300 * 1024; // розмір Script Properties (межа Google — 500 КБ)
@@ -157,15 +158,13 @@ function stashLead_(lead) {
   throw err;
 }
 
-/** Скільки ключів черги: { inbox: IN_…, ms: MS_… }. Лише getKeys() — без значень і без таблиці. */
-function stashKeys_() {
+/** Скільки ключів черги: { inbox: IN_…, ms: MS_… }. Без таблиці. known — уже прочитані ключі. */
+function stashKeys_(known) {
   const out = { inbox: 0, ms: 0 };
-  PropertiesService.getScriptProperties()
-    .getKeys()
-    .forEach(function (k) {
-      if (k.indexOf(STASH_PREFIX) === 0) out.inbox++;
-      else if (k.indexOf(MS_PREFIX) === 0) out.ms++;
-    });
+  (known || PropertiesService.getScriptProperties().getKeys()).forEach(function (k) {
+    if (k.indexOf(STASH_PREFIX) === 0) out.inbox++;
+    else if (k.indexOf(MS_PREFIX) === 0) out.ms++;
+  });
   return out;
 }
 
@@ -334,15 +333,16 @@ function inboxTries_(err) {
 function syncInbox_(opts) {
   opts = opts || {};
   const t0 = Date.now();
-  const cache = CacheService.getScriptCache();
-  const q = stashKeys_();
+  // minuteTick уже прочитав кеш і властивості (opts.snap) — порожній запуск не робить жодного запиту
+  const seen = (opts.snap && opts.snap.cache) || CacheService.getScriptCache().getAll(INBOX_CACHE_KEYS) || {};
+  const q = stashKeys_(opts.snap && Object.keys(opts.snap.props));
   if (q.inbox > QUEUE_WARN_N) queueAlert_('У черзі ' + q.inbox + ' заявок (понад ' + QUEUE_WARN_N + ')');
-  // Порожній запуск — лише getKeys() і кеш, без таблиці. Повне читання «Вхідних» — раз на годину
+  // Порожній запуск — без таблиці. Повне читання «Вхідних» — раз на годину
   // (застряглі «нова»/«помилка» між тим тримають позначку inbox_dirty).
   // «помилка» чекає свого повтору (не раніше ніж через 10 хв) — до того аркуш не читаємо
-  const retryAt = Number(cache.get('inbox_retry_at') || 0);
+  const retryAt = Number(seen.inbox_retry_at || 0);
   const retryDue = retryAt > 0 && Date.now() >= retryAt;
-  if (!opts.force && !q.inbox && !q.ms && !retryDue && !cache.get('inbox_dirty') && cache.get('inbox_seen'))
+  if (!opts.force && !q.inbox && !q.ms && !retryDue && !seen.inbox_dirty && seen.inbox_seen)
     return { skipped: true, ms: { черга: Date.now() - t0 } };
   const res = withLock_(
     function () {

@@ -436,6 +436,7 @@ export function makeEnv({ props = {}, fetchHandler, order = 'alpha', locale = 'e
     CacheService: {
       getScriptCache: () => ({
         get: (k) => cache.get(k) ?? null,
+        getAll: (ks) => Object.fromEntries(ks.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])),
         put: (k, v) => cache.set(k, v),
         remove: (k) => cache.delete(k),
       }),

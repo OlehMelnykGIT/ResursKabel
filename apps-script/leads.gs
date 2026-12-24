@@ -909,7 +909,7 @@ function onEditInstalled(e) {
     if (name === SH.LEADS) onEditLeadRows_(e, sh, LEAD_COLS, LC, false);
     else if (name === SH.EQUIP) onEditLeadRows_(e, sh, EQ_COLS, EC, true);
     else if (name === SH.PRICES) onEditPrices_(e, sh);
-    else if (name === SH.SETTINGS) CacheService.getScriptCache().remove('sched'); // графік змінився
+    else if (name === SH.SETTINGS) CacheService.getScriptCache().remove('cfg'); // графік, нагадування
   } catch (err) {
     log_('ERROR', 'onEdit', name + '!' + e.range.getA1Notation() + ': ' + err);
   }

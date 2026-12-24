@@ -1582,7 +1582,7 @@ test('один тригер щохвилини: minuteTick переносить 
     return b;
   };
   e.gs.setup();
-  assert.deepEqual(triggers.sort(), ['minuteTick', 'tick']);
+  assert.deepEqual(triggers, ['minuteTick'], 'і tick теж: його робить minuteTick');
   postRaw(e, lead());
   e.ctx.isOpenAt_ = () => true;
   const calls = [];
@@ -1845,27 +1845,185 @@ test('заповнені аркуші: перенесення черги дод�
 
 // ---------- Квота тригерів, черга, службове сховище, тестові заявки ----------
 
-test('minuteTick без заявок не відкриває таблицю; поза графіком — лише раз на 5 хв', () => {
+/** Тригери як у Google: список { h, every }; fail.create / fail.delete — відмова сервісу. */
+function withTriggers(e, initial = []) {
+  const list = initial.map((h) => ({ h, every: h === 'tick' ? 5 : 1 }));
+  const log = [];
+  const fail = {};
+  e.ctx.ScriptApp.getProjectTriggers = () => list.map((x) => ({ getHandlerFunction: () => x.h, x }));
+  e.ctx.ScriptApp.deleteTrigger = (t) => {
+    if (fail.delete) throw new Error('Service unavailable');
+    log.push('-' + t.x.h + t.x.every);
+    list.splice(list.indexOf(t.x), 1);
+  };
+  e.ctx.ScriptApp.newTrigger = (h) => {
+    const x = { h, every: 0 };
+    const b = {
+      timeBased: () => b,
+      everyMinutes: (n) => ((x.every = n), b),
+      create: () => {
+        if (fail.create) throw new Error('Service unavailable');
+        log.push('+' + h + x.every);
+        list.push(x);
+      },
+    };
+    return b;
+  };
+  return { list, log, fail, regular: () => list.map((x) => x.h + ':' + x.every) };
+}
+const at = (t, iso) => t.mock.timers.setTime(new Date(iso).getTime());
+const clock = (t, iso) => t.mock.timers.enable({ apis: ['Date'], now: new Date(iso) });
+
+test('порожній minuteTick: без таблиці; одне читання кешу й одне — властивостей', (t) => {
+  clock(t, '2026-12-16T10:00:20+02:00'); // середа
   const e = env();
   e.ctx.tgApi_ = () => ({ ok: true, result: [] });
-  e.gs.minuteTick(); // перший запуск: графік у кеш, повне читання «Вхідних»
-  let touched = 0;
+  e.gs.minuteTick(); // перший запуск: графік у кеш, повне читання «Вхідних», роботи tick
+  at(t, '2026-12-16T10:01:20+02:00');
+  const calls = [];
   const get = e.ss.getSheetByName;
-  e.ss.getSheetByName = (n) => (touched++, get(n));
+  e.ss.getSheetByName = (n) => (calls.push('аркуш ' + n), get(n));
+  const spy = (o) =>
+    Object.fromEntries(Object.entries(o).map(([k, f]) => [k, (...a) => (calls.push(k), f(...a))]));
+  const props = spy(e.ctx.PropertiesService.getScriptProperties());
+  const cache = spy(e.ctx.CacheService.getScriptCache());
+  e.ctx.PropertiesService.getScriptProperties = () => props;
+  e.ctx.CacheService.getScriptCache = () => cache;
   const r = e.gs.minuteTick();
-  assert.equal(touched, 0, 'порожній запуск — без таблиці');
-  assert.ok(r.ms.графік !== undefined && r.ms.заявки !== undefined);
-  // Поза графіком, хвилина не кратна 5 — ранній вихід: навіть черга не переноситься
-  e.ss.getSheetByName = get;
-  postRaw(e, lead());
-  e.ctx.isOpenAt_ = () => false;
-  e.ctx.kyivParts_ = () => ({ min: 7, dow: 3 });
+  assert.deepEqual(
+    calls,
+    ['getAll', 'getProperties', 'get', 'put', 'remove'],
+    'get/put/remove — позначка polling',
+  );
+  assert.deepEqual(Object.keys(r.ms), ['графік', 'тригер', 'заявки', 'кнопки']);
+});
+
+test('доба minuteTick: щохвилини 07:50–18:00, раз на 10 хв решту часу й у вихідні; роботи tick — кожен 5-й запуск', (t) => {
+  clock(t, '2026-12-16T00:03:20+02:00');
+  const e = env();
+  const tr = withTriggers(e, ['minuteTick', 'tick', 'pollTelegram']);
+  e.propStore.delete('TICK_MODE'); // як одразу після викладки: старі тригери, setup() не запускали
+  e.ctx.tgApi_ = () => ({ ok: true, result: [] });
+  let jobs = 0;
+  e.ctx.retryTelegramQueue_ = () => jobs++;
+  const day = (ymd) => {
+    const runs = [];
+    jobs = 0;
+    for (let m = 0; m < 1440; m++) {
+      const hhmm = String((m / 60) | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+      at(t, `${ymd}T${hhmm}:20+02:00`);
+      const every = tr.list.find((x) => x.h === 'minuteTick').every;
+      if (every === 10 && m % 10 !== 3) continue; // 10-хвилинний тригер — з довільним зсувом
+      e.gs.minuteTick();
+      runs.push(hhmm);
+    }
+    return { runs, jobs };
+  };
+  const wed = day('2026-12-16');
+  assert.deepEqual(tr.regular(), ['minuteTick:10'], 'старі tick і pollTelegram прибрано без setup()');
+  const work = wed.runs.filter((x) => x >= '08:00' && x < '18:00');
+  assert.equal(work.length, 600, 'у робочий час — щохвилини');
+  assert.ok(wed.runs.length < 700, 'запусків за добу: ' + wed.runs.length);
+  assert.ok(wed.jobs >= 200 && wed.jobs <= 210, 'роботи tick: ' + wed.jobs);
+  const sat = day('2026-12-19');
+  assert.equal(sat.runs.length, 144, 'вихідний — раз на 10 хв');
+});
+
+test('поза графіком 10-хвилинний запуск переносить заявку в будь-яку хвилину', (t) => {
+  clock(t, '2026-12-16T22:07:20+02:00');
+  const e = env();
+  const tr = withTriggers(e, ['minuteTick']);
+  e.propStore.delete('TICK_MODE');
+  e.ctx.tgApi_ = () => ({ ok: true, result: [] });
   e.gs.minuteTick();
-  assert.equal(stashed(e).length, 1, 'чекає до кратної 5 хвилини');
-  e.ctx.kyivParts_ = () => ({ min: 10, dow: 3 });
+  assert.deepEqual(tr.regular(), ['minuteTick:10']);
+  const id = postRaw(e, lead()).id;
+  at(t, '2026-12-16T22:17:20+02:00');
+  e.gs.minuteTick();
+  assert.deepEqual(idsIn(e, 'Заявки'), [id]);
+});
+
+test('перемикання тригера: збій створення чи видалення не лишає без minuteTick; наступний запуск виправляє', (t) => {
+  clock(t, '2026-12-16T17:59:20+02:00');
+  const e = env();
+  const tr = withTriggers(e, ['minuteTick']);
+  e.ctx.tgApi_ = () => ({ ok: true, result: [] });
+  e.gs.minuteTick();
+  assert.deepEqual(tr.regular(), ['minuteTick:1']);
+  at(t, '2026-12-16T18:03:20+02:00');
+  tr.fail.create = true;
+  e.gs.minuteTick();
+  assert.deepEqual(tr.regular(), ['minuteTick:1'], 'новий не створився — старий працює');
+  assert.match(logText(e), /ERROR Тригер minuteTick не вдалося перемкнути на 10 хв/);
+  tr.fail.create = false;
+  tr.fail.delete = true;
+  at(t, '2026-12-16T18:04:20+02:00');
+  e.gs.minuteTick();
+  assert.deepEqual(tr.regular(), ['minuteTick:1', 'minuteTick:10'], 'зайвий, але не жодного');
+  assert.equal((logText(e).match(/не вдалося перемкнути/g) || []).length, 1, 'помилка — раз на годину');
+  // Поза графіком щохвилинний, що лишився, працює лише кожну 10-ту хвилину
+  postRaw(e, lead());
+  at(t, '2026-12-16T18:05:20+02:00');
+  e.gs.minuteTick();
+  assert.equal(stashed(e).length, 1);
+  tr.fail.delete = false;
+  at(t, '2026-12-16T18:10:20+02:00');
   e.gs.minuteTick();
   assert.equal(stashed(e).length, 0);
-  assert.equal(idsIn(e, 'Заявки').length, 1);
+  assert.deepEqual(tr.regular(), ['minuteTick:10']);
+  // Тригер видалили вручну → щоденна перевірка ставить знову
+  tr.list.length = 0;
+  e.gs.dailyMaintenance();
+  assert.deepEqual(tr.regular(), ['minuteTick:10']);
+});
+
+test('нагадування: одне читання колонок до «Відповідальний» на аркуш; лише «Нова» без відповідального, один раз', (t) => {
+  clock(t, '2026-12-18T17:50:00+02:00'); // п'ятниця, за 10 хв до закриття
+  const e = env();
+  const LC = e.gs.LC;
+  const sh = e.sheets.get('Заявки');
+  const row = (r, id, iso, status = 'Нова', manager = '') => {
+    sh.getRange(r, LC.id).setValue(id);
+    sh.getRange(r, LC.created).setValue(new Date(iso));
+    sh.getRange(r, LC.status).setValue(status);
+    sh.getRange(r, LC.manager).setValue(manager);
+  };
+  row(2, 'RK-2026-9001', '2026-12-16T10:00:00+02:00'); // понад робочий день — не нагадуємо
+  row(3, 'RK-2026-9002', '2026-12-18T17:50:00+02:00', "Зв'язались");
+  row(4, 'RK-2026-9003', '2026-12-18T17:50:00+02:00', 'Нова', 'Марія');
+  row(5, 'RK-2026-9004', '2026-12-21T08:00:00+02:00'); // щойно
+  row(401, 'RK-2026-9005', '2026-12-18T17:50:00+02:00'); // п'ятниця ввечері, далеко за 300-м рядком
+  row(402, 'RK-2026-9006', '2026-12-19T12:00:00+02:00'); // субота
+  at(t, '2026-12-21T08:06:00+02:00'); // понеділок
+  const reads = [];
+  for (const s of e.sheets.values()) {
+    const getRange = s.getRange.bind(s);
+    s.getRange = (...a) =>
+      new Proxy(getRange(...a), {
+        get: (r, k) => (/^getValue/.test(String(k)) ? () => (reads.push([s.name, ...a]), r[k]()) : r[k]),
+      });
+  }
+  const sent = () =>
+    tg(e, 'sendMessage')
+      .map((f) => tgBody(f).text)
+      .filter((x) => x.includes('⏰'))
+      .map((x) => x.match(/RK-2026-\d+/)[0]);
+  const run = () => e.gs.sendReminders_(e.gs.getSchedule_(), new Date());
+  run();
+  assert.deepEqual(sent(), ['RK-2026-9005'], '10 хв у п’ятницю + 6 у понеділок');
+  at(t, '2026-12-21T08:16:00+02:00');
+  run();
+  assert.deepEqual(sent(), ['RK-2026-9005', 'RK-2026-9004', 'RK-2026-9006'], 'і вихідні; повтору немає');
+  at(t, '2026-12-21T08:20:00+02:00');
+  reads.length = 0;
+  run();
+  assert.equal(sent().length, 3);
+  const lead_ = reads.filter((r) => r[0] === 'Заявки' || r[0] === 'Обладнання');
+  assert.ok(
+    lead_.length <= 2,
+    'нема про що нагадувати — не більше одного читання на аркуш: ' + JSON.stringify(lead_),
+  );
+  assert.deepEqual(lead_[0].slice(1), [2, 1, 401, LC.manager]);
 });
 
 test('повільний запуск → WARN у «Журнал» з часом кроків', () => {

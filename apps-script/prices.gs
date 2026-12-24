@@ -230,7 +230,7 @@ function getPrices_() {
 
 /**
  * Будує JSON прайсу й кладе в кеш на 6 год (максимум CacheService). Викликається після кожної зміни прайсу
- * і з tick(), тож відвідувач сайту майже ніколи не чекає на побудову (6–7 с без кешу).
+ * і з tickJobs_(), тож відвідувач сайту майже ніколи не чекає на побудову (6–7 с без кешу).
  */
 function warmPricesCache_() {
   const payload = buildPricesPayload_();
@@ -249,14 +249,15 @@ function pricesSignature_() {
   );
 }
 
-/** З tick(): якщо ціни змінились без onEdit (напр., із застосунку на телефоні), синхронізуємо; кеш тримаємо теплим. */
+/** З tickJobs_(): якщо ціни змінились без onEdit (напр., із застосунку на телефоні), синхронізуємо; кеш тримаємо теплим. */
 function checkPricesChanged_() {
   const sig = pricesSignature_();
-  if (prop_('PRICE_SIGNATURE') && sig !== prop_('PRICE_SIGNATURE')) {
+  const old = prop_('PRICE_SIGNATURE');
+  if (old && sig !== old) {
     priceSync_('невідомо (зміну помічено перевіркою кожні 5 хв)');
     return true;
   }
-  setProp_('PRICE_SIGNATURE', sig);
+  if (!old) setProp_('PRICE_SIGNATURE', sig);
   if (!CacheService.getScriptCache().get(PRICES_CACHE_KEY)) warmPricesCache_();
   return false;
 }
@@ -269,7 +270,7 @@ function markDeployPending_() {
 }
 
 /**
- * Викликається з tick() кожні 5 хв: якщо прайс змінювали, з останньої правки минуло ≥ 2 хв
+ * Викликається з tickJobs_() кожні ~5 хв: якщо прайс змінювали, з останньої правки минуло ≥ 2 хв
  * (щоб зібрати серію правок) і з останньої перезбірки ≥ 15 хв — викликаємо хук один раз.
  */
 function maybeDeploy_(force) {
