@@ -28,6 +28,7 @@ const RATE_SMOKE_MAX = 40;
 
 /** Обробка POST action=lead. Повертає об'єкт відповіді за контрактом. */
 function handleLead_(b) {
+  const tStart = Date.now();
   const key = prop_('FORM_KEY');
   if (!key || String(b.key || '') !== key) return { ok: false, error: 'key' };
   if (str_(b.hp)) {
@@ -67,13 +68,13 @@ function handleLead_(b) {
   }
   // Час кроків — у «Журнал», щоб було видно, що гальмує (сайт чекає на відповідь).
   const t0 = Date.now(),
-    ms = {};
+    ms = { перевірки: ((Date.now() - tStart) / 1000).toFixed(1) };
   const lap = function (k, since) {
     ms[k] = ((Date.now() - since) / 1000).toFixed(1);
   };
 
   // 1) номер (коротке блокування, лише Script Properties — без flush) → 2) папка для фото
-  //    → 3) appendRow у «Вхідні» (без блокування) → 4) файли в папку → 5) Telegram.
+  //    → 3) appendRow у «Вхідні» (коротке блокування + перевірка) → 4) файли в папку → 5) Telegram.
   //    У «Заявки» заявку переносить syncInbox_() (щохвилини і перед обробкою кнопок) — сайт на це не чекає.
   let t = Date.now();
   lead.id = withLock_(function () {
@@ -101,7 +102,7 @@ function handleLead_(b) {
   } catch (e) {
     saved = false;
     lead.notSaved = true;
-    log_(
+    logLocked_(
       'ERROR',
       'Запис заявки',
       lead.id + ': ⚠️ не записано у «Вхідні»: ' + e + ' — надсилаю в Telegram з позначкою «не записано»',
@@ -132,9 +133,9 @@ function handleLead_(b) {
     queueTelegram_(lead.id, { need: 'all' });
   }
   lap('Telegram', t);
-  lap('разом', t0);
+  lap('разом', tStart);
 
-  log_(
+  logLocked_(
     'INFO',
     'Нова заявка',
     lead.id +

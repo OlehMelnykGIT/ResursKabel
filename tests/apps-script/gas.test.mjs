@@ -1252,34 +1252,109 @@ test('регрес: handleLead_ пише лише у «Вхідні» — «За
   assert.doesNotMatch(e.gs.handleLead_.toString(), /writeLead|SH\.LEADS|SH\.EQUIP|setValues/);
 });
 
-test('10 одночасних приймань (appendRow атомарний, решта — до flush) → 10 у «Вхідних», після sync — 10 у «Заявках»', () => {
-  const e = queueEnv({ atomicAppend: ['Вхідні', 'Журнал'] });
-  let flushes = 0;
-  const flush = e.ctx.SpreadsheetApp.flush;
-  e.ctx.SpreadsheetApp.flush = () => (flushes++, flush());
-  const res = e.parallel(many(10).map((b) => () => postRaw(e, b)));
+/**
+ * appendRow як у Google при одночасних виконаннях: номер рядка береться в момент виклику, а інше виконання,
+ * що прийшло в цей момент (і не чекає на блокування), бере той самий рядок — один запис затирає інший.
+ */
+function racyInboxEnv() {
+  const e = env();
+  const sh = e.sheets.get('Вхідні');
+  const pending = [];
+  let held = 0;
+  const base = e.ctx.LockService.getScriptLock;
+  e.ctx.LockService.getScriptLock = () => ({
+    ...base(),
+    waitLock() {
+      held++;
+    },
+    tryLock: () => (held++, true),
+    releaseLock() {
+      held--;
+      if (!held && pending.length) pending.shift()();
+    },
+  });
+  const lastRow = sh.getLastRow.bind(sh);
+  sh.appendRow = (vals) => {
+    const r = lastRow() + 1;
+    if (!held && pending.length) pending.shift()(); // інше виконання вклинюється між вибором рядка і записом
+    vals.forEach((v, i) => (sh.cell(r, i + 1, true).v = v));
+  };
+  e.pending = pending;
+  e.race = (bodies) => {
+    const out = [];
+    bodies.slice(1).forEach((b, i) => pending.push(() => (out[i + 1] = postRaw(e, b))));
+    out[0] = postRaw(e, bodies[0]);
+    while (pending.length) pending.shift()();
+    return out;
+  };
+  return e;
+}
+
+test('мок: одночасні appendRow без блокування затирають рядки (як у живому тесті 24.12)', () => {
+  const e = racyInboxEnv();
+  const sh = e.sheets.get('Вхідні');
+  for (const id of ['A', 'B', 'C']) e.pending.push(() => sh.appendRow(['t', id]));
+  sh.appendRow(['t', 'X']);
+  assert.ok(inboxRows(e).length < 4, JSON.stringify(inboxRows(e)));
+});
+
+test('10 одночасних приймань: appendRow під блокуванням з flush → 10 у «Вхідних», після sync — 10 у «Заявках»', () => {
+  const e = racyInboxEnv();
+  const flushes = [];
+  e.ctx.SpreadsheetApp.flush = () => flushes.push(1);
+  const res = e.race(many(10));
   assert.ok(
     res.every((r) => r.ok),
     JSON.stringify(res),
   );
   const ids = res.map((r) => r.id);
   assert.equal(new Set(ids).size, 10, 'номери унікальні');
-  assert.equal(flushes, 0, 'приймання (номер, ліміт, «Вхідні») — без flush()');
   assert.deepEqual(
     inboxRows(e)
       .map((r) => r.id)
       .sort(),
     [...ids].sort(),
+    'жодна не затерта',
   );
+  assert.ok(flushes.length >= 10, 'flush() після кожного запису у «Вхідні»');
+  assert.doesNotMatch(logText(e), /не записано/);
+  for (const id of ids)
+    assert.match(logText(e), new RegExp('Нова заявка ' + id), 'рядок «Журналу» не затерто');
   assert.deepEqual(idsIn(e, 'Заявки').filter(Boolean), [], 'до перенесення «Заявки» порожні');
-  const out = e.gs.syncInbox_();
-  assert.equal(out.moved, 10);
+  assert.equal(e.gs.syncInbox_().moved, 10);
   assert.deepEqual(
     idsIn(e, 'Заявки'),
     inboxRows(e).map((r) => r.id),
     'кожна рівно один раз, без порожніх',
   );
-  assert.ok(inboxRows(e).every((r, i) => r.state === 'перенесено' && r.row === i + 2));
+});
+
+test('запис у «Вхідні» перевіряється: рядок не з’явився → повтор; помилка після запису → без дубля', () => {
+  const e = env();
+  const sh = e.sheets.get('Вхідні');
+  const orig = sh.appendRow.bind(sh);
+  let n = 0;
+  sh.appendRow = (v) => {
+    if (n++ === 0) return; // перший виклик «пройшов», але рядка немає
+    orig(v);
+  };
+  const a = postRaw(e, lead());
+  assert.equal(n, 2);
+  assert.deepEqual(
+    inboxRows(e).map((r) => r.id),
+    [a.id],
+  );
+  n = 0;
+  sh.appendRow = (v) => {
+    orig(v);
+    if (n++ === 0) throw new Error('Service timed out'); // записав, але повернув помилку
+  };
+  const b = postRaw(e, lead({ phone: '0671112299' }));
+  assert.equal(n, 1, 'другого appendRow не було');
+  assert.deepEqual(
+    inboxRows(e).map((r) => r.id),
+    [a.id, b.id],
+  );
 });
 
 test('заявки, що прийшли під час перенесення, переносить наступний запуск (позначка inbox_dirty)', () => {
@@ -1402,20 +1477,11 @@ test('постійна помилка: 3 спроби, далі не перен�
   assert.equal(alerts().length, 1);
 });
 
-test('дубль у «Вхідних» (повторний appendRow після помилки, що насправді записала) → у «Заявки» один раз', () => {
+test('дубль у «Вхідних» (той самий номер двічі) → у «Заявки» один раз', () => {
   const e = env();
   const inbox = e.sheets.get('Вхідні');
-  const orig = inbox.appendRow.bind(inbox);
-  let first = true;
-  inbox.appendRow = (v) => {
-    orig(v); // рядок записався…
-    if (first) {
-      first = false;
-      throw new Error('Service timed out'); // …але Google повернув помилку → повтор
-    }
-  };
   const id = postRaw(e, lead()).id;
-  inbox.appendRow = orig;
+  inbox.appendRow(inbox.getRange(2, 1, 1, 10).getValues()[0]); // копія рядка, як після подвійного запису
   postRaw(e, lead({ phone: '0671112299' }));
   assert.deepEqual(
     inboxRows(e).map((r) => r.id),
