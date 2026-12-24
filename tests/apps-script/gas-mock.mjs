@@ -196,6 +196,7 @@ function makeRange(sh, row, col, rows, cols) {
     ),
     setFormulaR1C1: (f) => (Object.assign(sh.cell(row, col, true), { f, v: '' }), p),
     getFormula: () => sh.cell(row, col)?.f ?? '',
+    getFormulas: () => each((i, j) => sh.cell(i, j)?.f ?? ''),
     clearContent: () => (
       each((i, j) => {
         const c = sh.cell(i, j);

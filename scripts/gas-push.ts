@@ -1,11 +1,13 @@
 /**
  * npm run gas:push — ЄДИНИЙ спосіб оновити Apps Script:
- *   test:gas → clasp push → нова версія ТОГО САМОГО розгортання (URL /exec не змінюється) → smoke.
+ *   перевірка «коміт уже в origin/main, без незакомічених змін» → test:gas → clasp push
+ *   → нова версія ТОГО САМОГО розгортання (URL /exec не змінюється) → smoke.
+ * Бойовий не випереджає main: 24.12 на бойовому двічі стояв код, якого ще не було в main (@21, @23).
  *
  * ID розгортання: GAS_DEPLOYMENT_ID → "deploymentId" у apps-script/.clasp.json → з PUBLIC_GAS_URL.
  * Якщо ID не збігається з PUBLIC_GAS_URL, нічого не робимо: інакше сайт лишився б на старій версії.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { env, GAS_URL_RE, loadEnv, ROOT } from './lib/env';
@@ -38,16 +40,21 @@ const run = (cmd: string, args: string[], cwd = ROOT) => {
 const git = (...a: string[]) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
 
 try {
-  const dirty = git('status', '--porcelain', '--', 'apps-script').length > 0;
-  const desc =
-    `${git('rev-parse', '--short', 'HEAD')}${dirty ? '+незакомічене' : ''} ${git('log', '-1', '--format=%s')}`.slice(
-      0,
-      100,
+  if (git('status', '--porcelain', '--', 'apps-script').length > 0) {
+    console.error('✘ gas:push: в apps-script/ є незакомічені зміни — бойовий має відповідати коміту в main');
+    process.exit(1);
+  }
+  run('git', ['fetch', '--quiet', 'origin', 'main']);
+  const inMain =
+    spawnSync('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'], { cwd: ROOT }).status === 0;
+  if (!inMain) {
+    console.error(
+      `✘ gas:push: коміт ${git('rev-parse', '--short', 'HEAD')} ще не в origin/main.\n` +
+        '  Спершу PR і злиття, потім `git checkout main && git pull` і gas:push — бойовий не випереджає main.',
     );
-  if (dirty)
-    console.warn(
-      '⚠ gas:push: в apps-script/ є незакомічені зміни — закомітьте, щоб версію можна було відтворити',
-    );
+    process.exit(1);
+  }
+  const desc = `${git('rev-parse', '--short', 'HEAD')} ${git('log', '-1', '--format=%s')}`.slice(0, 100);
 
   run('npm', ['run', '-s', 'test:gas']);
   run('npx', ['-y', '@google/clasp', 'push', '--force'], DIR);

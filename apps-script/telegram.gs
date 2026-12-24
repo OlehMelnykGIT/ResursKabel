@@ -255,21 +255,61 @@ function retryTelegramQueue_() {
 // ---------- Кнопки: getUpdates щохвилини ----------
 
 /**
- * Єдиний тригер щохвилини: перенесення «Вхідних» і кнопки Telegram. Один тригер замість двох —
- * квота тригерів на звичайному акаунті Gmail 90 хв на добу сумарно, а кожен запуск має власні накладні витрати.
+ * Єдиний тригер щохвилини: перенесення черги заявок і кнопки Telegram. Квота тригерів на Gmail — 90 хв на добу
+ * сумарно, тож порожній запуск має коштувати частки секунди: графік роботи — з кешу, черга — getKeys(),
+ * таблиця відкривається лише коли є що переносити. Поза графіком — раз на 5 хв (ранній вихід).
+ * Час кроків — у лог виконання; запуск довше 5 с — рядок WARN у «Журнал».
  */
 function minuteTick() {
-  // Спершу перенести свіжі заявки: тоді «Беру» знаходить рядок одразу.
-  try {
-    syncInbox_();
-  } catch (e) {
-    log_('ERROR', 'Вхідні: перенесення', String((e && e.stack) || e));
+  const t0 = Date.now();
+  const ms = {};
+  const step = function (k, fn) {
+    const t = Date.now();
+    try {
+      return fn();
+    } catch (e) {
+      log_('ERROR', 'minuteTick: ' + k, String((e && e.stack) || e));
+    } finally {
+      ms[k] = Date.now() - t;
+    }
+  };
+  const now = new Date();
+  const open = step('графік', function () {
+    return isOpenAt_(now, scheduleCached_());
+  });
+  if (!open && kyivParts_(now).min % 5 !== 0) return tickReport_('minuteTick', t0, ms, 'поза графіком');
+  const sync = step('заявки', function () {
+    return syncInbox_();
+  });
+  step('кнопки', function () {
+    pollButtons_(open);
+  });
+  return tickReport_('minuteTick', t0, ms, sync && sync.ms ? JSON.stringify(sync.ms) : '');
+}
+
+/** Час кроків тригера: у лог виконання завжди, у «Журнал» — якщо запуск довший за 5 с. */
+function tickReport_(name, t0, ms, extra) {
+  const total = Date.now() - t0;
+  const text =
+    'разом ' +
+    total +
+    ' мс · ' +
+    Object.keys(ms)
+      .map(function (k) {
+        return k + ' ' + ms[k];
+      })
+      .join(', ') +
+    (extra ? ' · ' + extra : '');
+  console.log(name + ': ' + text);
+  // У «Журнал» — не частіше разу на годину для кожного тригера (у лог виконання — завжди)
+  if (total > 5000) {
+    const cache = CacheService.getScriptCache();
+    if (!cache.get('slow_' + name)) {
+      cache.put('slow_' + name, '1', 3600);
+      log_('WARN', name + ' повільно', text);
+    }
   }
-  try {
-    pollButtons_();
-  } catch (e) {
-    log_('ERROR', 'Telegram: кнопки', String((e && e.stack) || e));
-  }
+  return { total: total, ms: ms };
 }
 
 /** Ручний запуск (і старі тригери до setup()) — те саме, що minuteTick. */
@@ -278,11 +318,12 @@ function pollTelegram() {
 }
 
 /** Читання кнопок «Беру»/«Спам» (getUpdates). */
-function pollButtons_() {
+function pollButtons_(open) {
   if (!tgButtonsOn_()) return;
   // Поза робочим часом — раз на 10 хв (економія квоти тригерів, ~90 хв/добу на безкоштовному акаунті).
   const now = new Date();
-  if (!isOpenAt_(now) && kyivParts_(now).min % 10 !== 0) return;
+  if (open === undefined) open = isOpenAt_(now, scheduleCached_());
+  if (!open && kyivParts_(now).min % 10 !== 0) return;
   // Без глобального блокування (воно потрібне записам заявок): від накладання запусків — позначка в кеші,
   // від повторної обробки — offset і кеш update_id у processUpdate_().
   const cache = CacheService.getScriptCache();
