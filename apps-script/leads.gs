@@ -93,22 +93,22 @@ function handleLead_(b) {
     }
     lap('папка', t);
   }
-  // Рядок не записався й після повтору — заявку не губимо:
-  // повні дані йдуть у Telegram з позначкою «не записано», клієнт отримує номер.
+  // Заявка — у Script Properties (черга), не в таблицю: так одночасні заявки не чекають одна на одну.
+  // Не записалась і після повтору — не губимо: повні дані йдуть у Telegram з позначкою «не записано».
   t = Date.now();
   let saved = true;
   try {
-    appendInbox_(lead);
+    stashLead_(lead, ms);
   } catch (e) {
     saved = false;
     lead.notSaved = true;
-    logLocked_(
+    log_(
       'ERROR',
       'Запис заявки',
-      lead.id + ': ⚠️ не записано у «Вхідні»: ' + e + ' — надсилаю в Telegram з позначкою «не записано»',
+      lead.id + ': ⚠️ не записано в чергу: ' + e + ' — надсилаю в Telegram з позначкою «не записано»',
     );
   }
-  lap('Вхідні', t);
+  lap('черга', t);
   if (folder) {
     t = Date.now();
     photos.forEach(function (p) {
@@ -135,23 +135,13 @@ function handleLead_(b) {
   lap('Telegram', t);
   lap('разом', tStart);
 
-  logLocked_(
-    'INFO',
-    'Нова заявка',
-    lead.id +
-      ' · ' +
-      lead.groupName +
-      ' · ' +
-      maskPhone_(phone) +
-      ' · фото ' +
-      photos.length +
-      ' · с: ' +
-      Object.keys(ms)
-        .map(function (k) {
-          return k + ' ' + ms[k];
-        })
-        .join(', '),
-  );
+  // Повний час кроків — у ту саму чергу: рядок «Нова заявка» в «Журнал» пише перенесення (без запису в таблицю тут).
+  if (saved)
+    try {
+      stashLead_(lead, ms);
+    } catch (e) {
+      /* заявка вже в черзі; бракуватиме лише часу Telegram у «Журналі» */
+    }
   const res = { ok: true, id: lead.id };
   if (sub) cache.put(sub, JSON.stringify(res), 1800);
   return res;

@@ -429,6 +429,7 @@ export function makeEnv({ props = {}, fetchHandler, order = 'alpha', locale = 'e
         setProperty: (k, v) => propStore.set(k, String(v)),
         deleteProperty: (k) => propStore.delete(k),
         getProperties: () => Object.fromEntries(propStore),
+        getKeys: () => [...propStore.keys()],
       }),
     },
     CacheService: {

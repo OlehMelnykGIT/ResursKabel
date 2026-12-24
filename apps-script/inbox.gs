@@ -1,19 +1,22 @@
 /**
- * inbox.gs — прихований аркуш «Вхідні» між сайтом і «Заявками».
+ * inbox.gs — шлях заявки з сайту в «Заявки».
  *
- * Сайт (handleLead_) лише дописує сирий рядок у «Вхідні» (appendRow під коротким блокуванням скрипту — див.
- * appendInbox_), тож на відповідь сайту не впливає, що робиться в «Заявках» (сортування, фільтри, редагування). syncInbox_() під блокуванням документа переносить нові рядки пакетом
- * у кінець «Заявок» / «Обладнання» і позначає їх у «Вхідних».
+ * 1) Сайт (handleLead_) кладе заявку окремим ключем у Script Properties (`IN_<номер>`, stashLead_). Записи з різними
+ *    ключами не затирають один одного й не чекають на таблицю: у запиті сайту немає жодного запису в таблицю.
+ *    (Одночасні appendRow у таблицю затирали рядки — 24.12 15:04, 9 із 17; під блокуванням — черга до 50 с, 24.12 15:20.)
+ * 2) syncInboxLocked_() під блокуванням документа спершу переносить ці ключі пакетом у прихований аркуш «Вхідні»
+ *    (drainStash_, разом із рядками «Нова заявка» в «Журнал»), потім — нові рядки «Вхідних» у кінець «Заявок» / «Обладнання».
  *
- * Коли переноситься: тригер syncInbox щохвилини; на початку pollTelegram; у handleCallback_ («Беру» на свіжу
- * заявку); перед повтором Telegram; з меню «Ресурс Кабель → Оновити заявки зараз».
- * Перенесення повторюване: заявка, що вже є в «Заявках», лише позначається «перенесено» (без дубля).
+ * Коли: тригер minuteTick щохвилини; «Беру» на свіжу заявку; ?action=open; перед повтором Telegram; меню
+ * «Ресурс Кабель → Оновити заявки зараз». Обидва кроки повторювані: заявка, що вже є далі, лише позначається.
  */
 
 const INBOX_BATCH = 50; // заявок за один запуск
 const INBOX_STUCK_MIN = 5; // «нова» довше — сповіщення
-const INBOX_KEEP_DAYS = 30;
-const INBOX_TRIES = 3; // спроб перенести заявку з «помилкою»; далі — лише вручну з меню // перенесені рядки старші — видаляються (dailyMaintenance)
+const INBOX_KEEP_DAYS = 30; // перенесені рядки старші — видаляються (dailyMaintenance)
+const INBOX_TRIES = 3; // спроб перенести заявку з «помилкою»; далі — лише вручну з меню
+const STASH_PREFIX = 'IN_'; // ключі Script Properties із заявками, що ще не у «Вхідних»
+const STASH_MAX = 8500; // байтів на значення (межа Google — 9 КБ)
 // Поля заявки, що зберігаються в «Дані» (JSON). Байтів фото там немає — вони на Drive.
 const INBOX_FIELDS = [
   'kind',
@@ -93,16 +96,11 @@ function inboxSheet_() {
 
 /** Рядок «Вхідних» для заявки. */
 function inboxRow_(lead) {
-  const data = {};
-  INBOX_FIELDS.forEach(function (k) {
-    if (lead[k] !== undefined && lead[k] !== '' && lead[k] !== false) data[k] = lead[k];
-  });
-  data.created = lead.created.toISOString();
   return [
     lead.created,
     lead.id,
     lead.kind,
-    cellText_(JSON.stringify(data)),
+    cellText_(JSON.stringify(inboxJson_(lead))),
     lead.folderUrl || '',
     lead.photoCount || 0,
     INBOX_NEW,
@@ -112,41 +110,144 @@ function inboxRow_(lead) {
   ];
 }
 
+/** Дані заявки для «Вхідних» (JSON без байтів фото). */
+function inboxJson_(lead) {
+  const data = {};
+  INBOX_FIELDS.forEach(function (k) {
+    if (lead[k] !== undefined && lead[k] !== '' && lead[k] !== false) data[k] = lead[k];
+  });
+  data.created = lead.created.toISOString();
+  return data;
+}
+
 /**
- * Дописує заявку у «Вхідні» і перевіряє, що рядок на місці. Повертає номер рядка.
- * Лише під блокуванням скрипту і з flush() до його звільнення: одночасні appendRow з різних виконань
- * НЕ атомарні — у живому тесті 24.12 о 15:04 з 10 одночасних заявок у «Вхідних» лишилось 3 (рядки затирали одне одного).
- * Блокування скрипту, а не документа: документ тримають перенесення й setup(), а сюди заходять лише короткі кроки.
- * Невдало — ще одна спроба через 300 мс (без дубля, якщо перша насправді записала); знову невдало — виняток.
+ * Кладе заявку в Script Properties окремим ключем і перевіряє, що вона там. Без блокування й без таблиці.
+ * ms — час кроків для рядка «Нова заявка» в «Журналі» (його пише drainStash_). Невдало двічі — виняток.
  */
-function appendInbox_(lead) {
-  const row = inboxRow_(lead);
-  const sh = inboxSheet_();
-  const at = withLock_(function () {
-    let err = null;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        if (attempt > 1) {
-          Utilities.sleep(300);
-          const was = inboxRowsById_(lead.id);
-          if (was.length) return was[0].row; // перша спроба записала, хоч і повернула помилку
-        }
-        sh.appendRow(row);
-        SpreadsheetApp.flush();
-        const last = sh.getLastRow();
-        if (String(sh.getRange(last, IC.id).getValue()) === lead.id) return last;
-        const found = inboxRowsById_(lead.id);
-        if (found.length) return found[0].row;
-        throw new Error('після appendRow рядка з ' + lead.id + ' немає');
-      } catch (e) {
-        err = e;
-        console.error('appendInbox_ (спроба ' + attempt + '): ' + e);
+function stashLead_(lead, ms) {
+  const data = inboxJson_(lead);
+  if (ms) data.ms = ms;
+  let json = JSON.stringify(data);
+  // Межа значення — 9 КБ: довгий коментар (кирилиця — 2 байти на літеру) скорочуємо, решта завжди коротка.
+  while (Utilities.newBlob(json).getBytes().length > STASH_MAX && data.comment) {
+    data.comment = data.comment.slice(0, Math.floor(data.comment.length * 0.8)) + '…';
+    json = JSON.stringify(data);
+  }
+  const props = PropertiesService.getScriptProperties();
+  const key = STASH_PREFIX + lead.id;
+  let err = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      if (attempt > 1) Utilities.sleep(300);
+      props.setProperty(key, json);
+      if (props.getProperty(key) === json) {
+        CacheService.getScriptCache().put('inbox_dirty', '1', 600);
+        return true;
       }
+      err = new Error('після запису ключа ' + key + ' немає');
+    } catch (e) {
+      err = e;
     }
-    throw err;
-  }, 25000);
-  CacheService.getScriptCache().put('inbox_dirty', '1', 600);
-  return at;
+    console.error('stashLead_ (спроба ' + attempt + '): ' + err);
+  }
+  throw err;
+}
+
+/** Ключі заявок, що чекають перенесення у «Вхідні». */
+function stashKeys_() {
+  return PropertiesService.getScriptProperties()
+    .getKeys()
+    .filter(function (k) {
+      return k.indexOf(STASH_PREFIX) === 0;
+    });
+}
+
+/**
+ * Переносить заявки з Script Properties у «Вхідні» одним записом знизу, пише «Нова заявка» в «Журнал»
+ * і видаляє ключі. Викликати під withLock_(…, { flush: true }). Заявка, що вже є у «Вхідних», лише знімається з черги.
+ */
+function drainStash_(sh) {
+  const props = PropertiesService.getScriptProperties();
+  const all = props.getProperties();
+  const keys = Object.keys(all).filter(function (k) {
+    return k.indexOf(STASH_PREFIX) === 0;
+  });
+  if (!keys.length) return 0;
+  const have = {};
+  if (sh.getLastRow() > 1)
+    sh.getRange(2, IC.id, sh.getLastRow() - 1, 1)
+      .getValues()
+      .forEach(function (r) {
+        have[String(r[0])] = true;
+      });
+  const items = [];
+  const drop = [];
+  keys.forEach(function (k) {
+    let d;
+    try {
+      d = JSON.parse(all[k]);
+    } catch (e) {
+      log_('ERROR', 'Вхідні: черга', k + ': не вдалося прочитати — ключ лишено для перевірки');
+      return;
+    }
+    if (have[d.id]) return drop.push(k); // уже у «Вхідних» (попередній запуск упав до видалення ключа)
+    items.push({ key: k, d: d });
+  });
+  items.sort(function (a, b) {
+    return String(a.d.created) < String(b.d.created) ? -1 : 1;
+  });
+  if (items.length) {
+    const start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, items.length, INBOX_COLS.length).setValues(
+      items.map(function (x) {
+        const d = x.d;
+        const ms = d.ms;
+        delete d.ms;
+        x.ms = ms;
+        return [
+          new Date(d.created),
+          d.id,
+          d.kind,
+          cellText_(JSON.stringify(d)),
+          d.folderUrl || '',
+          d.photoCount || 0,
+          INBOX_NEW,
+          '',
+          '',
+          '',
+        ];
+      }),
+    );
+    SpreadsheetApp.flush();
+    const got = sh.getRange(start, IC.id, items.length, 1).getValues();
+    items.forEach(function (x, i) {
+      if (String(got[i][0]) !== x.d.id) return; // не записалось — ключ лишається, наступний запуск повторить
+      drop.push(x.key);
+      log_(
+        'INFO',
+        'Нова заявка',
+        x.d.id +
+          ' · ' +
+          (x.d.groupName || '') +
+          ' · ' +
+          maskPhone_(x.d.phone) +
+          ' · фото ' +
+          (x.d.photoCount || 0) +
+          (x.ms
+            ? ' · с: ' +
+              Object.keys(x.ms)
+                .map(function (k) {
+                  return k + ' ' + x.ms[k];
+                })
+                .join(', ')
+            : ''),
+      );
+    });
+  }
+  drop.forEach(function (k) {
+    props.deleteProperty(k);
+  });
+  return items.length;
 }
 
 /** Заявка з «Даних» рядка «Вхідних». */
@@ -196,7 +297,8 @@ function syncInbox_(opts) {
   opts = opts || {};
   const cache = CacheService.getScriptCache();
   // Порожній запуск — лише кеш. Але раз на 10 хв читаємо аркуш усе одно: кеш може зникнути.
-  if (!opts.force && !cache.get('inbox_dirty') && cache.get('inbox_seen')) return { skipped: true };
+  if (!opts.force && !cache.get('inbox_dirty') && cache.get('inbox_seen') && !stashKeys_().length)
+    return { skipped: true };
   const res = withLock_(
     function () {
       return syncInboxLocked_(opts);
@@ -216,12 +318,13 @@ function syncInbox_(opts) {
 function syncInboxLocked_(opts) {
   opts = opts || {};
   const out = { moved: 0, already: 0, dups: 0, errors: [], stuck: [], left: 0 };
-  const sh = ss_().getSheetByName(SH.INBOX);
-  if (!sh) return out;
   const cache = CacheService.getScriptCache();
-  // Знімаємо позначку до читання: заявка, дописана після читання, поставить її знову.
+  // Знімаємо позначку до читання: заявка, що прийде після читання, поставить її знову.
   cache.remove('inbox_dirty');
   cache.put('inbox_seen', '1', 600);
+  const sh = stashKeys_().length ? inboxSheet_() : ss_().getSheetByName(SH.INBOX);
+  if (!sh) return out;
+  out.queued = drainStash_(sh);
   const last = sh.getLastRow();
   // Рядки до INBOX_FROM усі перенесені — не читаємо їх щоразу.
   let from = Math.max(2, Number(prop_('INBOX_FROM', '2')) || 2);

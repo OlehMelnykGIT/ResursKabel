@@ -455,21 +455,6 @@ function log_(level, event, details) {
   }
 }
 
-/**
- * Запис у «Журнал» з приймання заявки — під коротким блокуванням: одночасні appendRow з різних виконань затирають
- * один одного (24.12: зникли рядки «Нова заявка» тих самих заявок, що й у «Вхідних»). Блокування зайняте — пишемо без нього.
- */
-function logLocked_(level, event, details) {
-  try {
-    withLock_(function () {
-      log_(level, event, details);
-      SpreadsheetApp.flush();
-    }, 5000);
-  } catch (e) {
-    log_(level, event, details);
-  }
-}
-
 /** Видаляє з «Журналу» записи, старші за 90 днів. */
 function cleanupLog_() {
   const sh = ss_().getSheetByName(SH.LOG);
