@@ -1182,7 +1182,18 @@ test('GET status&id: лише з ключем і лише про [SMOKE]; пор
 // ---------- «Вхідні»: сайт пише лише сюди, syncInbox_() переносить у «Заявки» ----------
 
 /** Черга заявок (Script Properties) → «Вхідні», без перенесення в «Заявки». */
-const drain = (e) => e.gs.withLock_(() => e.gs.drainStash_(e.gs.inboxSheet_()), { flush: true });
+const drain = (e) =>
+  e.gs.withLock_(
+    () => {
+      const sh = e.gs.inboxSheet_();
+      const stash = e.gs.readStash_(sh);
+      e.gs.logRows_(stash.log, e.gs.logStart_(stash.log.length));
+      e.gs.writeStash_(sh, stash);
+      e.gs.checkStash_(sh, stash);
+      e.gs.dropStash_(stash);
+    },
+    { flush: true },
+  );
 const stashed = (e) => [...e.propStore.keys()].filter((k) => k.startsWith('IN_'));
 /** Рядки «Вхідних» (спершу забирає чергу — як перший крок перенесення). */
 const inboxRows = (e, { noDrain = false } = {}) => (
@@ -2022,4 +2033,151 @@ test('«помилка» повторюється не раніше ніж че�
   e.ctx.writeLeadBatch_ = write;
   assert.equal(e.gs.syncInbox_().moved, 1);
   assert.equal(inboxRows(e, { noDrain: true })[0].state, 'перенесено');
+});
+
+/** Лічить перерахунки: flush() або читання таблиці, коли є незавершені записи. onOp / onDone — до і після операції. */
+function countRecalcs(e, onOp = () => {}, onDone = () => {}) {
+  const c = { recalcs: 0, dirty: false };
+  const read = () => {
+    if (c.dirty) c.recalcs++;
+    c.dirty = false;
+  };
+  for (const sh of e.sheets.values()) {
+    for (const k of ['getLastRow', 'getMaxRows']) {
+      const f = sh[k].bind(sh);
+      sh[k] = () => (onOp(sh.name + '.' + k), read(), f());
+    }
+    const append = sh.appendRow.bind(sh);
+    const lastRow = Object.getPrototypeOf(sh).getLastRow;
+    sh.appendRow = (v) => {
+      onOp(sh.name + '.appendRow');
+      const keep = sh.getLastRow;
+      sh.getLastRow = lastRow;
+      append(v);
+      sh.getLastRow = keep;
+      c.dirty = true;
+    };
+    const getRange = sh.getRange.bind(sh);
+    sh.getRange = (...a) =>
+      new Proxy(getRange(...a), {
+        get: (t, k) => {
+          if (/^set(Value|Formula)/.test(String(k)))
+            return (...x) => (
+              onOp(sh.name + '.' + k),
+              (c.dirty = true),
+              t[k](...x),
+              onDone(sh.name + '.' + k)
+            );
+          if (/^get(Value|Formula|DisplayValue)/.test(String(k)))
+            return () => (onOp(sh.name + '.' + k), read(), t[k]());
+          return t[k];
+        },
+      });
+  }
+  e.ctx.SpreadsheetApp.flush = () => (onOp('flush'), read(), onDone('flush'));
+  return c;
+}
+
+test('перенесення 17 заявок: 2 перерахунки таблиці, один getProperties(), час кожного підкроку', () => {
+  const e = env();
+  many(14).forEach((b) => postRaw(e, b)); // ліміт справжніх — 15 за 10 хв
+  many(3, { smoke: true }).forEach((b, i) =>
+    postRaw(e, { ...b, phone: '06755500' + i + '0', submissionId: 'sm-' + i + '-abcdef' }),
+  );
+  assert.equal(stashed(e).length, 17);
+  const props = e.ctx.PropertiesService.getScriptProperties();
+  const calls = { getProperties: 0, deleteProperty: 0, setProperties: 0 };
+  e.ctx.PropertiesService.getScriptProperties = () => ({
+    ...props,
+    getProperties: () => (calls.getProperties++, props.getProperties()),
+    deleteProperty: (k) => (calls.deleteProperty++, props.deleteProperty(k)),
+    setProperties: () => calls.setProperties++,
+  });
+  const c = countRecalcs(e);
+  const out = e.gs.syncInbox_();
+  assert.deepEqual([out.queued, out.moved], [17, 17]);
+  assert.equal(c.recalcs, 2, 'дані — один, позначки — другий');
+  assert.deepEqual(calls, { getProperties: 1, deleteProperty: 34, setProperties: 0 });
+  assert.deepEqual(Object.keys(out.ms), [
+    'аркуш',
+    'властивості',
+    'читання «Вхідних»',
+    'читання «Заявок»',
+    'запис у «Вхідні»',
+    '«Журнал»',
+    'запис у «Заявки» + перерахунок',
+    'перевірка',
+    'позначки + перерахунок',
+    'завислі',
+    'видалення ключів (34)',
+    'разом',
+  ]);
+});
+
+test('збій на будь-якій операції перенесення: наступні запуски доносять усі заявки рівно по одному разу', () => {
+  const body = () => [
+    ...many(3),
+    lead({ phone: '0675550001', group: 'obladnannya', product: 'Преси', submissionId: 'eq-1-abcdef' }),
+  ];
+  // before — операція не виконалась; after — виконалась, але повернула помилку; kill — далі не працює нічого
+  const run = (failAt, mode = 'before') => {
+    const e = env();
+    const ids = body().map((b) => postRaw(e, b).id);
+    let n = 0;
+    let armed = true;
+    const op = (name) => {
+      if (!armed) return;
+      n++;
+      if (mode === 'kill' ? failAt && n >= failAt : mode === 'before' && n === failAt)
+        throw new Error('збій: ' + name);
+    };
+    const done = (name) => {
+      if (armed && mode === 'after' && n === failAt) throw new Error('збій після: ' + name);
+    };
+    countRecalcs(e, op, done);
+    const props = e.ctx.PropertiesService.getScriptProperties();
+    e.ctx.PropertiesService.getScriptProperties = () => ({
+      ...props,
+      getProperties: () => (op('getProperties'), props.getProperties()),
+      deleteProperty: (k) => (op('deleteProperty'), props.deleteProperty(k), done('deleteProperty')),
+    });
+    try {
+      sync(e);
+    } catch {
+      /* тригер пише ERROR; заявки лишаються в черзі */
+    }
+    armed = false;
+    const total = n;
+    for (let i = 0; i < 2; i++) {
+      ageErrors(e);
+      sync(e);
+    }
+    const label = 'збій (' + mode + ') на операції ' + failAt;
+    assert.deepEqual([...idsIn(e, 'Заявки'), ...idsIn(e, 'Обладнання')].sort(), [...ids].sort(), label);
+    const rows = inboxRows(e, { noDrain: true });
+    assert.deepEqual(rows.map((r) => r.id).sort(), [...ids].sort(), label + ': «Вхідні»');
+    assert.ok(
+      rows.every((r) => r.state === 'перенесено'),
+      label + ': ' + JSON.stringify(rows.map((r) => [r.id, r.state, r.error])),
+    );
+    assert.deepEqual(stashed(e), [], label + ': черга');
+    return total;
+  };
+  const total = run(0);
+  assert.ok(total > 30, 'операцій: ' + total);
+  for (const mode of ['before', 'after', 'kill']) for (let k = 1; k <= total; k++) run(k, mode);
+});
+
+test('«Вхідні» не записались → виняток, ключі лишаються, позначок немає; наступний запуск доносить', () => {
+  const e = env();
+  const ids = many(2).map((b) => postRaw(e, b).id);
+  const write = e.ctx.writeStash_;
+  e.ctx.writeStash_ = () => {}; // «тихо» не записалось
+  assert.throws(() => sync(e), /не записалось у «Вхідні»/);
+  assert.equal(stashed(e).length, 2);
+  assert.equal(e.sheets.get('Вхідні').getLastRow(), 1, 'жодних позначок у порожніх рядках');
+  e.ctx.writeStash_ = write;
+  assert.equal(sync(e).already, 2, 'у «Заявках» вони вже є — без дублів');
+  assert.deepEqual(idsIn(e, 'Заявки').sort(), [...ids].sort());
+  assert.deepEqual(stashed(e), []);
 });

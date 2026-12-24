@@ -536,19 +536,16 @@ function log_(level, event, details) {
 /**
  * Кілька рядків у «Журнал» одним записом. appendRow на кожен рядок займає ~2,5 с (перерахунок таблиці):
  * 17 заявок з живого тесту 24.12 перенесення писало 60 с. Викликати під блокуванням документа.
+ * start — рядок із logStart_(), узятий до інших записів: тут уже нічого не читаємо (читання після запису — перерахунок).
  */
-function logRows_(rows) {
+function logRows_(rows, start) {
   if (!rows.length) return;
   rows.forEach(function (r) {
     console.log('[' + r[1] + '] ' + r[2] + ': ' + r[3]);
   });
   try {
     const sh = ss_().getSheetByName(SH.LOG);
-    if (!sh) return;
-    const start = sh.getLastRow() + 1;
-    // setValues за межею аркуша — помилка (appendRow додавав рядки сам): спершу запас рядків
-    if (sh.getMaxRows() < start + rows.length - 1)
-      sh.insertRowsAfter(sh.getMaxRows(), start + rows.length - 1 - sh.getMaxRows() + 100);
+    if (!sh || !start) return;
     sh.getRange(start, 1, rows.length, 4).setValues(
       rows.map(function (r) {
         return [r[0], r[1], r[2], String(r[3]).slice(0, 5000)];
@@ -556,6 +553,22 @@ function logRows_(rows) {
     );
   } catch (e) {
     console.error('logRows_ failed: ' + e);
+  }
+}
+
+/** Перший вільний рядок «Журналу» для n записів (0 — немає аркуша). Бракує рядків — додає із запасом. */
+function logStart_(n) {
+  try {
+    const sh = ss_().getSheetByName(SH.LOG);
+    if (!sh) return 0;
+    const start = sh.getLastRow() + 1;
+    // setValues за межею аркуша — помилка (appendRow додавав рядки сам)
+    if (sh.getMaxRows() < start + n - 1)
+      sh.insertRowsAfter(sh.getMaxRows(), start + n - 1 - sh.getMaxRows() + 100);
+    return start;
+  } catch (e) {
+    console.error('logStart_ failed: ' + e);
+    return 0;
   }
 }
 

@@ -5,7 +5,10 @@
  *    ключами не затирають один одного й не чекають на таблицю: у запиті сайту немає жодного запису в таблицю.
  *    (Одночасні appendRow у таблицю затирали рядки — 24.12 15:04, 9 із 17; під блокуванням — черга до 50 с, 24.12 15:20.)
  * 2) syncInboxLocked_() під блокуванням документа спершу переносить ці ключі пакетом у прихований аркуш «Вхідні»
- *    (drainStash_, разом із рядками «Нова заявка» в «Журнал»), потім — нові рядки «Вхідних» у кінець «Заявок» / «Обладнання».
+ *    (разом із рядками «Нова заявка» в «Журнал»), і в тому ж запуску — у кінець «Заявок» / «Обладнання».
+ *    Порядок — для швидкості: усі читання → усі записи → один flush() → перевірка → позначки → видалення ключів.
+ *    Читання після запису змушує таблицю перерахуватись (секунди), тож між записами не читаємо.
+ *    Ключ видаляється останнім: збій на будь-якому кроці виправляє наступний запуск.
  *
  * Коли: тригер minuteTick щохвилини; «Беру» на свіжу заявку; ?action=open; перед повтором Telegram; меню
  * «Ресурс Кабель → Оновити заявки зараз». Обидва кроки повторювані: заявка, що вже є далі, лише позначається.
@@ -127,7 +130,7 @@ function inboxJson_(lead) {
 
 /**
  * Кладе заявку в Script Properties окремим ключем і перевіряє, що вона там. Без блокування й без таблиці.
- * ms — час кроків для рядка «Нова заявка» в «Журналі» (його пише drainStash_). Невдало двічі — виняток.
+ * ms — час кроків для рядка «Нова заявка» в «Журналі» (його пише перенесення). Невдало двічі — виняток.
  */
 function stashLead_(lead) {
   const data = inboxJson_(lead);
@@ -167,32 +170,32 @@ function stashKeys_() {
 }
 
 /**
- * Переносить заявки з Script Properties у «Вхідні» одним записом знизу, пише «Нова заявка» в «Журнал»
- * і видаляє ключі. Викликати під withLock_(…, { flush: true }). Заявка, що вже є у «Вхідних», лише знімається з черги.
+ * Черга зі Script Properties — одним getProperties(). Нічого не пише. Викликати під блокуванням документа.
+ * { items: [{key, id, row}] — нові рядки «Вхідних», drop — ключі до видалення, log — рядки «Журналу», last, bytes }.
+ * Заявка, що вже є у «Вхідних» (попередній запуск упав до видалення ключа), лише знімається з черги.
  */
-function drainStash_(sh, stats) {
-  stats = stats || {};
-  const props = PropertiesService.getScriptProperties();
-  const all = props.getProperties();
+function readStash_(sh, lap) {
+  const all = PropertiesService.getScriptProperties().getProperties();
+  // Розмір сховища — для попередження (межа Google — 500 КБ на всі властивості)
+  const out = {
+    items: [],
+    drop: [],
+    log: [],
+    bytes: Utilities.newBlob(JSON.stringify(all)).getBytes().length,
+  };
+  if (lap) lap('властивості');
+  out.last = Math.max(1, sh.getLastRow());
   const keys = Object.keys(all).filter(function (k) {
     return k.indexOf(STASH_PREFIX) === 0;
   });
-  const msKeys = Object.keys(all).filter(function (k) {
-    return k.indexOf(MS_PREFIX) === 0;
-  });
-  // Розмір сховища — для попередження (межа Google — 500 КБ на всі властивості)
-  stats.bytes = Utilities.newBlob(JSON.stringify(all)).getBytes().length;
-  stats.queued = keys.length;
-  if (!keys.length && !msKeys.length) return 0;
   const have = {};
-  if (sh.getLastRow() > 1)
-    sh.getRange(2, IC.id, sh.getLastRow() - 1, 1)
+  if (keys.length && out.last > 1)
+    sh.getRange(2, IC.id, out.last - 1, 1)
       .getValues()
       .forEach(function (r) {
         have[String(r[0])] = true;
       });
-  const items = [];
-  const drop = [];
+  const fresh = [];
   keys.forEach(function (k) {
     let d;
     try {
@@ -201,51 +204,88 @@ function drainStash_(sh, stats) {
       log_('ERROR', 'Вхідні: черга', k + ': не вдалося прочитати — ключ лишено для перевірки');
       return;
     }
-    if (have[d.id]) return drop.push(k); // уже у «Вхідних» (попередній запуск упав до видалення ключа)
-    items.push({ key: k, d: d });
+    if (have[d.id]) out.drop.push(k);
+    else fresh.push({ key: k, d: d });
   });
-  items.sort(function (a, b) {
+  fresh.sort(function (a, b) {
     return String(a.d.created) < String(b.d.created) ? -1 : 1;
   });
-  if (items.length) {
-    const start = sh.getLastRow() + 1;
-    // setValues за межею аркуша — помилка (appendRow додавав рядки сам): спершу запас рядків
-    ensureMinRows_(sh, start + items.length - 1 + 100);
-    sh.getRange(start, 1, items.length, INBOX_COLS.length).setValues(
-      items.map(function (x) {
-        const d = x.d;
-        return [
-          new Date(d.created),
-          d.id,
-          d.kind,
-          cellText_(JSON.stringify(d)),
-          d.folderUrl || '',
-          d.photoCount || 0,
-          INBOX_NEW,
-          '',
-          '',
-          '',
-        ];
-      }),
+  out.items = fresh.map(function (x) {
+    const d = x.d;
+    return {
+      key: x.key,
+      id: d.id,
+      row: [
+        new Date(d.created),
+        d.id,
+        d.kind,
+        cellText_(JSON.stringify(d)),
+        d.folderUrl || '',
+        d.photoCount || 0,
+        INBOX_NEW,
+        '',
+        '',
+        '',
+      ],
+    };
+  });
+  // «Нова заявка» з часом кроків (MS_…)
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf(MS_PREFIX) !== 0) return;
+    out.log.push([new Date(), 'INFO', 'Нова заявка', maskPhones_(all[k])]);
+    out.drop.push(k);
+  });
+  return out;
+}
+
+/** Нові рядки «Вхідних» — одним setValues під останнім рядком. Без flush() і без читань після запису. */
+function writeStash_(sh, stash) {
+  if (!stash.items.length) return;
+  const start = stash.last + 1,
+    end = stash.last + stash.items.length;
+  // setValues за межею аркуша — помилка (appendRow додавав рядки сам): додаємо із запасом, лише коли бракує
+  if (sh.getMaxRows() < end) ensureMinRows_(sh, end + 100);
+  sh.getRange(start, 1, stash.items.length, INBOX_COLS.length).setValues(
+    stash.items.map(function (x) {
+      return x.row;
+    }),
+  );
+}
+
+/** Після flush(): чи всі нові рядки справді у «Вхідних». Ні — виняток: ключі лишаються, наступний запуск повторить. */
+function checkStash_(sh, stash) {
+  if (!stash.items.length) return;
+  const got = sh.getRange(stash.last + 1, IC.id, stash.items.length, 1).getValues();
+  const lost = stash.items.filter(function (x, i) {
+    return String(got[i][0]) !== x.id;
+  });
+  if (lost.length)
+    throw new Error(
+      'не записалось у «Вхідні»: ' +
+        lost
+          .map(function (x) {
+            return x.id;
+          })
+          .join(', ') +
+        ' — заявки лишились у черзі, наступний запуск повторить',
     );
-    SpreadsheetApp.flush();
-    const got = sh.getRange(start, IC.id, items.length, 1).getValues();
-    items.forEach(function (x, i) {
-      if (String(got[i][0]) === x.d.id) drop.push(x.key); // не записалось — ключ лишається, наступний запуск повторить
-    });
-  }
-  // «Нова заявка» з часом кроків (MS_…) — одним записом у «Журнал»
-  const logRows = msKeys.map(function (k) {
-    return [new Date(), 'INFO', 'Нова заявка', maskPhones_(all[k])];
-  });
-  logRows_(logRows);
-  msKeys.forEach(function (k) {
-    drop.push(k);
-  });
-  drop.forEach(function (k) {
+}
+
+/**
+ * Видаляє перенесені ключі — по одному: setProperties(…, true) стер би заявки, що прийшли під час перенесення.
+ * Викликати лише після checkStash_(). Повертає кількість.
+ */
+function dropStash_(stash) {
+  const props = PropertiesService.getScriptProperties();
+  const keys = stash.drop.concat(
+    stash.items.map(function (x) {
+      return x.key;
+    }),
+  );
+  keys.forEach(function (k) {
     props.deleteProperty(k);
   });
-  return items.length;
+  return keys.length;
 }
 
 /** Заявка з «Даних» рядка «Вхідних». */
@@ -358,18 +398,22 @@ function syncInboxLocked_(opts) {
   const sh = q.inbox ? inboxSheet_() : ss_().getSheetByName(SH.INBOX);
   if (!sh) return out;
   lap('аркуш');
-  const stats = {};
-  out.queued = drainStash_(sh, stats);
-  out.bytes = stats.bytes || 0;
-  lap('черга→Вхідні');
-  const last = sh.getLastRow();
+  const stash = readStash_(sh, lap);
+  out.queued = stash.items.length;
+  out.bytes = stash.bytes;
+  const last = stash.last;
   // Рядки до INBOX_FROM усі перенесені — не читаємо їх щоразу.
   let from = Math.max(2, Number(prop_('INBOX_FROM', '2')) || 2);
   if (from > last + 1) from = 2; // рядки видалили вручну — читаємо все заново (повтор безпечний)
-  if (from > last) return out;
-  const n = INBOX_COLS.length;
-  const vals = sh.getRange(from, 1, last - from + 1, n).getValues();
-  lap('читання');
+  // Рядки аркуша від INBOX_FROM і одразу за ними — нові з черги (їх ще не записано; рядок аркуша = from + індекс)
+  const vals = (
+    from > last ? [] : sh.getRange(from, 1, last - from + 1, INBOX_COLS.length).getValues()
+  ).concat(
+    stash.items.map(function (x) {
+      return x.row;
+    }),
+  );
+  lap('читання «Вхідних»');
   const st = vals.map(function (r) {
     return [r[IC.state - 1], r[IC.movedAt - 1], r[IC.row - 1], r[IC.error - 1]];
   });
@@ -429,6 +473,13 @@ function syncInboxLocked_(opts) {
     todo.push({ i: i, lead: lead });
   });
 
+  // Куди писати — з'ясовуємо до першого запису
+  const plans = [];
+  const failBatch = function (p, e) {
+    p.batch.forEach(function (x) {
+      fail(x.i, x.lead.id, 'запис у «' + p.name + '»: ' + e.message);
+    });
+  };
   [
     ['RK', SH.LEADS, LEAD_COLS],
     ['EQ', SH.EQUIP, EQ_COLS],
@@ -451,36 +502,63 @@ function syncInboxLocked_(opts) {
       } else batch.push(x);
     });
     if (!batch.length) return;
-    let start = 0;
+    const plan = { name: t[1], sheet: target, cols: t[2], batch: batch, start: 0 };
     try {
-      start = writeLeadBatch_(
-        target,
-        t[2],
-        batch.map(function (x) {
-          return x.lead;
-        }),
-      );
-      const got = target.getRange(start, 1, batch.length, 1).getValues();
-      batch.forEach(function (x, k) {
-        if (String(got[k][0]) === x.lead.id) {
-          mark(x.i, INBOX_DONE, start + k);
-          out.moved++;
-        } else {
-          fail(
-            x.i,
-            x.lead.id,
-            'після запису в рядку ' + (start + k) + ' «' + t[1] + '» інший номер: «' + got[k][0] + '»',
-          );
-        }
-      });
+      plan.start = freeBlock_(target, t[2], batch.length);
+      plans.push(plan);
     } catch (e) {
-      batch.forEach(function (x) {
-        fail(x.i, x.lead.id, 'запис у «' + t[1] + '»: ' + e.message);
-      });
+      failBatch(plan, e);
     }
   });
+  lap('читання «Заявок»');
 
-  lap('запис у «Заявки»');
+  // Записи поспіль: «Вхідні» → «Журнал» → «Заявки». flush() — у writeLeadBatch_ (один на всі записи вище)
+  const logAt = stash.log.length ? logStart_(stash.log.length) : 0;
+  writeStash_(sh, stash);
+  lap('запис у «Вхідні»');
+  logRows_(stash.log, logAt);
+  lap('«Журнал»');
+  const written = plans.filter(function (p) {
+    try {
+      writeLeadBatch_(
+        p.sheet,
+        p.cols,
+        p.batch.map(function (x) {
+          return x.lead;
+        }),
+        p.start,
+      );
+      return true;
+    } catch (e) {
+      failBatch(p, e);
+      return false;
+    }
+  });
+  if (!plans.length && (stash.items.length || stash.log.length)) SpreadsheetApp.flush();
+  lap('запис у «Заявки» + перерахунок');
+
+  checkStash_(sh, stash); // ні — виняток: позначок не ставимо, ключів не видаляємо
+  written.forEach(function (p) {
+    let got;
+    try {
+      got = p.sheet.getRange(p.start, 1, p.batch.length, 1).getValues();
+    } catch (e) {
+      return failBatch(p, e);
+    }
+    p.batch.forEach(function (x, k) {
+      if (String(got[k][0]) === x.lead.id) {
+        mark(x.i, INBOX_DONE, p.start + k);
+        out.moved++;
+      } else {
+        fail(
+          x.i,
+          x.lead.id,
+          'після запису в рядку ' + (p.start + k) + ' «' + p.name + '» інший номер: «' + got[k][0] + '»',
+        );
+      }
+    });
+  });
+  lap('перевірка');
   dups.forEach(function (d) {
     mark(d.i, INBOX_DONE, st[d.first][2], 'дубль у «Вхідних» (перший — рядок ' + (from + d.first) + ')');
     out.dups++;
@@ -501,8 +579,9 @@ function syncInboxLocked_(opts) {
     const lo = Math.min.apply(null, touched),
       hi = Math.max.apply(null, touched);
     sh.getRange(from + lo, IC.state, hi - lo + 1, 4).setValues(st.slice(lo, hi + 1));
+    SpreadsheetApp.flush(); // до видалення ключів
   }
-  lap('позначки');
+  lap('позначки + перерахунок');
   // Наступний запуск читає з першого неперенесеного рядка.
   let k = 0;
   while (k < st.length && st[k][0] === INBOX_DONE) k++;
@@ -550,6 +629,8 @@ function syncInboxLocked_(opts) {
   if (next) cache.put('inbox_retry_at', String(next), 21600);
   else cache.remove('inbox_retry_at');
   lap('завислі');
+  const dropped = dropStash_(stash);
+  lap('видалення ключів (' + dropped + ')');
   if (out.moved || out.errors.length)
     console.log('syncInbox: перенесено ' + out.moved + ', помилок ' + out.errors.length);
   return out;
@@ -617,16 +698,16 @@ function leadRowValues_(lead, cols) {
 }
 
 /**
- * Пише пакет заявок у кінець аркуша (перші n вільних рядків поспіль) і робить flush().
+ * Пише пакет заявок у рядки від start (його заздалегідь дає freeBlock_) і робить flush(). Без читань: перед викликом
+ * уже є незавершені записи у «Вхідні» і «Журнал», а читання змусило б таблицю перерахуватись зайвий раз.
  * «Час відповіді» (Q у «Заявках») — ARRAYFORMULA із заголовка: будь-яке значення там дає #REF!, тож Q пропускаємо.
  * Повертає номер першого рядка.
  */
-function writeLeadBatch_(sh, cols, leads) {
+function writeLeadBatch_(sh, cols, leads, start) {
   const isEq = cols === EQ_COLS;
   const rows = leads.map(function (l) {
     return leadRowValues_(l, cols);
   });
-  const start = freeBlock_(sh, cols, rows.length);
   const q = isEq ? -1 : LC.respMin - 1;
   if (q < 0) sh.getRange(start, 1, rows.length, cols.length).setValues(rows);
   else {
