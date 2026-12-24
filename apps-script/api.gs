@@ -169,6 +169,14 @@ function smokeLeadStatus_(p) {
       return false;
     }
   });
+  // Ще в черзі (Script Properties), до «Вхідних»
+  const queued = valid ? prop_(STASH_PREFIX + id) : null;
+  if (queued)
+    try {
+      if (JSON.parse(queued).smoke === true) inbox.push({ state: 'у черзі' });
+    } catch (e) {
+      /* не SMOKE або зіпсований — як неіснуючий */
+    }
   const blank = blankRows_(sh, LEAD_COLS);
   return {
     ok: true,

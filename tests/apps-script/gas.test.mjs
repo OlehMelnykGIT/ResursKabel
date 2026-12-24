@@ -744,38 +744,33 @@ test('smoke у повторі з черги: «🧪 SMOKE» і без кнопо
   assert.equal(msg.reply_markup, undefined);
 });
 
-test('рядок не записався у «Вхідні» й після повтору → заявка не губиться: Telegram «НЕ ЗАПИСАНО», клієнт отримує номер', () => {
+test('заявка не записалась у чергу й після повтору → не губиться: Telegram «НЕ ЗАПИСАНО», клієнт отримує номер', () => {
   const e = env();
-  const inbox = e.sheets.get('Вхідні');
-  const orig = inbox.appendRow.bind(inbox);
+  const props = e.ctx.PropertiesService.getScriptProperties();
   let tries = 0;
-  inbox.appendRow = () => {
-    tries++;
-    throw new Error('Service Spreadsheets timed out');
-  };
+  e.ctx.PropertiesService.getScriptProperties = () => ({
+    ...props,
+    setProperty: (k, v) => {
+      if (k.startsWith('IN_')) {
+        tries++;
+        throw new Error('Service invoked too many times');
+      }
+      return props.setProperty(k, v);
+    },
+  });
   const r = postRaw(e, lead());
   assert.equal(r.ok, true);
   assert.match(r.id, /^RK-/);
   assert.equal(tries, 2, 'одна повторна спроба');
-  assert.equal(inbox.getLastRow(), 1, 'рядка немає');
+  assert.deepEqual(stashed(e), [], 'у черзі немає');
   const msg = tgBody(tg(e, 'sendMessage').at(-1));
   assert.match(msg.text, /НЕ ЗАПИСАНО В ТАБЛИЦЮ/);
   assert.match(msg.text, /098 989 89 49|0989898949|989/);
   assert.ok(!JSON.stringify(msg.reply_markup).includes('take:'), 'без «Беру»: рядка немає');
-  assert.match(logText(e), /не записано у «Вхідні»/);
-  // І таблиця, і Telegram недоступні — чесна помилка, щоб клієнт подзвонив
+  assert.match(logText(e), /не записано в чергу/);
+  // І черга, і Telegram недоступні — чесна помилка, щоб клієнт подзвонив
   e.state.tgDown = true;
   assert.deepEqual(postRaw(e, lead({ phone: '0671112233' })), { ok: false, error: 'server' });
-  // Перша спроба впала, друга вдалася — звичайна заявка
-  e.state.tgDown = false;
-  let n = 0;
-  inbox.appendRow = (v) => {
-    if (!n++) throw new Error('timeout');
-    orig(v);
-  };
-  const ok = postRaw(e, lead({ phone: '0671112234' }));
-  assert.equal(inbox.getRange(2, 2).getValue(), ok.id);
-  assert.doesNotMatch(tgBody(tg(e, 'sendMessage').at(-1)).text, /НЕ ЗАПИСАНО/);
 });
 
 test('дашборд: «Спам» (і smoke) не рахується у зверненнях, типах клієнтів, джерелах і групах', () => {
@@ -1173,7 +1168,12 @@ test('GET status&id: лише з ключем і лише про [SMOKE]; пор
   });
   // ще у «Вхідних»
   const fresh = postRaw(e, lead({ smoke: true, phone: '0671112234' })).id;
-  assert.deepEqual([st({ id: fresh, key: KEY }).found, st({ id: fresh, key: KEY }).inbox], [false, ['нова']]);
+  assert.deepEqual(
+    [st({ id: fresh, key: KEY }).found, st({ id: fresh, key: KEY }).inbox],
+    [false, ['у черзі']],
+  );
+  drain(e);
+  assert.deepEqual(st({ id: fresh, key: KEY }).inbox, ['нова']);
   assert.deepEqual(st({ id: real, key: KEY }).inbox, [], 'і про справжні у «Вхідних» теж');
   assert.equal(st({ id: real, key: KEY }).found, false, 'про справжні заявки не розповідаємо');
   assert.equal(typeof st({}).open, 'boolean');
@@ -1181,13 +1181,19 @@ test('GET status&id: лише з ключем і лише про [SMOKE]; пор
 
 // ---------- «Вхідні»: сайт пише лише сюди, syncInbox_() переносить у «Заявки» ----------
 
-const inboxRows = (e) =>
+/** Черга заявок (Script Properties) → «Вхідні», без перенесення в «Заявки». */
+const drain = (e) => e.gs.withLock_(() => e.gs.drainStash_(e.gs.inboxSheet_()), { flush: true });
+const stashed = (e) => [...e.propStore.keys()].filter((k) => k.startsWith('IN_'));
+/** Рядки «Вхідних» (спершу забирає чергу — як перший крок перенесення). */
+const inboxRows = (e, { noDrain = false } = {}) => (
+  noDrain || drain(e),
   e.sheets
     .get('Вхідні')
     .getDataRange()
     .getValues()
     .slice(1)
-    .map((r) => ({ id: r[1], kind: r[2], data: r[3], state: r[6], row: r[8], error: r[9] }));
+    .map((r) => ({ id: r[1], kind: r[2], data: r[3], state: r[6], row: r[8], error: r[9] }))
+);
 const many = (n, over = {}) =>
   Array.from({ length: n }, (_, i) =>
     lead({ phone: '06733300' + String(i).padStart(2, '0'), submissionId: 'many-' + i + '-abcdef', ...over }),
@@ -1298,63 +1304,78 @@ test('мок: одночасні appendRow без блокування зати�
   assert.ok(inboxRows(e).length < 4, JSON.stringify(inboxRows(e)));
 });
 
-test('10 одночасних приймань: appendRow під блокуванням з flush → 10 у «Вхідних», після sync — 10 у «Заявках»', () => {
-  const e = racyInboxEnv();
+test('приймання не пише в таблицю взагалі: 10 заявок → 10 ключів у черзі; перенесення → «Вхідні», «Заявки», «Журнал»', () => {
+  const e = env();
+  const writes = [];
+  for (const sh of e.sheets.values()) {
+    const name = sh.getName();
+    const orig = { appendRow: sh.appendRow, getRange: sh.getRange };
+    sh.appendRow = (...a) => (e.inRequest && writes.push(name + '.appendRow'), orig.appendRow.apply(sh, a));
+    sh.getRange = (...a) => {
+      const r = orig.getRange.apply(sh, a);
+      return new Proxy(r, {
+        get: (t, k) =>
+          /^(set|clear|insert)/.test(String(k)) && e.inRequest
+            ? (...x) => (writes.push(name + '.' + String(k)), t[k](...x))
+            : t[k],
+      });
+    };
+  }
   const flushes = [];
-  e.ctx.SpreadsheetApp.flush = () => flushes.push(1);
-  const res = e.race(many(10));
+  e.ctx.SpreadsheetApp.flush = () => e.inRequest && flushes.push(1);
+  e.inRequest = true;
+  const res = many(10).map((b) => postRaw(e, b));
+  e.inRequest = false;
   assert.ok(
     res.every((r) => r.ok),
     JSON.stringify(res),
   );
+  assert.deepEqual(writes, [], 'жодного запису в таблицю з запиту сайту');
+  assert.deepEqual(flushes, [], 'і жодного flush()');
   const ids = res.map((r) => r.id);
-  assert.equal(new Set(ids).size, 10, 'номери унікальні');
+  assert.equal(new Set(ids).size, 10);
+  assert.deepEqual(stashed(e).sort(), ids.map((id) => 'IN_' + id).sort());
+  const out = e.gs.syncInbox_();
+  assert.deepEqual([out.queued, out.moved], [10, 10]);
+  assert.deepEqual(stashed(e), [], 'черга порожня');
   assert.deepEqual(
     inboxRows(e)
       .map((r) => r.id)
       .sort(),
     [...ids].sort(),
-    'жодна не затерта',
   );
-  assert.ok(flushes.length >= 10, 'flush() після кожного запису у «Вхідні»');
-  assert.doesNotMatch(logText(e), /не записано/);
-  for (const id of ids)
-    assert.match(logText(e), new RegExp('Нова заявка ' + id), 'рядок «Журналу» не затерто');
-  assert.deepEqual(idsIn(e, 'Заявки').filter(Boolean), [], 'до перенесення «Заявки» порожні');
-  assert.equal(e.gs.syncInbox_().moved, 10);
-  assert.deepEqual(
-    idsIn(e, 'Заявки'),
-    inboxRows(e).map((r) => r.id),
-    'кожна рівно один раз, без порожніх',
-  );
+  assert.deepEqual(idsIn(e, 'Заявки').sort(), [...ids].sort(), 'кожна рівно один раз');
+  for (const id of ids) assert.match(logText(e), new RegExp('Нова заявка ' + id + ' .* с: перевірки'));
 });
 
-test('запис у «Вхідні» перевіряється: рядок не з’явився → повтор; помилка після запису → без дубля', () => {
+test('черга: запис перевіряється (не з’явився → повтор); повторне перенесення не дублює; ключ без «Вхідних» не губиться', () => {
   const e = env();
-  const sh = e.sheets.get('Вхідні');
-  const orig = sh.appendRow.bind(sh);
+  const props = e.ctx.PropertiesService.getScriptProperties();
   let n = 0;
-  sh.appendRow = (v) => {
-    if (n++ === 0) return; // перший виклик «пройшов», але рядка немає
-    orig(v);
-  };
+  e.ctx.PropertiesService.getScriptProperties = () => ({
+    ...props,
+    setProperty: (k, v) => (k.startsWith('IN_') && n++ === 0 ? undefined : props.setProperty(k, v)),
+  });
   const a = postRaw(e, lead());
-  assert.equal(n, 2);
+  assert.ok(n >= 2, 'повтор після «тихої» невдачі');
+  assert.deepEqual(stashed(e), ['IN_' + a.id]);
+  e.ctx.PropertiesService.getScriptProperties = () => props;
+  // Перенесення впало після запису у «Вхідні», до видалення ключа → наступне не дублює
+  const del = props.deleteProperty;
+  props.deleteProperty = () => {
+    throw new Error('Service failed');
+  };
+  assert.throws(() => sync(e));
+  props.deleteProperty = del;
+  assert.deepEqual(stashed(e), ['IN_' + a.id], 'ключ лишився');
+  sync(e);
+  assert.deepEqual(stashed(e), []);
   assert.deepEqual(
     inboxRows(e).map((r) => r.id),
     [a.id],
+    'у «Вхідних» один раз',
   );
-  n = 0;
-  sh.appendRow = (v) => {
-    orig(v);
-    if (n++ === 0) throw new Error('Service timed out'); // записав, але повернув помилку
-  };
-  const b = postRaw(e, lead({ phone: '0671112299' }));
-  assert.equal(n, 1, 'другого appendRow не було');
-  assert.deepEqual(
-    inboxRows(e).map((r) => r.id),
-    [a.id, b.id],
-  );
+  assert.deepEqual(idsIn(e, 'Заявки'), [a.id]);
 });
 
 test('заявки, що прийшли під час перенесення, переносить наступний запуск (позначка inbox_dirty)', () => {
@@ -1481,6 +1502,7 @@ test('дубль у «Вхідних» (той самий номер двічі)
   const e = env();
   const inbox = e.sheets.get('Вхідні');
   const id = postRaw(e, lead()).id;
+  drain(e);
   inbox.appendRow(inbox.getRange(2, 1, 1, 10).getValues()[0]); // копія рядка, як після подвійного запису
   postRaw(e, lead({ phone: '0671112299' }));
   assert.deepEqual(
@@ -1600,7 +1622,7 @@ test('завислі: «нова» понад 5 хв (не вмістилась 
     );
     l.id = 'RK-2026-' + String(100 + i).padStart(4, '0');
     l.created = new Date(Date.now() - 6 * 60000);
-    e.gs.appendInbox_(l);
+    e.gs.stashLead_(l);
   }
   const alerts = () => tg(e, 'sendMessage').filter((f) => /ще не в таблиці/.test(tgBody(f).text));
   const a = sync(e);
@@ -1678,9 +1700,10 @@ test('чистка «Вхідних»: перенесені старші за 30
   assert.equal(idsIn(e, 'Заявки').length, 4);
 });
 
-test('«Вхідних» немає (setup() не запускали), блокування документа зайняте → заявка все одно у «Вхідних», без очікування', () => {
+test('«Вхідних» немає (setup() не запускали), блокування документа зайняте → заявка в черзі; перенесення створює аркуш', () => {
   const e = env();
   e.sheets.delete('Вхідні');
+  const doc = e.ctx.LockService.getDocumentLock;
   e.ctx.LockService.getDocumentLock = () => ({
     waitLock() {
       throw new Error('Lock timeout: another process was holding the lock for too long.');
@@ -1691,15 +1714,18 @@ test('«Вхідних» немає (setup() не запускали), блок�
   const a = postRaw(e, lead());
   const b = postRaw(e, lead({ phone: '0671112233' }));
   assert.ok(a.ok && b.ok);
-  const sh = e.sheets.get('Вхідні');
-  assert.ok(sh.isSheetHidden());
-  assert.equal(sh.getRange(1, 2).getValue(), '№');
+  assert.equal(e.sheets.get('Вхідні'), undefined, 'запит сайту аркуш не створює');
+  assert.deepEqual(stashed(e).sort(), ['IN_' + a.id, 'IN_' + b.id].sort());
+  assert.doesNotMatch(tgBody(tg(e, 'sendMessage').at(-1)).text, /НЕ ЗАПИСАНО/);
+  assert.equal(e.gs.syncInbox_().busy, true, 'перенесення чекає своєї черги');
+  e.ctx.LockService.getDocumentLock = doc;
+  assert.equal(sync(e).moved, 2);
+  assert.ok(e.sheets.get('Вхідні').isSheetHidden());
+  assert.equal(e.sheets.get('Вхідні').getRange(1, 2).getValue(), '№');
   assert.deepEqual(
     inboxRows(e).map((r) => r.id),
     [a.id, b.id],
   );
-  assert.doesNotMatch(logText(e), /не записано/);
-  assert.doesNotMatch(tgBody(tg(e, 'sendMessage').at(-1)).text, /НЕ ЗАПИСАНО/);
 });
 
 test('токен бота не потрапляє в «Журнал»: помилка UrlFetchApp з адресою', () => {
