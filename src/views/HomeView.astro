@@ -42,7 +42,6 @@ import { type ExSection, extractSections, isCtaSection, sentenceCase } from '~/l
 import { formatNumber, formatPrice, priceText } from '~/lib/price';
 import { cardPrice, homePrices } from '~/lib/prices';
 import { homeConfig } from '~/lib/home';
-import business from '../../content/business.json';
 import { SERVICE_ICONS } from '~/lib/icons';
 import { plainText } from '~/lib/sanitize';
 
@@ -105,23 +104,21 @@ const card = (slug: string) => {
     : undefined;
 };
 
-// Вибір аудиторії. Поки немає сторінки для регулярних поставок (блок 4) — форма з «Регулярно».
+// Вибір аудиторії
 const choices = [
   {
     icon: 'lucide:repeat',
     title: t('home.choiceRegular'),
     text: t('home.choiceRegularText'),
     cta: t('home.choiceRegularCta'),
-    href: `${localizePath('/contacts', lang)}#lead-form`,
-    attrs: { 'data-open-lead': '', 'data-lead-frequency': 'regular' },
+    href: localizePath('/postiyni-postachalnyky', lang),
   },
   {
     icon: 'lucide:factory',
     title: t('home.choiceBiz'),
-    text: business.invoicePayment === true ? t('home.bizTextInvoice') : t('home.bizText'),
+    text: t('home.bizText'),
     cta: t('home.bizCta'),
     href: localizePath('/dlya-biznesu', lang),
-    attrs: {},
   },
 ];
 const title = await titleFor('page:home', lang, text.title);
@@ -212,7 +209,6 @@ const title = await titleFor('page:home', lang, text.title);
                 <a
                   href={c.href}
                   class="after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-copper"
-                  {...c.attrs}
                 >
                   {c.title}
                 </a>

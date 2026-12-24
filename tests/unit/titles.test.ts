@@ -17,10 +17,11 @@ const brand = (s: string) => {
 };
 
 for (const lang of ['uk', 'ru'] as const) {
-  const ui = json<Record<'tolling' | 'business', { title: string }>>(`src/i18n/${lang}.json`);
+  const ui = json<Record<'tolling' | 'business' | 'suppliers', { title: string }>>(`src/i18n/${lang}.json`);
   const titles: [string, string][] = [
     ['tolling', brand(ui.tolling.title)],
     ['business', brand(ui.business.title)],
+    ['suppliers', brand(ui.suppliers.title)],
   ];
   for (const [kind, file] of [
     ['page', 'pages'],

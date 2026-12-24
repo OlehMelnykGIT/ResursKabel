@@ -1,0 +1,133 @@
+---
+/**
+ * «Постійним постачальникам» (/postiyni-postachalnyky): регулярні партії 50–300 кг.
+ * Умови — підтверджені власником 24.12.2026 (i18n → suppliers). Форма — з «Регулярно».
+ */
+import { Icon } from 'astro-icon/components';
+import Base from '~/layouts/Base.astro';
+import Hero from '~/components/Hero.astro';
+import SectionHead from '~/components/SectionHead.astro';
+import PricesUpdated from '~/components/PricesUpdated.astro';
+import MetalPriceLinks from '~/components/MetalPriceLinks.astro';
+import CtaBlock from '~/components/CtaBlock.astro';
+import type { Lang } from '~/i18n/utils';
+import { localizePath, useT } from '~/i18n/utils';
+import { getHero, getSite, primaryPhone, telHref } from '~/lib/data';
+import { breadcrumbList, serviceSchema } from '~/lib/schema';
+import { withBrand } from '~/lib/seo';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = useT(lang);
+const phone = primaryPhone(await getSite());
+const path = '/postiyni-postachalnyky';
+const hero = await getHero('pryiom-kabeliu');
+
+const crumbs = [
+  { name: t('nav.home'), href: localizePath('/', lang) },
+  { name: t('nav.suppliers'), href: localizePath(path, lang) },
+];
+const jsonLd = [
+  breadcrumbList(crumbs.map((c) => ({ name: c.name, path: c.href }))),
+  serviceSchema({
+    name: t('suppliers.h1'),
+    description: t('suppliers.description'),
+    path: localizePath(path, lang),
+    serviceType: t('suppliers.h1'),
+  }),
+];
+const terms = [
+  { icon: 'lucide:calendar-check', title: t('suppliers.fixTitle'), text: t('suppliers.fixText') },
+  { icon: 'lucide:trending-up', title: t('suppliers.bonusTitle'), text: t('suppliers.bonusText') },
+  { icon: 'lucide:timer', title: t('suppliers.queueTitle'), text: t('suppliers.queueText') },
+  { icon: 'lucide:banknote', title: t('suppliers.priceTitle'), text: t('suppliers.priceText') },
+];
+const how = [
+  { icon: 'lucide:package', title: t('suppliers.pickupTitle'), text: t('suppliers.pickupText') },
+  { icon: 'lucide:truck', title: t('suppliers.freeTitle'), text: t('suppliers.freeText') },
+  { icon: 'lucide:user-check', title: t('suppliers.docsTitle'), text: t('suppliers.docsText') },
+  { icon: 'lucide:cable', title: t('suppliers.cableTitle'), text: t('suppliers.cableText') },
+];
+const blocks = [
+  { id: 'sup-terms', title: t('suppliers.termsTitle'), items: terms, bg: 'bg-paper' },
+  { id: 'sup-how', title: t('suppliers.howTitle'), items: how, bg: 'bg-white' },
+];
+---
+
+<Base
+  lang={lang}
+  title={withBrand(t('suppliers.title'))}
+  description={t('suppliers.description')}
+  path={path}
+  jsonLd={jsonLd}
+>
+  <Hero
+    lang={lang}
+    title={t('suppliers.h1')}
+    eyebrow={t('suppliers.eyebrow')}
+    lead={t('suppliers.lead')}
+    image={hero?.image}
+    imageAlt={hero?.i18n[lang]?.image_alt || t('suppliers.h1')}
+    crumbs={crumbs}
+  >
+    <a href="#lead-form" class="btn btn-primary btn-lg">
+      <Icon name="lucide:file-text" class="size-5" aria-hidden="true" />
+      {t('suppliers.heroCta')}
+    </a>
+    <a href={telHref(phone)} class="btn btn-outline btn-lg">
+      <Icon name="lucide:phone" class="size-5" aria-hidden="true" />
+      {t('cta.call')}
+    </a>
+  </Hero>
+
+  {blocks.map((b) => (
+    <section class:list={['on-light section', b.bg]} aria-labelledby={b.id}>
+      <div class="container-site">
+        <SectionHead title={b.title} id={b.id} />
+        <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:mt-10 lg:grid-cols-4 lg:gap-5">
+          {b.items.map((x) => (
+            <li class="card p-6">
+              <Icon name={x.icon} class="size-7 text-copper-ink" aria-hidden="true" />
+              <h3 class="mt-4 text-xl">{x.title}</h3>
+              <p class="mt-2 text-steel-ink">{x.text}</p>
+            </li>
+          ))}
+        </ul>
+        {b.id === 'sup-how' && (
+          <a
+            href={localizePath('/dlya-biznesu', lang)}
+            class="link mt-6 inline-flex min-h-11 items-center gap-2"
+          >
+            {t('suppliers.businessLink')}
+            <Icon name="lucide:arrow-right" class="size-4 shrink-0" aria-hidden="true" />
+          </a>
+        )}
+      </div>
+    </section>
+  ))}
+
+  <section class="on-light section bg-paper" aria-labelledby="sup-prices">
+    <div class="container-site">
+      <SectionHead title={t('suppliers.pricesTitle')} lead={t('suppliers.pricesText')} id="sup-prices" />
+      <p class="mt-4 font-semibold text-graphite">
+        <PricesUpdated lang={lang} />
+      </p>
+      <MetalPriceLinks lang={lang} class="mt-6" />
+      <a href={localizePath('/price', lang)} class="btn btn-dark mt-6">
+        {t('cta.allPrice')}
+        <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
+      </a>
+    </div>
+  </section>
+
+  <CtaBlock
+    lang={lang}
+    uid="suppliers"
+    title={t('suppliers.ctaTitle')}
+    text={t('suppliers.formText')}
+    formTitle={t('suppliers.formTitle')}
+    frequency="regular"
+  />
+</Base>

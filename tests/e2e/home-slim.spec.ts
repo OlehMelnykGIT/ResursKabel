@@ -96,14 +96,16 @@ test.describe('Коротка головна', () => {
     }
   });
 
-  test('«Здаєте регулярно» → форма з «Регулярно», «Підприємство» вмикає тип «Компанія»', async ({ page }) => {
+  test('«Здаєте регулярно» → сторінка з формою «Регулярно»; «Підприємство» вмикає тип «Компанія»', async ({
+    page,
+  }) => {
     await page.goto('/');
     await acceptNecessary(page);
     await page.getByRole('link', { name: /Здаєте регулярно/ }).click();
-    const dialog = page.locator('#lead-dialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.locator('select[name=frequency]')).toHaveValue('regular');
-    await dialog.locator('select[name=frequency]').selectOption('company');
-    await expect(dialog.locator('input[name=clientType][value=company]')).toBeChecked();
+    await expect(page).toHaveURL(/\/postiyni-postachalnyky$/);
+    const form = page.locator('#lead-form form[data-lead-form]');
+    await expect(form.locator('select[name=frequency]')).toHaveValue('regular');
+    await form.locator('select[name=frequency]').selectOption('company');
+    await expect(form.locator('input[name=clientType][value=company]')).toBeChecked();
   });
 });

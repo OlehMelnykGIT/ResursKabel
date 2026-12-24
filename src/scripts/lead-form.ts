@@ -263,12 +263,14 @@ export function initLeadForm(form: HTMLFormElement): void {
   };
   form.querySelectorAll('input[name=clientType]').forEach((r) => r.addEventListener('change', syncCompany));
   // «Як часто здаєте?» → «Підприємство»: на кроці 2 одразу тип «Компанія» з полем назви
-  $<HTMLSelectElement>('select[name=frequency]')?.addEventListener('change', (e) => {
-    if ((e.target as HTMLSelectElement).value !== 'company') return;
-    $<HTMLInputElement>('input[name=clientType][value=company]')!.checked = true;
+  const frequency = $<HTMLSelectElement>('select[name=frequency]');
+  const syncFrequency = () => {
+    if (frequency?.value === 'company')
+      $<HTMLInputElement>('input[name=clientType][value=company]')!.checked = true;
     syncCompany();
-  });
-  syncCompany();
+  };
+  frequency?.addEventListener('change', syncFrequency);
+  syncFrequency(); // могли вибрати ще до запуску скрипта
 
   const groupValue = () => $<HTMLSelectElement>('select[name=group]')?.value ?? '';
 

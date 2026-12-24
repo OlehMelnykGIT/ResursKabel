@@ -30,6 +30,8 @@ interface Props {
   material?: string;
   /** Тип клієнта за замовчуванням */
   clientType?: 'private' | 'company';
+  /** «Як часто здаєте?» за замовчуванням */
+  frequency?: 'regular';
   theme?: 'light' | 'dark';
   title?: string;
   subtitle?: string;
@@ -42,6 +44,7 @@ const {
   product,
   material,
   clientType = 'private',
+  frequency,
   theme = 'light',
   title,
   subtitle,
@@ -185,7 +188,9 @@ const pagePath = Astro.url.pathname.replace(/(?:index)?\.html$/, '');
             <select class="field" id={id('frequency')} name="frequency">
               <option value="">{t('form.frequencyNone')}</option>
               <option value="once">{t('form.frequencyOnce')}</option>
-              <option value="regular">{t('form.frequencyRegular')}</option>
+              <option value="regular" selected={frequency === 'regular'}>
+                {t('form.frequencyRegular')}
+              </option>
               <option value="company">{t('form.frequencyCompany')}</option>
             </select>
           </div>
