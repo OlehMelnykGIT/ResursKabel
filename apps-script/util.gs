@@ -219,13 +219,28 @@ function tgButtonsOn_() {
 }
 
 // ---- Блокування ----
+/**
+ * Apps Script відкладає зміни таблиці в чергу. Без flush() перед releaseLock() вони могли застосуватися вже
+ * після того, як блокування взяло інше виконання: так губилися одночасні заявки (24.12.2026).
+ */
 function withLock_(fn, timeoutMs) {
   const lock = LockService.getScriptLock();
   lock.waitLock(timeoutMs || 25000);
+  let done = false;
   try {
-    return fn();
+    const res = fn();
+    done = true;
+    return res;
   } finally {
-    lock.releaseLock();
+    try {
+      SpreadsheetApp.flush();
+    } catch (e) {
+      // Зміни не застосувалися — це помилка. Але якщо впала сама fn(), її помилка важливіша.
+      if (done) throw e;
+      console.error('withLock_: flush: ' + e);
+    } finally {
+      lock.releaseLock();
+    }
   }
 }
 
@@ -253,6 +268,32 @@ function findRowsById_(sh, id) {
     .map(function (c) {
       return c.getRow();
     });
+}
+
+/** Чи є в рядку дані. Прапорець FALSE і формула «Час відповіді» — не дані. */
+function rowHasData_(vals, cols) {
+  return cols.some(function (c, i) {
+    if (c.k === 'respMin') return false;
+    if (c.check) return vals[i] === true;
+    return vals[i] !== '' && vals[i] !== null && vals[i] !== undefined;
+  });
+}
+
+/** Номери порожніх рядків серед даних (вільні рядки під останнім записом — не рахуються). */
+function blankRows_(sh, cols) {
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const blank = [];
+  let lastData = 1;
+  sh.getRange(2, 1, last - 1, cols.length)
+    .getValues()
+    .forEach(function (r, i) {
+      if (rowHasData_(r, cols)) lastData = i + 2;
+      else blank.push(i + 2);
+    });
+  return blank.filter(function (r) {
+    return r < lastData;
+  });
 }
 
 /** Рядок як об'єкт {key: value}. */

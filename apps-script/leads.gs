@@ -91,7 +91,11 @@ function handleLead_(b) {
   } catch (e) {
     saved = false;
     lead.notSaved = true;
-    log_('ERROR', 'Запис заявки', lead.id + ': ' + e + ' — надсилаю в Telegram з позначкою «не записано»');
+    log_(
+      'ERROR',
+      'Запис заявки',
+      lead.id + ': ⚠️ немає в таблиці: ' + e + ' — надсилаю в Telegram з позначкою «не записано»',
+    );
   }
   lap('запис', t);
   if (folder) {
@@ -452,7 +456,58 @@ function fixDuplicateIds(opts) {
   };
 }
 
-/** Пише заявку рядком 2 (нові — зверху). */
+/** Для кнопки «Виконати» в редакторі: застосувати план removeBlankLeadRows(). */
+function removeBlankLeadRowsApply() {
+  return removeBlankLeadRows({ apply: true });
+}
+
+/**
+ * Разово, вручну з редактора: порожні рядки серед даних у «Заявках» і «Обладнанні».
+ *   removeBlankLeadRows()                 — лише план (у «Журнал»), нічого не змінює
+ *   removeBlankLeadRows({ apply: true })  — видалити
+ * Рядок з будь-якими даними (навіть без номера) і вільні рядки під останнім записом не чіпаємо.
+ */
+function removeBlankLeadRows(opts) {
+  const apply = !!(opts && opts.apply === true);
+  const scan = function () {
+    return [
+      [SH.LEADS, LEAD_COLS],
+      [SH.EQUIP, EQ_COLS],
+    ].map(function (t) {
+      return { sheet: t[0], rows: blankRows_(sheet_(t[0]), t[1]) };
+    });
+  };
+  // З apply шукаємо вже під блокуванням: за старим планом рядки могли зсунутися.
+  const plan = apply
+    ? withLock_(function () {
+        const found = scan();
+        found.forEach(function (p) {
+          const sh = sheet_(p.sheet);
+          // Знизу вгору, сусідні рядки — одним викликом
+          for (let i = p.rows.length - 1; i >= 0; i--) {
+            const end = p.rows[i];
+            while (i > 0 && p.rows[i - 1] === p.rows[i] - 1) i--;
+            sh.deleteRows(p.rows[i], end - p.rows[i] + 1);
+          }
+        });
+        return found;
+      }, 60000)
+    : scan();
+  const text = plan
+    .map(function (p) {
+      return (
+        '«' +
+        p.sheet +
+        '»: порожніх рядків ' +
+        p.rows.length +
+        (p.rows.length ? ' (' + p.rows.join(', ') + ')' : '')
+      );
+    })
+    .join('\n');
+  log_('INFO', 'removeBlankLeadRows' + (apply ? ' (видалено)' : ' (план, нічого не змінено)'), text);
+  return { apply: apply, changes: plan };
+}
+
 /**
  * Пише заявку в рядок 2 (нові — зверху) або, якщо в «Налаштуваннях» вимкнено «Нові заявки зверху»,
  * у перший вільний рядок знизу (швидше). Значення від клієнта екрануються (cellText_), щоб «=…» не стало формулою.
@@ -487,7 +542,22 @@ function writeLead_(lead, ms) {
     ? lf_('=HYPERLINK("' + lead.folderUrl + '","📁 ' + lead.photoCount + ' фото")')
     : '';
   const onTop = getSetting_('Нові заявки зверху', true) === true;
-  withLock_(function () {
+  // «Час відповіді» (Q) — ARRAYFORMULA із заголовка: будь-яке значення в стовпці дає #REF!, тож Q не пишемо.
+  const q = isEq ? -1 : LC.respMin - 1;
+  const put = function (sh, r) {
+    if (q < 0) sh.getRange(r, 1, 1, cols.length).setValues([row]);
+    else {
+      sh.getRange(r, 1, 1, q).setValues([row.slice(0, q)]);
+      sh.getRange(r, q + 2, 1, cols.length - q - 1).setValues([row.slice(q + 1)]);
+    }
+    if (photoFormula) sh.getRange(r, isEq ? EC.photos : LC.photos).setFormula(photoFormula);
+    SpreadsheetApp.flush();
+  };
+  const isAt = function (sh, r) {
+    return String(sh.getRange(r, 1).getValue()) === lead.id || findRowsById_(sh, lead.id).length > 0;
+  };
+  // Рядок, куди заявку довелося дописати вдруге (0 — записалася з першого разу)
+  const again = withLock_(function () {
     const sh = sheet_(isEq ? SH.EQUIP : SH.LEADS);
     let t = Date.now();
     let r = 2;
@@ -498,21 +568,34 @@ function writeLead_(lead, ms) {
       fixInsertedTopRow_(sh, cols);
       if (ms) ms['формат'] = ((Date.now() - t) / 1000).toFixed(1);
     } else {
-      r = firstFreeRow_(sh);
+      r = firstFreeRow_(sh, cols);
     }
-    // «Час відповіді» (Q) — ARRAYFORMULA із заголовка: будь-яке значення в стовпці дає #REF!, тож Q не пишемо.
-    const q = isEq ? -1 : LC.respMin - 1;
-    if (q < 0) sh.getRange(r, 1, 1, cols.length).setValues([row]);
-    else {
-      sh.getRange(r, 1, 1, q).setValues([row.slice(0, q)]);
-      sh.getRange(r, q + 2, 1, cols.length - q - 1).setValues([row.slice(q + 1)]);
-    }
-    if (photoFormula) sh.getRange(r, isEq ? EC.photos : LC.photos).setFormula(photoFormula);
+    put(sh, r);
+    if (isAt(sh, r)) return 0;
+    r = firstFreeRow_(sh, cols);
+    put(sh, r);
+    if (!isAt(sh, r)) throw new Error('рядок зник двічі');
+    return r;
   }, 60000);
+  if (again) writtenAgainAlert_(lead, again);
+}
+
+/** Заявка зникла після запису, і її дописано знизу: повідомити власника (поза блокуванням — мережа). */
+function writtenAgainAlert_(lead, r) {
+  const text = 'Заявку записано повторно: ' + lead.id + ', рядок ' + r;
+  log_('ERROR', 'Запис заявки', text);
+  try {
+    tgApi_('sendMessage', {
+      chat_id: prop_('TG_CHAT_ID'),
+      text: '🛠 ' + text + '. Після першого запису її не було в таблиці.',
+    });
+  } catch (e) {
+    /* саму заявку надсилає sendLeadToTelegram_, а помилка вже в «Журналі» */
+  }
 }
 
 /** Перший порожній рядок за колонкою «№» (колонки-прапорці мають FALSE у всіх рядках, тож getLastRow не годиться). */
-function firstFreeRow_(sh) {
+function firstFreeRow_(sh, cols) {
   const ids = sh.getRange(1, 1, sh.getMaxRows(), 1).getValues();
   let last = 1;
   for (let i = ids.length - 1; i >= 1; i--)
@@ -520,8 +603,12 @@ function firstFreeRow_(sh) {
       last = i + 1;
       break;
     }
-  if (last >= sh.getMaxRows() - 1) sh.insertRowsAfter(sh.getMaxRows(), 500);
-  return last + 1;
+  // Рядок з даними, але без номера, не затираємо
+  do {
+    last++;
+    if (last >= sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 500);
+  } while (rowHasData_(sh.getRange(last, 1, 1, cols.length).getValues()[0], cols));
+  return last;
 }
 
 // ---------- Фото ----------
