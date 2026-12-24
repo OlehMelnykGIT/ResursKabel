@@ -3,6 +3,7 @@
  *
  * GET  ?action=prices  → прайс (кеш 5 хв)
  * GET  ?action=status  → { ok, open, nextOpen, tz }
+ * GET  ?action=status&id=RK-2026-0042&key=FORM_KEY → чи є SMOKE-заявка в таблиці (для npm run smoke:concurrency)
  * GET  ?action=open&id=RK-2026-0042 → перехід до рядка заявки (для кнопки в Telegram)
  * POST (text/plain, тіло JSON) action=lead → { ok, id } | { ok:false, error }
  * POST (звичайна HTML-форма без JavaScript, application/x-www-form-urlencoded) → HTML-сторінка «Дякуємо»
@@ -27,6 +28,7 @@ function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || '';
   try {
     if (action === 'prices') return json_(getPrices_().payload);
+    if (action === 'status' && e.parameter.id !== undefined) return json_(smokeLeadStatus_(e.parameter));
     if (action === 'status') return json_(statusPayload_(new Date()));
     if (action === 'open') return openLeadPage_();
     return json_({ ok: false, error: 'action' });
@@ -144,6 +146,32 @@ function leadHtml_(res, lang) {
 function statusPayload_(now) {
   const sched = getSchedule_();
   return { ok: true, open: isOpenAt_(now, sched), nextOpen: nextOpen_(now, sched), tz: TZ };
+}
+
+/**
+ * Перевірка запису після живого тесту: рядки заявки й порожні рядки в «Заявках».
+ * Ключ форми публічний (він є в HTML сайту), тому відповідаємо лише про заявки [SMOKE]:
+ * про справжній номер відповідь така сама, як про неіснуючий.
+ */
+function smokeLeadStatus_(p) {
+  const key = prop_('FORM_KEY');
+  if (!key || String(p.key || '') !== key) return { ok: false, error: 'key' };
+  const id = String(p.id);
+  const sh = sheet_(SH.LEADS);
+  const rows = (/^RK-\d{4}-\d{4,}$/.test(id) ? findRowsById_(sh, id) : []).filter(function (r) {
+    return /^\[SMOKE\]/.test(String(sh.getRange(r, LC.comment).getValue()));
+  });
+  const blank = blankRows_(sh, LEAD_COLS);
+  return {
+    ok: true,
+    id: id,
+    found: rows.length > 0,
+    rows: rows,
+    blankTotal: blank.length,
+    blankTop: blank.filter(function (r) {
+      return r <= 21; // перші 20 рядків даних
+    }),
+  };
 }
 
 /** Сторінка-перехід до рядка. Нічого не розкриває: таблиця відкриється лише тим, хто має доступ. */

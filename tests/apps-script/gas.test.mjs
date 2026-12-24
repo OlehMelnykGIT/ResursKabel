@@ -943,3 +943,240 @@ test('setup(): перерахунок «при зміні та щохвилин�
     logs.find((l) => /перерахунок/.test(l)),
   );
 });
+
+/**
+ * Черга змін, як у Google: запис у таблицю відкладається до flush(), читання з неї чи кінця виконання.
+ * Щойно виконання звільняє блокування, під яким писало в таблицю, стартує наступне — з власною чергою.
+ */
+function queueEnv() {
+  const e = env();
+  const base = e.ctx.LockService.getScriptLock;
+  let queue = [];
+  let applying = false;
+  let wrote = false;
+  const waiting = [];
+  const flush = () => {
+    if (applying) return;
+    applying = true;
+    while (queue.length) queue.shift()();
+    applying = false;
+  };
+  const write = (fn) => {
+    wrote = true;
+    queue.push(fn);
+  };
+  for (const sh of e.sheets.values()) {
+    for (const m of ['insertRowBefore', 'deleteRow', 'deleteRows', 'appendRow']) {
+      const orig = sh[m].bind(sh);
+      sh[m] = (...a) => write(() => orig(...a));
+    }
+    const lastRow = sh.getLastRow.bind(sh);
+    sh.getLastRow = () => (flush(), lastRow());
+    const getRange = sh.getRange.bind(sh);
+    sh.getRange = (...a) => {
+      const r = getRange(...a);
+      const p = new Proxy(r, {
+        get(_t, k) {
+          if (/^(set(Value|Formula)|clearContent$)/.test(String(k)))
+            return (...x) => (write(() => r[k](...x)), p);
+          if (/^(get(Value|Display|Formula|DataValid)|createTextFinder$)/.test(String(k))) flush();
+          return r[k];
+        },
+      });
+      return p;
+    };
+  }
+  const execute = (fn) => {
+    const outer = [queue, wrote];
+    queue = [];
+    wrote = false;
+    try {
+      return fn();
+    } finally {
+      flush();
+      [queue, wrote] = outer;
+    }
+  };
+  e.ctx.SpreadsheetApp.flush = flush;
+  e.ctx.LockService.getScriptLock = () => ({
+    ...base(),
+    waitLock() {
+      wrote = false;
+    },
+    releaseLock() {
+      if (wrote && waiting.length) waiting.shift()();
+    },
+  });
+  /** Паралельні виконання: кожне наступне починається, щойно попереднє відпустило блокування запису. */
+  e.parallel = (fns) => {
+    const out = [];
+    fns.forEach((fn, i) => waiting.push(() => (out[i] = execute(fn))));
+    while (waiting.length) waiting.shift()();
+    return out;
+  };
+  return e;
+}
+const idsIn = (e, sheet) =>
+  e.sheets
+    .get(sheet)
+    .getDataRange()
+    .getValues()
+    .slice(1)
+    .map((r) => r[0]);
+const logText = (e) =>
+  e.sheets
+    .get('Журнал')
+    .getDataRange()
+    .getValues()
+    .map((r) => r.join(' '))
+    .join('\n');
+
+test('мок черги: запис під блокуванням без flush() губить рядок і лишає порожній', () => {
+  const e = queueEnv();
+  const sh = e.sheets.get('Заявки');
+  const naive = (id) => () => {
+    const lock = e.ctx.LockService.getScriptLock();
+    lock.waitLock(1);
+    sh.insertRowBefore(2);
+    sh.getRange(3, 1).getValue(); // читання застосовує вставку, але не наступний запис
+    sh.getRange(2, 1).setValue(id);
+    lock.releaseLock();
+  };
+  e.parallel([naive('A'), naive('B')]);
+  const ids = idsIn(e, 'Заявки');
+  assert.equal(ids.filter(Boolean).length, 1, JSON.stringify(ids));
+});
+
+test('одночасні заявки: усі рядки на місці, порожніх немає («Заявки» й «Обладнання»)', () => {
+  for (const [sheet, over] of [
+    ['Заявки', {}],
+    ['Обладнання', { product: 'EN21' }],
+  ]) {
+    const e = queueEnv();
+    const res = e.parallel([1, 2, 3].map((i) => () => post(e, lead({ ...over, phone: '067111220' + i }))));
+    assert.ok(
+      res.every((r) => r.ok),
+      JSON.stringify(res),
+    );
+    assert.deepEqual(idsIn(e, sheet).sort(), res.map((r) => r.id).sort(), sheet);
+    assert.doesNotMatch(logText(e), /записано повторно/, 'вистачило flush(), повторний запис не знадобився');
+  }
+});
+
+test('withLock_: flush() до releaseLock(); блокування звільняється і після помилок', () => {
+  const e = env();
+  const calls = [];
+  e.ctx.LockService.getScriptLock = () => ({ waitLock() {}, releaseLock: () => calls.push('release') });
+  e.ctx.SpreadsheetApp.flush = () => calls.push('flush');
+  assert.equal(
+    e.gs.withLock_(() => 7),
+    7,
+  );
+  assert.deepEqual(calls, ['flush', 'release']);
+  e.ctx.SpreadsheetApp.flush = () => {
+    throw new Error('flush');
+  };
+  assert.throws(() => e.gs.withLock_(() => 7), /flush/);
+  assert.throws(
+    () =>
+      e.gs.withLock_(() => {
+        throw new Error('fn');
+      }),
+    /fn/,
+  );
+  assert.equal(calls.filter((c) => c === 'release').length, 3);
+});
+
+/** Після запису заявки хтось затирає рядок 2 чужим номером (times разів). */
+function clobberEnv(times) {
+  const e = env();
+  const old = post(e, lead()).id;
+  const sh = e.sheets.get('Заявки');
+  let left = times;
+  e.ctx.SpreadsheetApp.flush = () => {
+    for (let r = 2; left && r <= sh.getLastRow(); r++) {
+      const id = String(sh.val(r, 1));
+      if (!/^RK-\d/.test(id) || id === old) continue;
+      sh.getRange(r, 1).setValue('RK-чужий');
+      left--;
+      return;
+    }
+  };
+  return { e, sh, old };
+}
+
+test('перевірка після запису: у рядку чужий номер → заявку дописано знизу, ERROR і повідомлення в Telegram', () => {
+  const { e, sh, old } = clobberEnv(1);
+  sh.getRange(3, 6).setValue('Без номера'); // дані без номера: дописувати треба нижче, а не поверх
+  const r = post(e, lead({ phone: '0671112233' }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(idsIn(e, 'Заявки'), ['RK-чужий', old, '', r.id]);
+  assert.equal(row(e, 'Заявки', 4)["Ім'я"], 'Без номера');
+  assert.equal(row(e, 'Заявки', 5)['Телефон'], '+380671112233');
+  assert.match(logText(e), /ERROR Запис заявки Заявку записано повторно: RK-/);
+  const texts = tg(e, 'sendMessage').map((f) => tgBody(f).text);
+  assert.ok(texts.some((t) => /Заявку записано повторно/.test(t)));
+  assert.doesNotMatch(texts.at(-1), /НЕ ЗАПИСАНО/);
+});
+
+test('перевірка після запису: друга спроба теж зникла → ok сайту, «немає в таблиці» в «Журналі» і Telegram', () => {
+  const { e } = clobberEnv(2);
+  const r = post(e, lead({ phone: '0671112233' }));
+  assert.equal(r.ok, true);
+  assert.ok(!idsIn(e, 'Заявки').includes(r.id));
+  assert.match(logText(e), /⚠️ немає в таблиці/);
+  assert.match(tgBody(tg(e, 'sendMessage').at(-1)).text, /⚠️.*немає в таблиці/);
+});
+
+test('removeBlankLeadRows: план нічого не змінює; apply видаляє лише порожні рядки серед даних', () => {
+  const e = env();
+  const sh = e.sheets.get('Заявки');
+  const put = (r, c, v) => sh.getRange(r, c).setValue(v);
+  put(3, 1, 'RK-2026-0001');
+  put(4, 12, false); // лише прапорець FALSE — порожній
+  put(5, 17, 12); // лише «Час відповіді» — порожній
+  put(6, 6, 'Без номера');
+  put(8, 12, true); // відмічений прапорець — дані
+  put(9, 1, 'RK-2026-0002');
+  put(10, 12, false); // вільні рядки під даними не чіпаємо
+  put(11, 12, false);
+  const eq = e.sheets.get('Обладнання');
+  eq.getRange(3, 1).setValue('EQ-2026-0001');
+  const snap = () => JSON.stringify([sh, eq].map((s) => s.getDataRange().getValues()));
+  const before = snap();
+
+  const want = [
+    { sheet: 'Заявки', rows: [2, 4, 5, 7] },
+    { sheet: 'Обладнання', rows: [2] },
+  ];
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  assert.deepEqual(plain(e.gs.removeBlankLeadRows()), { apply: false, changes: want });
+  assert.equal(snap(), before);
+  assert.match(logText(e), /план, нічого не змінено.*порожніх рядків 4 \(2, 4, 5, 7\)/);
+
+  assert.deepEqual(plain(e.gs.removeBlankLeadRowsApply()), { apply: true, changes: want });
+  assert.deepEqual(idsIn(e, 'Заявки'), ['RK-2026-0001', '', '', 'RK-2026-0002', '', '']);
+  assert.equal(row(e, 'Заявки', 3)["Ім'я"], 'Без номера');
+  assert.equal(sh.val(4, 12), true);
+  assert.deepEqual(idsIn(e, 'Обладнання'), ['EQ-2026-0001']);
+  assert.ok(e.gs.removeBlankLeadRows().changes.every((c) => c.rows.length === 0));
+});
+
+test('GET status&id: лише з ключем і лише про [SMOKE]; порожні рядки; звичайний status без змін', () => {
+  const e = env();
+  const real = post(e, lead()).id;
+  const smoke = post(e, lead({ smoke: true, phone: '0671112233' })).id;
+  e.sheets.get('Заявки').insertRowBefore(3);
+  const st = (p) => JSON.parse(e.gs.doGet({ parameter: { action: 'status', ...p } }).content);
+  assert.deepEqual(st({ id: smoke }), { ok: false, error: 'key' });
+  assert.deepEqual(st({ id: smoke, key: KEY }), {
+    ok: true,
+    id: smoke,
+    found: true,
+    rows: [2],
+    blankTotal: 1,
+    blankTop: [3],
+  });
+  assert.equal(st({ id: real, key: KEY }).found, false, 'про справжні заявки не розповідаємо');
+  assert.equal(typeof st({}).open, 'boolean');
+});

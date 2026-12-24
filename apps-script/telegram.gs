@@ -63,7 +63,7 @@ function buildLeadMessage_(l) {
   const lines = [];
   const head = l.smoke ? '🧪 SMOKE · <b>тестова заявка ' : '🟠 <b>Нова заявка ';
   lines.push(head + e(l.id) + '</b> · ' + e(l.groupName || (l.kind === 'EQ' ? 'Обладнання' : '')));
-  if (l.notSaved) lines.push('⚠️ <b>НЕ ЗАПИСАНО В ТАБЛИЦЮ</b> — внесіть вручну');
+  if (l.notSaved) lines.push('⚠️ <b>НЕ ЗАПИСАНО В ТАБЛИЦЮ</b> — заявки немає в таблиці, внесіть вручну');
   const who = [e(fmtPhone_(l.phone))];
   if (l.name) who.push(e(l.name) + (l.typeLabel ? ' (' + e(String(l.typeLabel).toLowerCase()) + ')' : ''));
   if (l.company) who.push('🏢 ' + e(l.company));

@@ -90,7 +90,8 @@ npm run build:hosting   # те саме + dist/.htaccess + перевірка н
 | `npm run check` | `check:fast` + `test:gas` + `build` (з `astro check` і `check-urls`), ~40 с |
 | `npm run smoke` | живий web app: схема прайсу, статус, час відповіді (лише GET, нічого не пише) |
 | `npm run smoke:lead` | одна заявка `smoke:true` з маленьким JPEG; повтор із тим самим `submissionId` → той самий номер |
-| `npm run verify:live` | розгорнутий сайт (`BASE_URL`, за замовчуванням production): сторінки 200, ціни й дата з таблиці в HTML `/price`, бойова форма, CORS; мобільне меню (тест з e2e на проді) |
+| `npm run smoke:concurrency` | 6 одночасних SMOKE-заявок з одного випадкового номера: рівно 3 `ok` і 3 `rate`, кожен прийнятий номер є в «Заявках», порожніх рядків не додалося. **Пише** 3 рядки «Спам» і 3 повідомлення в Telegram |
+| `npm run verify:live` | спершу `smoke:concurrency` (пише 3 тестові заявки), далі розгорнутий сайт (`BASE_URL`, за замовчуванням production): сторінки 200, ціни й дата з таблиці в HTML `/price`, бойова форма, CORS; мобільне меню (тест з e2e на проді) |
 | `npm run lighthouse:mobile` | бюджет головної на телефоні: Performance ≥ 90, CLS < 0.05, JS ≤ 25 КБ gzip (розділ 8) |
 | `npm run gas:push` | `test:gas` → `clasp push` → нова версія **того самого** розгортання (URL `/exec` не змінюється) → `smoke` |
 | `npm run test:e2e` | сайт у браузері з моками Apps Script (Playwright, Google Chrome; сам збирає тестову `dist-e2e/`, див. розділ 8) |
@@ -209,7 +210,7 @@ Vercel — тимчасовий показ і бойовий стенд форм
            test:unit
 
  зміна apps-script/*.gs ──► npm run gas:push  (test:gas → clasp push → нова версія того самого розгортання → smoke)
-                            └► змінилась логіка заявок? ──► npm run smoke:lead
+                            └► змінилась логіка заявок? ──► npm run smoke:lead && npm run smoke:concurrency
 ```
 
 | Рівень | Хто запускає | Що робити, коли червоне |
