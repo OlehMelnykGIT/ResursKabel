@@ -20,7 +20,7 @@ test.describe('Стрічка-слайди головної', () => {
       await page.waitForTimeout(300);
       expect(await page.evaluate(() => scrollY)).toBe(0);
       const slides = page.locator('[data-slide]');
-      expect(await slides.count()).toBeGreaterThanOrEqual(6);
+      expect(await slides.count()).toBeGreaterThanOrEqual(5);
       for (const h of await slides.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) {
         expect(h).toBeGreaterThanOrEqual(844 - 64 - 1);
       }

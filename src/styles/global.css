@@ -408,6 +408,12 @@ html[data-mobile-menu] #cookie-banner {
 .swipe-hint {
   display: none;
 }
+/* Телефон: блоки головної щільніші, ніж на решті сторінок */
+@media (max-width: 1023.98px) {
+  html.home-snap .section {
+    padding-block: 2.25rem;
+  }
+}
 @media (max-width: 1023.98px) and (prefers-reduced-motion: no-preference) {
   html.home-snap {
     scroll-snap-type: y proximity;
@@ -422,6 +428,11 @@ html[data-mobile-menu] #cookie-banner {
     display: flex;
     flex-direction: column;
     justify-content: center;
+  }
+  /* Форма вища за екран: без прилипання, інакше браузер притягує її низ до краю екрана,
+     і «Далі» опиняється під закріпленою панеллю */
+  html.home-snap #lead-form {
+    scroll-snap-align: none;
   }
   html.home-snap .slide-nav {
     position: fixed;
@@ -448,23 +459,31 @@ html[data-mobile-menu] #cookie-banner {
     height: 1.125rem;
     background: var(--color-copper);
   }
+  /* Підказка — суцільна смужка впритул над закріпленою панеллю (MobileCTA: 0.5rem + 3rem + відступ знизу
+     + 1px рамка), а не «пігулка» поверх тексту: ключові ціни під нею не просвічують. */
   html.home-snap:not([data-scrolled]) .swipe-hint {
     position: fixed;
-    left: 50%;
-    bottom: calc(5rem + env(safe-area-inset-bottom));
+    inset-inline: 0;
+    bottom: calc(3.5rem + 1px + max(0.5rem, env(safe-area-inset-bottom)));
     z-index: 30;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.25rem;
-    padding: 0.375rem 0.875rem;
-    border-radius: 9999px;
-    background: rgb(18 20 23 / 0.75);
+    padding-block: 0.25rem;
+    background: var(--color-graphite);
     color: #fff;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     font-weight: 600;
-    transform: translateX(-50%);
     pointer-events: none;
+  }
+  .swipe-hint svg {
     animation: swipe-hint 1.6s ease-in-out infinite;
+  }
+  @media (min-width: 768px) {
+    html.home-snap:not([data-scrolled]) .swipe-hint {
+      bottom: 0;
+    }
   }
   /* Поки видно банер cookie, підказки немає (банер важливіший); після вибору з'явиться,
      якщо людина ще не гортала */
@@ -510,8 +529,7 @@ html[data-mobile-menu] #cookie-banner {
   background: var(--color-copper);
   color: var(--color-graphite);
 }
-.video-host[data-blocked]:not([data-started]) .video-play,
-[data-reel-inline]:not([data-started]) .video-play {
+.video-host[data-blocked]:not([data-started]) .video-play {
   display: flex;
 }
 /* Кроки «Переробник…» на телефоні — фон під текстом, кнопка там лише заважала б */

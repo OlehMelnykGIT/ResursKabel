@@ -96,6 +96,7 @@ test.describe('Форма заявки', () => {
       .locator('input[type=file]')
       .setInputFiles({ name: 'kabel.jpg', mimeType: 'image/jpeg', buffer: original });
     await expect(form.locator('[data-photos-label]')).toContainText('1');
+    await form.locator('select[name=frequency]').selectOption('regular');
     await form.locator('input[name=city]').fill('Бровари');
     await form.locator('input[name=pickup][value=yes]').check();
     await form.locator('[data-next]').click();
@@ -128,6 +129,8 @@ test.describe('Форма заявки', () => {
     expect(b.city).toBe('Бровари');
     expect(b.pickup).toBe(true);
     expect(b.type).toBe('person');
+    // До змін у apps-script частота йде рядком у коментарі
+    expect((body as { comment: string }).comment).toBe('Як часто здає: регулярно');
     expect(b.utm).toEqual({ source: 'google', medium: 'cpc', campaign: 'kabel', term: '', content: '' });
     expect(b.lang).toBe('uk');
     expect(b.page).toBe('/price');

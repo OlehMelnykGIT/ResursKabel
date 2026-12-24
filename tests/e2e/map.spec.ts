@@ -26,7 +26,7 @@ test.describe('Карта України', () => {
     page.on('request', (r) => {
       if (/ukraine-map/.test(r.url())) chunks.push(r.url());
     });
-    await page.goto('/');
+    await page.goto('/contacts');
     await page.waitForLoadState('networkidle');
     expect(chunks).toEqual([]);
     await toMap(page);
@@ -39,7 +39,7 @@ test.describe('Карта України', () => {
   }) => {
     test.skip(!isMobile, 'телефон');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/contacts');
     await acceptNecessary(page);
     await toMap(page);
     await page.locator('[data-map-list] [data-city="kyiv"]').click();
@@ -76,7 +76,7 @@ test.describe('Карта України', () => {
       await gate;
       await route.continue();
     });
-    await page.goto('/');
+    await page.goto('/contacts');
     await acceptNecessary(page);
     await page.locator('[data-map-list] [data-city="kyiv"]').click();
     await expect(page.locator('[data-ukraine-map]')).not.toHaveAttribute('data-map-ready', '');
@@ -86,10 +86,50 @@ test.describe('Карта України', () => {
     await expect(card(page).locator('#map-card-title')).toHaveText('Київ');
   });
 
+  test('збій завантаження скрипта: повторна спроба через 2 с — карта працює повністю', async ({ page }) => {
+    let hits = 0;
+    await page.route(/ukraine-map\.[\w-]+\.js/, (route) =>
+      ++hits === 1 ? route.abort('connectionfailed') : route.continue(),
+    );
+    await page.goto('/contacts');
+    await acceptNecessary(page);
+    await page.locator('[data-map-list] [data-city="kyiv"]').click();
+    await expect(page.locator('[data-ukraine-map]')).toHaveAttribute('data-map-ready', '', {
+      timeout: 10_000,
+    });
+    expect(hits).toBe(2);
+    await expect(card(page).locator('#map-card-title')).toHaveText('Київ');
+  });
+
+  test('скрипт не завантажився двічі: список міст відкриває картку з контактами', async ({ page }) => {
+    let hits = 0;
+    await page.route(/ukraine-map\.[\w-]+\.js/, (route) => {
+      hits++;
+      return route.abort('connectionfailed');
+    });
+    await page.goto('/contacts');
+    await acceptNecessary(page);
+    await page.locator('[data-map-list] [data-city="kyiv"]').click();
+    await expect(page.locator('[data-ukraine-map]')).toHaveAttribute('data-map-basic', '', {
+      timeout: 10_000,
+    });
+    await expect(card(page).locator('#map-card-title')).toHaveText('Київ');
+    await expect(card(page).locator('a[href^="tel:"]')).toHaveAttribute('href', PRIMARY_TEL);
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toBeHidden();
+    const odesa = page.locator('[data-map-list] [data-city="odesa"]');
+    await odesa.click();
+    await expect(card(page).locator('#map-card-title')).toHaveText('Одеса');
+    await expect(odesa).toHaveAttribute('aria-pressed', 'true');
+    await card(page).locator('[data-map-estimate]').click();
+    await expect(page.locator('#lead-dialog input[name=city]')).toHaveValue('Одеса');
+    expect(hits).toBe(2);
+  });
+
   test('тап по карті біля міста відкриває найближче велике місто', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'телефон');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/contacts');
     await acceptNecessary(page);
     await toMap(page);
     const dot = page.locator('.map-city[data-city="kharkiv"] .map-dot');
@@ -103,7 +143,7 @@ test.describe('Карта України', () => {
   test('клавіатура: Tab доходить до «Львів», Enter відкриває, Escape закриває й повертає фокус', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/contacts');
     await acceptNecessary(page);
     await toMap(page);
     await page.waitForFunction(() => document.querySelector('[data-ukraine-map][data-map-on]'));
@@ -127,7 +167,7 @@ test.describe('Карта України', () => {
 
   test('reduced motion: без малювання — карта й картка одразу', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/contacts');
     await acceptNecessary(page);
     await toMap(page);
     await expect(page.locator('.map-city[data-city="kyiv"]')).toHaveCSS('opacity', '1');
@@ -139,7 +179,7 @@ test.describe('Карта України', () => {
   test('без JS: контур і всі міста видно, список міст — текст', async ({ browser }) => {
     const ctx = await browser.newContext({ javaScriptEnabled: false });
     const page = await ctx.newPage();
-    await page.goto('/');
+    await page.goto('/contacts');
     await expect(page.locator('.map-city[data-city="kyiv"]')).toHaveCSS('opacity', '1');
     await expect(page.locator('[data-map-list] li')).toHaveCount(29);
     await ctx.close();

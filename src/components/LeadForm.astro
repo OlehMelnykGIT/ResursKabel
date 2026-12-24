@@ -176,6 +176,18 @@ const phoneHref = telHref(primaryPhone(site));
             </select>
           </div>
 
+          <div class="sm:col-span-2">
+            <label class="field-label" for={id('frequency')}>
+              {t('form.frequency')}
+            </label>
+            <select class="field" id={id('frequency')} name="frequency">
+              <option value="">{t('form.frequencyNone')}</option>
+              <option value="once">{t('form.frequencyOnce')}</option>
+              <option value="regular">{t('form.frequencyRegular')}</option>
+              <option value="company">{t('form.frequencyCompany')}</option>
+            </select>
+          </div>
+
           <div class="sm:col-span-2" data-photos-field>
             <span class="field-label" id={id('photos-label')}>
               {t('form.photos')}

@@ -21,7 +21,7 @@ const H = headingLevel;
 const cols = steps.length === 5 ? 'lg:grid-cols-5' : steps.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4';
 ---
 
-<ol class:list={['grid gap-5 sm:grid-cols-2', cols]}>
+<ol class:list={['grid gap-3 sm:grid-cols-2 sm:gap-5', cols]}>
   {steps.map((s, i) => {
     const img = s.img ? tryLegacyImage(s.img.src) : undefined;
     return (
@@ -38,23 +38,27 @@ const cols = steps.length === 5 ? 'lg:grid-cols-5' : steps.length === 3 ? 'lg:gr
             />
           </div>
         )}
-        <div class="relative flex flex-1 flex-col p-6">
+        <div class="relative flex flex-1 gap-4 p-4 sm:flex-col sm:gap-0 sm:p-6">
           <span
             class:list={[
-              'font-display text-[2.5rem] leading-none font-bold tabular',
+              'font-display text-[1.75rem] leading-none sm:text-[2.5rem] font-bold tabular',
               dark ? 'text-copper' : 'text-copper-ink',
             ]}
             aria-hidden="true"
           >
             {String(i + 1).padStart(2, '0')}
           </span>
-          <H class:list={['mt-4 text-lg', dark ? 'text-white' : 'text-graphite']}>{s.title}</H>
-          {s.text && (
-            <p
-              class:list={['mt-2 text-[0.9375rem]', dark ? 'text-white/70' : 'text-steel-ink']}
-              set:html={s.text}
-            />
-          )}
+          <div>
+            <H class:list={['text-base sm:mt-4 sm:text-lg', dark ? 'text-white' : 'text-graphite']}>
+              {s.title}
+            </H>
+            {s.text && (
+              <p
+                class:list={['mt-2 text-[0.9375rem]', dark ? 'text-white/70' : 'text-steel-ink']}
+                set:html={s.text}
+              />
+            )}
+          </div>
           {i < steps.length - 1 && (
             <span
               class:list={[

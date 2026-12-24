@@ -53,6 +53,9 @@ const t = useT(lang);
       const group = trigger.dataset.leadGroup;
       const select = dialog.querySelector<HTMLSelectElement>('select[name=group]');
       if (select && group) select.value = group;
+      // Вибір на головній передає частоту: data-lead-frequency="regular"
+      const frequency = dialog.querySelector<HTMLSelectElement>('select[name=frequency]');
+      if (frequency && trigger.dataset.leadFrequency) frequency.value = trigger.dataset.leadFrequency;
       // Картка міста на карті передає місто: data-lead-city="Київ"
       const city = trigger.dataset.leadCity;
       const cityInput = dialog.querySelector<HTMLInputElement>('input[name=city]');

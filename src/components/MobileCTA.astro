@@ -1,7 +1,8 @@
 ---
+/** Закріплена панель на телефоні: дві головні дії — великі, месенджери — значками. Висота — у global.css (.swipe-hint). */
 import { Icon } from 'astro-icon/components';
 import type { Lang } from '~/i18n/utils';
-import { useT } from '~/i18n/utils';
+import { localizePath, useT } from '~/i18n/utils';
 import { getSite, primaryPhone, telHref, telegramHref, viberHref } from '~/lib/data';
 
 interface Props {
@@ -15,19 +16,28 @@ const site = await getSite();
 <nav
   data-loc="sticky"
   aria-label={t('a11y.mobileCta')}
-  class="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-graphite/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
+  class="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-graphite/95 px-3 pt-2 text-white pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
 >
-  <ul class="grid grid-cols-3 gap-2">
-    <li>
-      <a href={telHref(primaryPhone(site))} class="btn btn-primary btn-sm w-full px-2">
-        <Icon name="lucide:phone" class="size-4" aria-hidden="true" />
+  <ul class="flex gap-2">
+    <li class="flex-none">
+      <a href={telHref(primaryPhone(site))} class="btn btn-outline mobile-cta">
+        <Icon name="lucide:phone" class="size-4 max-[419px]:hidden" aria-hidden="true" />
         {t('cta.call')}
       </a>
     </li>
+    <li class="min-w-0 flex-1">
+      <a
+        href={`${localizePath('/contacts', lang)}#lead-form`}
+        class="btn btn-primary mobile-cta"
+        data-open-lead
+      >
+        <Icon name="lucide:camera" class="size-4 max-[419px]:hidden" aria-hidden="true" />
+        {t('cta.estimate')}
+      </a>
+    </li>
     <li>
-      <a href={viberHref(site.socials.viber)} class="btn btn-viber btn-sm w-full px-2">
-        <Icon name="lucide:message-circle" class="size-4" aria-hidden="true" />
-        Viber
+      <a href={viberHref(site.socials.viber)} class="btn btn-viber mobile-cta-icon" aria-label="Viber">
+        <Icon name="lucide:message-circle" class="size-5" aria-hidden="true" />
       </a>
     </li>
     <li>
@@ -35,11 +45,34 @@ const site = await getSite();
         href={telegramHref(site.socials.telegram)}
         target="_blank"
         rel="noopener noreferrer"
-        class="btn btn-telegram btn-sm w-full px-2"
+        class="btn btn-telegram mobile-cta-icon"
+        aria-label="Telegram"
       >
-        <Icon name="lucide:send" class="size-4" aria-hidden="true" />
-        Telegram
+        <Icon name="lucide:send" class="size-5" aria-hidden="true" />
       </a>
     </li>
   </ul>
 </nav>
+
+<style>
+  .mobile-cta {
+    width: 100%;
+    height: 3rem;
+    padding: 0 0.25rem;
+    font-size: clamp(0.8125rem, 3.85vw, 0.9375rem);
+    line-height: 1.15;
+    /* 320 px: «Оцінити за фото» — у два рядки, решта — в один */
+    white-space: normal;
+    text-wrap: balance;
+    text-align: center;
+  }
+  .flex-none > .mobile-cta {
+    width: auto;
+    padding-inline: 0.4375rem;
+  }
+  .mobile-cta-icon {
+    width: 3rem;
+    height: 3rem;
+    padding: 0;
+  }
+</style>

@@ -94,7 +94,7 @@ test.describe('Відео: стрічка роликів (телефон)', () =
 
   test('грає ролик на екрані, попередній — на паузі', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/pererobka');
     await acceptNecessary(page);
     const reels = page.locator('[data-reel] video');
     await expect(reels).toHaveCount(3);
@@ -111,10 +111,7 @@ test.describe('Відео: стрічка роликів (телефон)', () =
     expect(await reels.nth(1).evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
     // Кнопки дії в оверлеї
     const card = page.locator('[data-reel]:nth-child(2)');
-    await expect(card.locator('a[href^="tel:"]')).toBeVisible();
     await expect(card.locator('[data-open-lead]')).toBeVisible();
-    // Крапок SlideNav не більше 10
-    expect(await page.locator('[data-slide-nav] li').count()).toBeLessThanOrEqual(10);
   });
 });
 
@@ -141,18 +138,13 @@ test.describe('Відео: reduced motion', () => {
 });
 
 test.describe('Відео: /pererobka', () => {
-  test('reel-03 не грає до кліку; клік → грає з controls', async ({ page }) => {
+  test('тут усі 3 ролики; до прокрутки — жодного .mp4', async ({ page }) => {
     const mp4 = mp4Log(page);
     await page.goto('/pererobka');
     await acceptNecessary(page);
-    const host = page.locator('[data-reel-inline]');
-    const video = host.locator('video');
     await page.waitForTimeout(800);
-    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
     expect(mp4).toEqual([]);
-    await host.locator('[data-video-play]').click();
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => !v.paused && v.controls)).toBe(true);
-    expect(mp4).toContain('reel-03-720.mp4');
+    await expect(page.locator('[data-reel]')).toHaveCount(3);
     // «Як це виглядає»: 3 фонові відео з підписами
     await expect(page.locator('[aria-labelledby="tolling-looks"] figure')).toHaveCount(3);
   });
@@ -187,8 +179,8 @@ test.describe('Відео без JavaScript', () => {
   test('замість порожніх прямокутників — постери (<noscript>)', async ({ page }) => {
     await page.goto('/');
     const imgs = page.locator('img[src^="/video/"][src$=".webp"]');
-    // 3 відео кроків + 3 ролики
-    await expect(imgs).toHaveCount(6);
+    // 3 відео кроків + 1 ролик
+    await expect(imgs).toHaveCount(4);
     await imgs.last().scrollIntoViewIfNeeded();
     await expect(imgs.last()).toBeVisible();
     expect(await imgs.last().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);

@@ -1,7 +1,7 @@
 ---
 /**
- * Стрічка роликів (kind: 'reel') у порядку ids. Телефон: кожен ролик — слайд головної (без вкладеного
- * скролу, свайп сторінки). Десктоп (lg+): 3 картки в ряд, без snap; клік — <dialog> з controls.
+ * Стрічка роликів (kind: 'reel') у порядку ids. Телефон: ролик на весь екран (без вкладеного
+ * скролу, свайп сторінки). Головна — один ролик, /pererobka — усі три. Десктоп (lg+): 3 картки в ряд, без snap; клік — <dialog> з controls.
  */
 import { Icon } from 'astro-icon/components';
 import type { Lang } from '~/i18n/utils';
@@ -13,21 +13,43 @@ interface Props {
   lang: Lang;
   ids: string[];
   title: string;
+  /** Посилання під заголовком (на головній — до всіх роликів) */
+  more?: { href: string; text: string };
 }
-const { lang, ids, title } = Astro.props;
+const { lang, ids, title, more } = Astro.props;
 const t = useT(lang);
 const reels = ids.map((id) => getVideo(id));
 for (const r of reels) if (r.kind !== 'reel') throw new Error(`ReelFeed: «${r.id}» — не reel`);
+const single = reels.length === 1;
 ---
 
 {reels.length > 0 && (
-  <section class="dark bg-graphite text-white lg:py-24" aria-labelledby="reels-title">
-    <div class="container-site pt-12 pb-6 lg:p-0">
+  <section
+    class:list={[
+      'dark bg-graphite text-white lg:py-24',
+      single &&
+        'lg:mx-auto lg:grid lg:max-w-none lg:grid-cols-[1fr_1fr] lg:items-center lg:gap-16 lg:px-[max(2rem,calc((100vw-var(--container-site))/2+2rem))]',
+    ]}
+    aria-labelledby="reels-title"
+  >
+    <div class:list={['container-site pt-8 pb-4', single ? 'lg:p-0' : 'lg:py-0']}>
       <h2 id="reels-title" class="title-section text-white">
         {title}
       </h2>
+      {more && (
+        <a href={more.href} class="btn btn-outline mt-8 max-lg:hidden">
+          {more.text}
+          <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
+        </a>
+      )}
     </div>
-    <ul class="lg:mx-auto lg:mt-10 lg:grid lg:max-w-(--container-site) lg:grid-cols-3 lg:gap-6 lg:px-8">
+    <ul
+      class:list={[
+        single
+          ? 'lg:w-80 lg:justify-self-center'
+          : 'lg:mx-auto lg:mt-10 lg:grid lg:max-w-(--container-site) lg:grid-cols-3 lg:gap-6 lg:px-8',
+      ]}
+    >
       {reels.map((v) => (
         <ReelCard lang={lang} video={v} />
       ))}

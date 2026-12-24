@@ -56,10 +56,14 @@ test('ролики: h3 з назвою з videos.json', () => {
   const h3 = (h: string) => [...h.matchAll(/<h3\b[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1]!.trim());
   const title = (id: string, lang: 'uk' | 'ru') => videos.find((v) => v.id === id)!.title[lang];
   for (const [file, lang, ids] of [
-    ['index.html', 'uk', ['reel-01', 'reel-02', 'reel-03']],
-    ['ru.html', 'ru', ['reel-01', 'reel-02', 'reel-03']],
-    ['pererobka.html', 'uk', ['reel-03', 'separation-01', 'copper-01', 'granules-01']],
-    ['ru/pererobka.html', 'ru', ['reel-03', 'separation-01', 'copper-01', 'granules-01']],
+    ['index.html', 'uk', ['reel-03']],
+    ['ru.html', 'ru', ['reel-03']],
+    ['pererobka.html', 'uk', ['reel-01', 'reel-02', 'reel-03', 'separation-01', 'copper-01', 'granules-01']],
+    [
+      'ru/pererobka.html',
+      'ru',
+      ['reel-01', 'reel-02', 'reel-03', 'separation-01', 'copper-01', 'granules-01'],
+    ],
   ] as const)
     for (const id of ids) expect(h3(html(file)), `${file}: ${id}`).toContain(title(id, lang));
 });

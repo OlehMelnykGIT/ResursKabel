@@ -122,6 +122,16 @@ export interface LeadPayload {
   submissionId: string;
 }
 
+/**
+ * «Як часто здаєте?» — поки що рядком у коментарі (CRM українською, тож і для RU-форми).
+ * Окреме поле frequency з'явиться разом зі змінами в apps-script/.
+ */
+const FREQUENCY: Record<string, string> = {
+  once: 'разово',
+  regular: 'регулярно',
+  company: 'підприємство',
+};
+
 /** Випадковий ідентифікатор відправки (UUID, якщо браузер уміє). */
 export function newSubmissionId(): string {
   const c = globalThis.crypto as Crypto | undefined;
@@ -164,7 +174,9 @@ export function buildLeadPayload(
     weight: get('weight'),
     pickup: get('pickup') === 'yes',
     product: get('product'),
-    comment: get('comment'),
+    comment: [FREQUENCY[get('frequency')] && `Як часто здає: ${FREQUENCY[get('frequency')]}`, get('comment')]
+      .filter(Boolean)
+      .join('\n'),
     photos: photos.map((p) => ({ name: p.name, mime: p.type, data: p.data })),
     turnstile: get('cf-turnstile-response'),
     submissionId,
@@ -250,6 +262,12 @@ export function initLeadForm(form: HTMLFormElement): void {
     if (company) company.hidden = !isCompany;
   };
   form.querySelectorAll('input[name=clientType]').forEach((r) => r.addEventListener('change', syncCompany));
+  // «Як часто здаєте?» → «Підприємство»: на кроці 2 одразу тип «Компанія» з полем назви
+  $<HTMLSelectElement>('select[name=frequency]')?.addEventListener('change', (e) => {
+    if ((e.target as HTMLSelectElement).value !== 'company') return;
+    $<HTMLInputElement>('input[name=clientType][value=company]')!.checked = true;
+    syncCompany();
+  });
   syncCompany();
 
   const groupValue = () => $<HTMLSelectElement>('select[name=group]')?.value ?? '';
