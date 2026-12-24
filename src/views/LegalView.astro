@@ -8,10 +8,9 @@ import Base from '~/layouts/Base.astro';
 import Breadcrumbs from '~/components/Breadcrumbs.astro';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
-import { descriptionFor, getPage, getSite, primaryPhone, telHref } from '~/lib/data';
+import { descriptionFor, getPage, getSite, primaryPhone, telHref, titleFor } from '~/lib/data';
 import { company, companyReady } from '~/lib/company';
 import { sanitizeRich } from '~/lib/sanitize';
-import { withBrand } from '~/lib/seo';
 
 interface Props {
   lang: Lang;
@@ -37,16 +36,11 @@ const crumbs = [
   { name: t('nav.home'), href: localizePath('/', lang) },
   { name: text.h1, href: localizePath(`/${slug}`, lang) },
 ];
+const title = await titleFor(`page:${slug}`, lang, text.title);
 const description = await descriptionFor(`page:${slug}`, lang, text.description);
 ---
 
-<Base
-  lang={lang}
-  title={withBrand(text.title)}
-  description={description}
-  path={`/${slug}`}
-  noindex={!page.is_indexed}
->
+<Base lang={lang} title={title} description={description} path={`/${slug}`} noindex={!page.is_indexed}>
   <section class="on-light bg-paper py-10 lg:py-16">
     <div class="container-site max-w-3xl">
       <Breadcrumbs lang={lang} items={crumbs} class="text-steel-ink" />

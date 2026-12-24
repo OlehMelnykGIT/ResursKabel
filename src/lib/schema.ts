@@ -15,7 +15,7 @@ export const BUSINESS_ID = `${SITE_URL}/#business`;
 
 const e164 = (p: string) => '+' + p.replace(/\D/g, '');
 
-/** LocalBusiness / RecyclingCenter — на всіх сторінках. */
+/** Повний RecyclingCenter — лише на головній і /contacts; на інших сторінках — webPage() з посиланням на @id. */
 export function localBusiness(site: Site, lang: Lang, logoUrl: string, imageUrl: string): Json {
   // Адреса: «Молодіжна вулиця, 4В, Південноукраїнськ, Миколаївська область, 55002, Україна»
   const parts = site.address[lang].address_1.split(',').map((s) => s.trim());
@@ -58,6 +58,19 @@ export function localBusiness(site: Site, lang: Lang, logoUrl: string, imageUrl:
       telegramHref(site.socials.telegram),
     ],
     inLanguage: lang,
+  };
+}
+
+/** Сторінка без повного опису компанії: видавець — посилання на той самий вузол #business. */
+export function webPage(lang: Lang, title: string, url: string): Json {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': `${url}#webpage`,
+    url,
+    name: title,
+    inLanguage: lang,
+    publisher: { '@id': BUSINESS_ID },
   };
 }
 

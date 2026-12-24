@@ -4,7 +4,7 @@ import Base from '~/layouts/Base.astro';
 import CableLines from '~/components/CableLines.astro';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
-import { descriptionFor, getPage } from '~/lib/data';
+import { descriptionFor, getPage, titleFor } from '~/lib/data';
 import { extractSections } from '~/lib/extract';
 import { plainText } from '~/lib/sanitize';
 
@@ -17,9 +17,10 @@ const page = await getPage('404');
 const text = page.i18n[lang];
 const message = extractSections(page.body_html[lang], { lang }).flatMap((s) => s.paragraphs)[0];
 const description = await descriptionFor('page:404', lang, text.description);
+const title = await titleFor('page:404', lang, text.title);
 ---
 
-<Base lang={lang} title={text.title} description={description} path="/404" noindex alternates={null}>
+<Base lang={lang} title={title} description={description} path="/404" noindex alternates={null}>
   <section class="dark relative isolate flex min-h-[70vh] items-center overflow-hidden bg-graphite text-white">
     <div class="container-site py-20">
       <p

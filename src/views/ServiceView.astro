@@ -22,13 +22,13 @@ import {
   servicePath,
   telegramHref,
   viberHref,
+  titleFor,
 } from '~/lib/data';
 import { extractSections, isCtaSection, sentenceCase } from '~/lib/extract';
 import { formatPrice } from '~/lib/price';
 import { pricesFor } from '~/lib/prices';
 import PricesUpdated from '~/components/PricesUpdated.astro';
 import { breadcrumbList, offerCatalog } from '~/lib/schema';
-import { withBrand } from '~/lib/seo';
 import { plainText } from '~/lib/sanitize';
 
 interface Props {
@@ -78,16 +78,10 @@ const jsonLd = [
 ];
 const description = await descriptionFor(`service:${slug}`, lang, text.description);
 let tone = 0;
+const title = await titleFor(`service:${slug}`, lang, text.title);
 ---
 
-<Base
-  lang={lang}
-  title={withBrand(text.title)}
-  description={description}
-  path={path}
-  jsonLd={jsonLd}
-  leadMaterial={slug}
->
+<Base lang={lang} title={title} description={description} path={path} jsonLd={jsonLd} leadMaterial={slug}>
   <Hero
     lang={lang}
     title={heroText?.headline || text.h1}
@@ -134,6 +128,13 @@ let tone = 0;
                   showCaption={false}
                 />
               </div>
+              <a
+                href={`${localizePath('/price', lang)}#${slug}`}
+                class="link mt-4 inline-flex min-h-11 items-center gap-2"
+              >
+                {t('price.inFullPrice')}
+                <Icon name="lucide:arrow-right" class="size-4 shrink-0" aria-hidden="true" />
+              </a>
               {s.paragraphs.slice(1).map((p) => (
                 <p class="mt-4 text-sm text-steel-ink [&_strong]:text-graphite" set:html={p} />
               ))}

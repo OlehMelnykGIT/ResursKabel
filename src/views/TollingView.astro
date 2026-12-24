@@ -111,6 +111,13 @@ const looks = ['separation-01', 'copper-01', 'granules-01'].map((id) => getVideo
             </li>
           ))}
         </ul>
+        <a
+          href={localizePath('/dlya-biznesu', lang)}
+          class="link mt-6 inline-flex min-h-11 items-center gap-2"
+        >
+          {t('tolling.businessLink')}
+          <Icon name="lucide:arrow-right" class="size-4 shrink-0" aria-hidden="true" />
+        </a>
       </div>
       <div>
         <SectionHead title={t('tolling.termsTitle')} id="tolling-terms" />
@@ -133,7 +140,7 @@ const looks = ['separation-01', 'copper-01', 'granules-01'].map((id) => getVideo
       <div class="container-site">
         <SectionHead title={t('tolling.stepsTitle')} id="tolling-steps" dark />
         <div class="mt-10">
-          <Steps steps={steps} dark />
+          <Steps lang={lang} steps={steps} dark />
         </div>
       </div>
     </section>
@@ -148,7 +155,7 @@ const looks = ['separation-01', 'copper-01', 'granules-01'].map((id) => getVideo
             <figure>
               <LoopVideo id={v.id} lang={lang} class="aspect-9/16 rounded-2xl" />
               <figcaption class="mt-3">
-                <span class="block font-semibold text-graphite">{v.title[lang]}</span>
+                <h3 class="text-base text-graphite">{v.title[lang]}</h3>
                 <span class="block text-sm text-steel-ink">{v.caption[lang]}</span>
               </figcaption>
             </figure>

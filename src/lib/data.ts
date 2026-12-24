@@ -5,6 +5,7 @@ import { getCollection, getEntry, type CollectionEntry } from 'astro:content';
 import type { Lang } from '~/i18n/utils';
 import { localizePath } from '~/i18n/utils';
 import { plainText } from './sanitize';
+import { withBrand } from './seo';
 import { PRIMARY_PHONE_INDEX } from '~/config';
 
 export type Site = CollectionEntry<'site'>['data'];
@@ -56,10 +57,10 @@ export async function getProducts(): Promise<Product[]> {
     .sort(bySort);
 }
 
-/** Короткий <title> товару (content/seo_titles.json), інакше — title з products.json. */
-export async function productTitle(p: Product, lang: Lang): Promise<string> {
-  const e = await getEntry('seoTitles', `product:${p.slug}`);
-  return e ? e.data[lang] : p.i18n[lang].title;
+/** <title> із content/seo_titles.json (key: `page:price`, `service:…`), інакше — title з контенту + бренд. */
+export async function titleFor(key: string, lang: Lang, fromContent: string): Promise<string> {
+  const e = await getEntry('seoTitles', key);
+  return e ? e.data[lang] : withBrand(fromContent);
 }
 
 export async function getPage(slug: string): Promise<PageData> {

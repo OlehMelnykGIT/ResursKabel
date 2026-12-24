@@ -17,8 +17,8 @@ import { FORM_DISABLED, TURNSTILE_SITEKEY } from '~/config';
 import type { Lang } from '~/i18n/utils';
 import { HTML_LANG, localizePath, useT } from '~/i18n/utils';
 import { getSite } from '~/lib/data';
-import { alternatesFor, clampDescription, type Alternates } from '~/lib/seo';
-import { localBusiness } from '~/lib/schema';
+import { absUrl, alternatesFor, clampDescription, type Alternates } from '~/lib/seo';
+import { localBusiness, webPage } from '~/lib/schema';
 import { resolveLegacyImage } from '~/lib/legacyImage';
 import ogDefault from '~/assets/og-default.png';
 
@@ -81,7 +81,20 @@ const logo = await getImage({
 });
 const logoUrl = new URL(logo.src, Astro.site).href;
 
-const schema = [localBusiness(site, lang, logoUrl, ogUrl), ...jsonLd];
+/** Повний опис компанії — на головній і в контактах; деінде — лише посилання на нього через @id */
+const BUSINESS_PAGES = ['/', '/contacts'];
+const schema = [
+  BUSINESS_PAGES.includes(path)
+    ? localBusiness(site, lang, logoUrl, ogUrl)
+    : webPage(lang, title, absUrl(canonical)),
+  ...jsonLd,
+];
+
+if (!path.startsWith('/dev') && (title.length < 35 || title.length > 65)) {
+  throw new Error(
+    `<title> ${canonical}: ${title.length} символів, треба 35–65 (content/seo_titles.json): «${title}»`,
+  );
+}
 
 const faces: [string, number, string][] = [
   ['Unbounded', 600, unbounded600],

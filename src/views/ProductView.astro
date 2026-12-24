@@ -20,7 +20,6 @@ import {
   descriptionFor,
   getEquipmentCategory,
   getProducts,
-  productTitle,
   getSite,
   productPath,
   productPerformance,
@@ -28,11 +27,11 @@ import {
   shortText,
   telegramHref,
   viberHref,
+  titleFor,
 } from '~/lib/data';
 import { extractSections, isCtaSection, sentenceCase, splitChip } from '~/lib/extract';
 import { resolveLegacyImage } from '~/lib/legacyImage';
 import { breadcrumbList, productSchema } from '~/lib/schema';
-import { withBrand } from '~/lib/seo';
 
 interface Props {
   lang: Lang;
@@ -96,12 +95,12 @@ const jsonLd = [
   }),
 ];
 let tone = 0;
-const pageTitle = await productTitle(product, lang);
+const title = await titleFor(`product:${slug}`, lang, text.title);
 ---
 
 <Base
   lang={lang}
-  title={withBrand(pageTitle)}
+  title={title}
   description={description}
   path={`/products/${slug}`}
   jsonLd={jsonLd}

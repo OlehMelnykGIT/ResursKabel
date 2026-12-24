@@ -6,10 +6,9 @@ import ContentSection from '~/components/ContentSection.astro';
 import CtaBlock from '~/components/CtaBlock.astro';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
-import { descriptionFor, getPage } from '~/lib/data';
+import { descriptionFor, getPage, titleFor } from '~/lib/data';
 import { extractSections, isCtaSection } from '~/lib/extract';
 import { breadcrumbList } from '~/lib/schema';
-import { withBrand } from '~/lib/seo';
 import { plainText } from '~/lib/sanitize';
 
 interface Props {
@@ -29,11 +28,12 @@ const crumbs = [
 ];
 const description = await descriptionFor('page:about', lang, text.description);
 let tone = 0;
+const title = await titleFor('page:about', lang, text.title);
 ---
 
 <Base
   lang={lang}
-  title={withBrand(text.title)}
+  title={title}
   description={description}
   path="/about"
   jsonLd={[breadcrumbList(crumbs.map((c) => ({ name: c.name, path: c.href })))]}
