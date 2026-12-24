@@ -1,8 +1,7 @@
 ---
 /**
- * «Для бізнесу» (/dlya-biznesu). Список документів — лише з content/business.json
- * (заповнює власник); поки порожній — «Перелік документів надамо на запит».
- * Форма — з типом клієнта «Компанія» за замовчуванням.
+ * «Для бізнесу» (/dlya-biznesu). Умови й документи — підтверджені власником 24.12.2026
+ * (тексти — i18n → business, документи — content/business.json). Форма — з типом «Компанія».
  */
 import { Icon } from 'astro-icon/components';
 import Base from '~/layouts/Base.astro';
@@ -27,10 +26,8 @@ const site = await getSite();
 const services = await getServices();
 const phone = primaryPhone(site);
 const path = '/dlya-biznesu';
-const documents = (business.documents[lang] as string[]).map((d) => d.trim()).filter(Boolean);
-// Оплата на рахунок — лише після підтвердження власником (content/business.json → invoicePayment)
-const inv = business.invoicePayment === true;
-const description = inv ? t('business.descriptionInvoice') : t('business.description');
+const documents = business.documents[lang];
+const description = t('business.description');
 
 const crumbs = [
   { name: t('nav.home'), href: localizePath('/', lang) },
@@ -47,12 +44,10 @@ const jsonLd = [
 ];
 const terms = [
   { icon: 'lucide:truck', title: t('business.pickupTitle'), text: t('business.pickupText') },
+  { icon: 'lucide:calendar-check', title: t('business.nextDayTitle'), text: t('business.nextDayText') },
+  { icon: 'lucide:factory', title: t('business.capacityTitle'), text: t('business.capacityText') },
   { icon: 'lucide:scale', title: t('business.weighTitle'), text: t('business.weighText') },
-  {
-    icon: inv ? 'lucide:landmark' : 'lucide:banknote',
-    title: inv ? t('business.payTitleInvoice') : t('business.payTitle'),
-    text: inv ? t('business.payTextInvoice') : t('business.payText'),
-  },
+  { icon: 'lucide:landmark', title: t('business.payTitle'), text: t('business.payText') },
 ];
 const heroImage =
   services.find((s) => s.slug === 'pryiom-elektrotekhnichnoho-brukhtu')?.image ?? services[0]!.image;
@@ -69,7 +64,7 @@ const heroImage =
     lang={lang}
     title={t('business.h1')}
     eyebrow={t('business.eyebrow')}
-    lead={inv ? t('business.leadInvoice') : t('business.lead')}
+    lead={t('business.lead')}
     image={heroImage}
     imageAlt={t('business.h1')}
     crumbs={crumbs}
@@ -88,7 +83,7 @@ const heroImage =
     <div class="container-site">
       <SectionHead title={t('business.termsTitle')} lead={t('business.official')} id="biz-terms" />
       {/* {{OWNER: реквізити ТОВ і дозвільних документів}} — додати після перевірки власником */}
-      <ul class="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+      <ul class="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {terms.map((x) => (
           <li class="card p-6">
             <Icon name={x.icon} class="size-7 text-copper-ink" aria-hidden="true" />
@@ -99,20 +94,23 @@ const heroImage =
         <li class="card p-6">
           <Icon name="lucide:files" class="size-7 text-copper-ink" aria-hidden="true" />
           <h3 class="mt-4 text-xl">{t('business.docsTitle')}</h3>
-          {documents.length > 0 ? (
-            <ul class="mt-2 grid gap-1.5 text-steel-ink">
-              {documents.map((d) => (
-                <li class="flex gap-2">
-                  <Icon name="lucide:check" class="mt-1 size-4 shrink-0 text-copper-ink" aria-hidden="true" />
-                  {d}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p class="mt-2 text-steel-ink">{t('business.docsOnRequest')}</p>
-          )}
+          <ul class="mt-2 grid gap-1.5 text-steel-ink">
+            {documents.map((d) => (
+              <li class="flex gap-2">
+                <Icon name="lucide:check" class="mt-1 size-4 shrink-0 text-copper-ink" aria-hidden="true" />
+                {d}
+              </li>
+            ))}
+          </ul>
         </li>
       </ul>
+      <a
+        href={localizePath('/postiyni-postachalnyky', lang)}
+        class="link mt-6 inline-flex min-h-11 items-center gap-2"
+      >
+        {t('business.suppliersLink')}
+        <Icon name="lucide:arrow-right" class="size-4 shrink-0" aria-hidden="true" />
+      </a>
     </div>
   </section>
 

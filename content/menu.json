@@ -219,5 +219,22 @@
         "description": ""
       }
     }
+  },
+  {
+    "id": 32,
+    "parent_id": 19,
+    "sort": 9,
+    "i18n": {
+      "uk": {
+        "name": "Постійним постачальникам",
+        "link": "/postiyni-postachalnyky",
+        "description": ""
+      },
+      "ru": {
+        "name": "Постоянным поставщикам",
+        "link": "/ru/postiyni-postachalnyky",
+        "description": ""
+      }
+    }
   }
 ]

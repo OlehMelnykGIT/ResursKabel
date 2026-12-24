@@ -39,9 +39,22 @@ test.describe('Головна й нові сторінки', () => {
     await expect(page.locator('#lead-form select[name=group]')).toHaveValue('pererobka');
   });
 
-  test('для бізнесу: документи на запит, форма з типом «Компанія»', async ({ page }) => {
+  test('для бізнесу: умови власника, документи, форма з типом «Компанія»', async ({ page }) => {
+    await page.goto('/dlya-biznesu');
+    const terms = page.locator('section[aria-labelledby="biz-terms"]');
+    for (const text of [
+      'платник ПДВ',
+      'Від 300 кг по всій Україні',
+      'наступного дня після угоди',
+      'До 5 т на добу',
+      'фото зважування й відео завантаження',
+      'на рахунок підприємства',
+      'Акт приймання-передачі',
+      'Рахунок-фактура',
+    ])
+      await expect(terms).toContainText(text);
     await page.goto('/ru/dlya-biznesu');
-    await expect(page.getByText('Перечень документов предоставим по запросу.')).toBeVisible();
+    await expect(page.getByText('Акт приёма-передачи')).toBeVisible();
     const form = page.locator('#lead-form form[data-lead-form]');
     await expect(form.locator('input[name=clientType][value=company]')).toBeChecked();
     await form.locator('select[name=group]').selectOption('pryiom-kabeliu');
@@ -49,10 +62,39 @@ test.describe('Головна й нові сторінки', () => {
     await expect(form.locator('[data-company-field]')).toBeVisible();
   });
 
-  test('для бізнесу: без підтвердження власника — ні «на рахунок», ні «безготівк»', async ({ page }) => {
-    for (const url of ['/dlya-biznesu', '/ru/dlya-biznesu', '/']) {
+  test('постійним постачальникам: умови, ціни, форма з «Регулярно»', async ({ page }) => {
+    for (const [ru, pickup] of [
+      ['', 'за індивідуальною домовленістю'],
+      ['/ru', 'по индивидуальной договорённости'],
+    ] as const) {
+      await page.goto(`${ru}/postiyni-postachalnyky`);
+      await expect(page.locator('section[aria-labelledby="sup-terms"] li')).toHaveCount(4);
+      await expect(page.locator('section[aria-labelledby="sup-how"]')).toContainText(pickup);
+      const prices = page.locator('section[aria-labelledby="sup-prices"]');
+      await expect(prices.locator('[data-metal-links] a')).toHaveCount(4);
+      await expect(prices.locator(`a[href="${ru}/price"]`)).toBeVisible();
+      await expect(page.locator('#lead-form select[name=frequency]')).toHaveValue('regular');
+    }
+  });
+
+  test('нові сторінки: без тверджень, яких власник не підтвердив; є в меню, підвалі й sitemap', async ({
+    page,
+    request,
+  }) => {
+    const sitemap = await (await request.get('/sitemap-0.xml')).text();
+    for (const url of [
+      '/dlya-biznesu',
+      '/postiyni-postachalnyky',
+      '/ru/dlya-biznesu',
+      '/ru/postiyni-postachalnyky',
+    ]) {
       await page.goto(url);
-      await expect(page.locator('main')).not.toContainText(/на (рахунок|счёт|счет)|безготівк|безналичн/i);
+      await expect(page.locator('main')).not.toContainText(
+        /сертифік|сертифиц|лаборатор|довгостроков|долгосрочн/i,
+      );
+      await expect(page.locator(`footer a[href="${url}"]`)).toHaveCount(1);
+      await expect(page.locator(`#mobile-menu a[href="${url}"]`)).toHaveCount(1);
+      expect(sitemap).toContain(`${url}</loc>`);
     }
   });
 });

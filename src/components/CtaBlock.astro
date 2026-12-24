@@ -20,6 +20,8 @@ interface Props {
   /** Заголовок самої форми (за замовчуванням «Оцінити кабель за фото») */
   formTitle?: string;
   clientType?: 'private' | 'company';
+  /** «Як часто здаєте?» за замовчуванням */
+  frequency?: 'regular';
   id?: string;
   /** Слайд мобільної стрічки головної */
   slide?: boolean;
@@ -33,6 +35,7 @@ const {
   product,
   material,
   clientType,
+  frequency,
   id = 'lead-form',
   formTitle,
   slide = false,
@@ -95,6 +98,7 @@ const phone = primaryPhone(site);
         product={product}
         material={material}
         clientType={clientType}
+        frequency={frequency}
         title={formTitle ?? (product ? t('product.consultTitle') : t('form.title'))}
         subtitle={product ? t('product.consultText') : t('form.subtitle')}
         headingLevel="h3"

@@ -53,9 +53,6 @@ const t = useT(lang);
       const group = trigger.dataset.leadGroup;
       const select = dialog.querySelector<HTMLSelectElement>('select[name=group]');
       if (select && group) select.value = group;
-      // Вибір на головній передає частоту: data-lead-frequency="regular"
-      const frequency = dialog.querySelector<HTMLSelectElement>('select[name=frequency]');
-      if (frequency && trigger.dataset.leadFrequency) frequency.value = trigger.dataset.leadFrequency;
       // Калькулятор ціни передає вагу: data-lead-weight="300 кг"
       const weight = dialog.querySelector<HTMLInputElement>('input[name=weight]');
       if (weight && trigger.dataset.leadWeight) weight.value = trigger.dataset.leadWeight;

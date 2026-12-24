@@ -20,6 +20,8 @@ const PAGES = [
   '/ru/tsina-kabeliu',
   '/pererobka',
   '/dlya-biznesu',
+  '/postiyni-postachalnyky',
+  '/ru/postiyni-postachalnyky',
   '/categories/recycle-cable-equipment',
   '/contacts',
   '/ru/',
