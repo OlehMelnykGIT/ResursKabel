@@ -1,6 +1,6 @@
 ---
 /**
- * Анімована карта України з містами → контакти (головна — слайд, /contacts — блок).
+ * Анімована карта України з містами → контакти (лише /contacts).
  * Контур — src/assets/ukraine-map.svg (лише державний кордон, з Кримом; Natural Earth, public domain),
  * міста — src/data/cities.projected.json (npm run build:map з content/cities.json).
  * Жодних ліній фронту чи зон: лише кордон, міста й маршрут від бази.
@@ -21,12 +21,10 @@ import projected from '~/data/cities.projected.json';
 
 interface Props {
   lang: Lang;
-  /** Слайд мобільної стрічки головної */
-  slide?: boolean;
   /** Куди веде «Усі контакти» (блок з телефонами на цій сторінці) */
   contactsHref?: string;
 }
-const { lang, slide = false, contactsHref = '#contacts' } = Astro.props;
+const { lang, contactsHref = '#contacts' } = Astro.props;
 const t = useT(lang);
 const site = await getSite();
 const border = /<path d="([^"]+)"/.exec(mapSvg)?.[1];
@@ -61,7 +59,6 @@ const anchor = {
 <section
   class="dark section relative overflow-hidden bg-graphite text-white"
   aria-labelledby="map-title"
-  data-slide={slide ? '' : undefined}
   data-ukraine-map
   data-hq={`${hqX},${hqY}`}
 >
@@ -219,24 +216,74 @@ const anchor = {
   // й відкриваємо його картку, щойно скрипт завантажиться.
   for (const root of document.querySelectorAll<HTMLElement>('[data-ukraine-map]')) {
     let pending: HTMLElement | SVGElement | null = null;
-    let loading = false;
+    let state: 'idle' | 'loading' | 'basic' = 'idle';
     const early = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
       const el = (e.target as Element).closest<HTMLElement | SVGElement>('[data-city]');
       if (!el) return;
       if (e instanceof KeyboardEvent) e.preventDefault();
       pending = el;
-      load();
+      if (state === 'basic') openBasic(el);
+      else load();
     };
     const load = () => {
-      if (loading) return;
-      loading = true;
+      if (state !== 'idle') return;
+      state = 'loading';
       io.disconnect();
-      void import('~/scripts/ukraine-map').then((m) => {
+      import('~/scripts/ukraine-map').catch(retry).then((m) => {
         root.removeEventListener('click', early);
         root.removeEventListener('keydown', early);
         m.initUkraineMap(root, pending);
+      }, basic);
+    };
+    // Збій мережі: одна повторна спроба через 2 с. Частина браузерів пам'ятає невдалий import
+    // за адресою, тож адресу беремо з помилки (або зі списку ресурсів) і додаємо ?retry.
+    const retry = async (err: unknown): Promise<typeof import('~/scripts/ukraine-map')> => {
+      await new Promise((r) => setTimeout(r, 2000));
+      const re = /https?:\/\/\S+\/ukraine-map\.[\w-]+\.js/;
+      const url =
+        re.exec(String(err))?.[0] ??
+        performance
+          .getEntriesByType('resource')
+          .map((r) => re.exec(r.name)?.[0])
+          .find(Boolean);
+      return url ? import(/* @vite-ignore */ `${url}?retry`) : import('~/scripts/ukraine-map');
+    };
+    // Скрипт так і не завантажився: карту видно, міста відкривають ту саму картку — без маршруту й анімацій.
+    const card = root.querySelector<HTMLElement>('[data-map-card]')!;
+    const mark = (id?: string) =>
+      root
+        .querySelectorAll<HTMLElement | SVGElement>('[data-city]')
+        .forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.city === id)));
+    const openBasic = (el: HTMLElement | SVGElement) => {
+      const c = JSON.parse(root.querySelector('[data-map-cities]')!.textContent!)[el.dataset.city!];
+      const title = card.querySelector<HTMLElement>('[data-map-card-title]')!;
+      title.textContent = c.name;
+      card.querySelector('[data-map-card-text]')!.textContent = c.text;
+      card.querySelector<HTMLAnchorElement>('[data-map-tel]')!.href = c.tel;
+      card.querySelector<HTMLElement>('[data-map-estimate]')!.dataset.leadCity = c.name;
+      card.classList.add('is-instant');
+      card.hidden = false;
+      mark(el.dataset.city);
+      title.focus({ preventScroll: true });
+    };
+    const basic = () => {
+      state = 'basic';
+      root.setAttribute('data-map-on', '');
+      root.setAttribute('data-map-basic', '');
+      const close = () => {
+        if (card.hidden) return;
+        card.hidden = true;
+        mark();
+        pending?.focus({ preventScroll: true });
+      };
+      card.querySelector('[data-map-close]')!.addEventListener('click', close);
+      card.querySelector('[data-map-contacts]')!.addEventListener('click', () => {
+        card.hidden = true;
+        mark();
       });
+      root.addEventListener('keydown', (e) => e.key === 'Escape' && close());
+      if (pending) openBasic(pending);
     };
     const io = new IntersectionObserver(([e]) => e!.isIntersecting && load(), { rootMargin: '300px' });
     root.addEventListener('click', early);

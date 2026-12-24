@@ -17,6 +17,8 @@ interface Props {
   /** id позиції прайсу — для оновлення ціни в браузері (src/scripts/prices-live.ts) */
   priceId?: string;
   variant?: 'light' | 'dark';
+  /** Телефон (до sm): мала картка для сітки 2×3 — без опису, іконки й «Детальніше» */
+  compact?: boolean;
 }
 const {
   href,
@@ -30,6 +32,7 @@ const {
   priceLabel,
   priceId,
   variant = 'light',
+  compact = false,
 } = Astro.props;
 ---
 
@@ -40,22 +43,25 @@ const {
   ]}
 >
   {image && (
-    <div class="relative aspect-[3/2] overflow-hidden bg-anthracite">
+    <div
+      class:list={['relative aspect-[3/2] overflow-hidden bg-anthracite', compact && 'max-sm:aspect-[2/1]']}
+    >
       <LegacyPicture
         src={image}
         alt={imageAlt}
-        sizes="(min-width: 1240px) 380px, (min-width: 768px) 45vw, 92vw"
-        widths={[360, 560, 760]}
+        sizes={`(min-width: 1240px) 380px, (min-width: 640px) 45vw, ${compact ? 46 : 92}vw`}
+        widths={compact ? [200, 360, 560, 760] : [360, 560, 760]}
         aspect={3 / 2}
         class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100"
       />
     </div>
   )}
-  <div class="flex flex-1 flex-col p-6">
+  <div class:list={['flex flex-1 flex-col p-6', compact && 'max-sm:p-3']}>
     <span
       class:list={[
         'flex size-11 items-center justify-center rounded-xl',
         image ? '-mt-12 relative ring-4' : '',
+        compact && 'max-sm:hidden',
         variant === 'light'
           ? 'bg-graphite text-copper ring-white'
           : 'bg-copper text-graphite ring-anthracite',
@@ -63,22 +69,46 @@ const {
     >
       <Icon name={icon} class="size-5" aria-hidden="true" />
     </span>
-    <h3 class:list={['mt-4 text-xl', variant === 'light' ? 'text-graphite' : 'text-white']}>
+    <h3
+      class:list={[
+        'mt-4 text-xl',
+        variant === 'light' ? 'text-graphite' : 'text-white',
+        compact &&
+          'max-sm:mt-0 max-sm:font-sans max-sm:text-[0.9375rem] max-sm:leading-snug max-sm:font-bold',
+      ]}
+    >
       <a href={href} class="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
         {title}
       </a>
     </h3>
-    {text && <p class:list={['mt-2', variant === 'light' ? 'text-steel-ink' : 'text-white/70']}>{text}</p>}
+    {text && (
+      <p
+        class:list={[
+          'mt-2',
+          variant === 'light' ? 'text-steel-ink' : 'text-white/70',
+          compact && 'max-sm:hidden',
+        ]}
+      >
+        {text}
+      </p>
+    )}
     {price && (
-      <p class="mt-3" data-price-id={priceId}>
+      <p class:list={['mt-3', compact && 'max-sm:mt-1']} data-price-id={priceId}>
         {priceLabel && (
-          <span class:list={['block text-sm', variant === 'light' ? 'text-steel-ink' : 'text-white/70']}>
+          <span
+            class:list={[
+              'block text-sm',
+              compact && 'max-sm:text-[0.8125rem] max-sm:leading-snug',
+              variant === 'light' ? 'text-steel-ink' : 'text-white/70',
+            ]}
+          >
             {priceLabel}
           </span>
         )}
         <span
           class:list={[
             'font-display text-lg font-semibold tabular',
+            compact && 'max-sm:text-base',
             variant === 'light' ? 'text-graphite' : 'text-copper-light',
           ]}
           data-price-cell="svc"
@@ -91,6 +121,7 @@ const {
       class:list={[
         'mt-auto inline-flex items-center gap-2 pt-5 font-semibold',
         variant === 'light' ? 'text-copper-ink' : 'text-copper-light',
+        compact && 'max-sm:hidden',
       ]}
       aria-hidden="true"
     >

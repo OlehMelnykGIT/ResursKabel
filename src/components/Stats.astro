@@ -8,18 +8,32 @@ interface Props {
 }
 const { items, dark = true } = Astro.props;
 const stats = items.map(splitChip).filter((s) => s.value);
+/** Три цифри — в один ряд і на телефоні, без «сироти» в другому */
+const three = stats.length === 3;
 ---
 
-<dl class="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-4">
+<dl
+  class:list={[
+    'grid gap-y-10 lg:grid-cols-4',
+    three ? 'grid-cols-3 gap-x-3 sm:gap-x-6' : 'grid-cols-2 gap-x-6',
+  ]}
+>
   {stats.map((s) => (
-    <div class:list={['reveal border-l-2 pl-5', 'border-copper']}>
-      <dt class:list={['order-2 mt-2 text-[0.9375rem]', dark ? 'text-white/70' : 'text-steel-ink']}>
+    <div class:list={['reveal border-l-2 border-copper', three ? 'pl-2.5 sm:pl-5' : 'pl-5']}>
+      <dt
+        class:list={[
+          'order-2 mt-2 text-[0.9375rem]',
+          three && 'max-sm:text-[0.8125rem] max-sm:leading-snug',
+          dark ? 'text-white/70' : 'text-steel-ink',
+        ]}
+      >
         {s.label}
       </dt>
       {s.value && (
         <dd
           class:list={[
-            'font-display -order-1 text-4xl font-bold tracking-tight tabular lg:text-5xl',
+            'font-display -order-1 font-bold tracking-tight tabular lg:text-5xl',
+            three ? 'text-2xl sm:text-4xl' : 'text-4xl',
             dark ? 'text-white' : 'text-graphite',
           ]}
         >

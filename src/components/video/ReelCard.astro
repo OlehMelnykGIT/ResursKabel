@@ -8,7 +8,6 @@
 import { Icon } from 'astro-icon/components';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
-import { getSite, primaryPhone, telHref } from '~/lib/data';
 import type { Video } from '~/lib/videos';
 
 interface Props {
@@ -17,7 +16,6 @@ interface Props {
 }
 const { lang, video: v } = Astro.props;
 const t = useT(lang);
-const site = await getSite();
 const title = v.title[lang];
 ---
 
@@ -91,10 +89,6 @@ const title = v.title[lang];
       <a href={`${localizePath('/contacts', lang)}#lead-form`} class="btn btn-primary btn-sm" data-open-lead>
         <Icon name="lucide:camera" class="size-4" aria-hidden="true" />
         {t('cta.estimate')}
-      </a>
-      <a href={telHref(primaryPhone(site))} class="btn btn-outline btn-sm">
-        <Icon name="lucide:phone" class="size-4" aria-hidden="true" />
-        {t('cta.call')}
       </a>
     </div>
   </div>

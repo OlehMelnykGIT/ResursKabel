@@ -48,10 +48,3 @@ export const FORM_DISABLED = (import.meta.env.PUBLIC_FORM_DISABLED ?? '').trim()
  * TODO(власник): який номер основний — див. TODO.md.
  */
 export const PRIMARY_PHONE_INDEX = 0;
-
-/** Машини, що показуються на головній (slug, три штуки). */
-export const HOME_PRODUCTS = [
-  'vc-100-hranulyator-dlya-midnoho-drotu-100-180-khhod',
-  'mashina-dlya-pererabotki-avtomobilnyh-provodov-v-x20-200-300-kgch',
-  'mashyna-dlya-zachystky-kabeliv-stryper-en21',
-];

@@ -1,6 +1,5 @@
 /**
- * Відео сайту: фон (LoopVideo), кроки «Переробник…» (ProcessSteps), стрічка роликів (ReelFeed),
- * ролик із кнопкою (ReelInline). Один модуль — Astro збирає його в один спільний чанк.
+ * Відео сайту: фон (LoopVideo), кроки «Переробник…» (ProcessSteps), стрічка роликів (ReelFeed). Один модуль — Astro збирає його в один спільний чанк.
  *
  * Правила для всіх: на першому завантаженні — жодного запиту .mp4 (src лише з data-src, коли блок
  * поруч з екраном); без автоплею за prefers-reduced-motion, Save-Data і 2g — постер з ▶;
@@ -291,16 +290,4 @@ export function initReels(): void {
   for (const c of cards) posters.observe(c);
 
   dialog?.addEventListener('close', () => dialogVideo && unload(dialogVideo));
-}
-
-/** Ролик із кнопкою ▶ (/pererobka): без автоплею; клік — відтворення з controls. */
-export function initInlineReels(): void {
-  for (const host of document.querySelectorAll<HTMLElement>('[data-reel-inline]')) {
-    const v = host.querySelector('video')!;
-    host.querySelector('[data-video-play]')!.addEventListener('click', () => {
-      v.controls = true;
-      host.setAttribute('data-started', '');
-      void play(v, host);
-    });
-  }
 }

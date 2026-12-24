@@ -9,7 +9,7 @@ import Hero from '~/components/Hero.astro';
 import SectionHead from '~/components/SectionHead.astro';
 import Steps from '~/components/Steps.astro';
 import CtaBlock from '~/components/CtaBlock.astro';
-import ReelInline from '~/components/video/ReelInline.astro';
+import ReelFeed from '~/components/video/ReelFeed.astro';
 import LoopVideo from '~/components/video/LoopVideo.astro';
 import { getVideo } from '~/lib/videos';
 import type { Lang } from '~/i18n/utils';
@@ -92,7 +92,6 @@ const looks = ['separation-01', 'copper-01', 'granules-01'].map((id) => getVideo
       <Icon name="lucide:phone" class="size-5" aria-hidden="true" />
       {t('cta.call')}
     </a>
-    <ReelInline slot="aside" id="reel-03" lang={lang} />
   </Hero>
 
   <section class="on-light section bg-paper" aria-labelledby="tolling-who">
@@ -145,6 +144,8 @@ const looks = ['separation-01', 'copper-01', 'granules-01'].map((id) => getVideo
       </div>
     </section>
   )}
+
+  <ReelFeed lang={lang} ids={['reel-03', 'reel-01', 'reel-02']} title={t('home.videosTitle')} />
 
   <section class="on-light section bg-paper" aria-labelledby="tolling-looks">
     <div class="container-site">

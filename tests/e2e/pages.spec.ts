@@ -18,12 +18,12 @@ test.describe('Головна й нові сторінки', () => {
     await expect(accept.getByText('Купуємо: Мідь', { exact: true })).toBeVisible();
     // Переробка (платить клієнт) не плутається з купівлею.
     await expect(accept.getByText(/оплачує клієнт/)).toBeVisible();
-    await expect(accept.getByRole('link', { name: 'Детальніше про переробку' })).toHaveAttribute(
+    await expect(accept.getByRole('link', { name: /Переробка вашого кабелю/ })).toHaveAttribute(
       'href',
       '/pererobka',
     );
     await expect(page.locator('#reviews-title')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Умови для бізнесу' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Партія від підприємства' })).toHaveAttribute(
       'href',
       '/dlya-biznesu',
     );

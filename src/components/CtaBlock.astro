@@ -21,8 +21,6 @@ interface Props {
   id?: string;
   /** Слайд мобільної стрічки головної */
   slide?: boolean;
-  /** id блоку з телефонами й месенджерами (ціль «Усі контакти» з карти) */
-  contactsId?: string;
 }
 const {
   lang,
@@ -35,7 +33,6 @@ const {
   clientType,
   id = 'lead-form',
   slide = false,
-  contactsId,
 } = Astro.props;
 const t = useT(lang);
 const site = await getSite();
@@ -51,14 +48,16 @@ const phone = primaryPhone(site);
   <div class="absolute -top-10 -left-24 -z-10 w-[640px] max-w-none opacity-50" aria-hidden="true">
     <CableLines variant="wave" />
   </div>
-  <div class="container-site grid items-start gap-10 lg:grid-cols-[1fr_1.15fr] lg:gap-16">
+  <div class="container-site grid items-start gap-6 md:gap-10 lg:grid-cols-[1fr_1.15fr] lg:gap-16">
     <div class="lg:sticky lg:top-28">
       {eyebrow && <p class="eyebrow eyebrow-dark">{eyebrow}</p>}
       <h2 id={`${id}-title`} class="title-section mt-3 text-white">
         {sentenceCase(title)}
       </h2>
-      {text && <p class="mt-5 max-w-xl text-lg text-white/75">{text}</p>}
-      <div class="mt-8 grid max-w-md scroll-mt-24 gap-3" id={contactsId}>
+      {/* Головна на телефоні: той самий текст уже є в шапці форми */}
+      {text && <p class:list={['mt-5 max-w-xl text-lg text-white/75', slide && 'max-md:hidden']}>{text}</p>}
+      <!-- Головна на телефоні: дзвінок і месенджери вже є в закріпленій панелі -->
+      <div class:list={['mt-8 grid max-w-md gap-3', slide && 'max-md:hidden']}>
         <WorkStatus lang={lang} />
         <a
           href={telHref(phone)}

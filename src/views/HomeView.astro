@@ -1,11 +1,12 @@
 ---
 /**
- * Головна (мобільна версія — основна). Порядок блоків — за стратегією (етап 2, блок D):
+ * Головна (мобільна версія — основна, на 390×844 ≤ 10,5 екрана — tests/e2e/home-slim.spec.ts). Порядок:
  *  1 перший екран (заголовок, «Оцінити за фото» / «Подзвонити», три факти, 3 ключові ціни з датою)
- *  2 що приймаємо (5 послуг з ціною «від»)   3 міні-прайс   4 як працюємо (4 кроки)
- *  5 «Переробник, а не перекупник» (кроки перемикають фото/відео + цифри), 5а стрічка роликів   6 для компаній   7 відгуки (від 3 записів)
- *  8 обладнання (3 машини)   9 FAQ (5)   10 форма
- * На телефоні (вужче за lg) блоки з data-slide — «слайди» стрічки (CSS scroll-snap proximity, global.css).
+ *  2 вибір: регулярно / від підприємства   3 що приймаємо (5 груп + переробка)   4 міні-прайс (5 позицій)
+ *  5 як працюємо (4 кроки)   6 «Переробник, а не перекупник» (кроки + цифри)   7 один ролик
+ *  8 відгуки (від 3 записів)   9 форма   10 FAQ (3)
+ * Усі ролики — на /pererobka, карта — на /contacts, обладнання — у меню, підвалі й каталозі.
+ * У кожному блоці одна головна дія. На телефоні (вужче за lg) блоки з data-slide — «слайди» (global.css).
  * Тексти — зі старого сайту (heroes.json, pages.json → home), налаштування — content/home.json.
  */
 import { Icon } from 'astro-icon/components';
@@ -13,7 +14,6 @@ import Base from '~/layouts/Base.astro';
 import Hero from '~/components/Hero.astro';
 import SectionHead from '~/components/SectionHead.astro';
 import ServiceCard from '~/components/ServiceCard.astro';
-import ProductCard from '~/components/ProductCard.astro';
 import Steps from '~/components/Steps.astro';
 import Stats from '~/components/Stats.astro';
 import Faq from '~/components/Faq.astro';
@@ -22,23 +22,21 @@ import Reviews from '~/components/Reviews.astro';
 import LineVideo from '~/components/LineVideo.astro';
 import ProcessSteps from '~/components/video/ProcessSteps.astro';
 import ReelFeed from '~/components/video/ReelFeed.astro';
-import UkraineMap from '~/components/UkraineMap.astro';
 import PricesUpdated from '~/components/PricesUpdated.astro';
 import WorkStatus from '~/components/WorkStatus.astro';
 import type { Lang } from '~/i18n/utils';
 import { localizePath, useT } from '~/i18n/utils';
 import {
-  catalogPath,
   getFaqs,
   getHero,
   getPage,
-  getProducts,
   getServices,
   getSite,
   servicePath,
   shortText,
   primaryPhone,
   telHref,
+  titleFor,
 } from '~/lib/data';
 import { type ExSection, extractSections, isCtaSection, sentenceCase } from '~/lib/extract';
 import { formatNumber, formatPrice, priceText } from '~/lib/price';
@@ -46,8 +44,6 @@ import { cardPrice, homePrices } from '~/lib/prices';
 import { homeConfig } from '~/lib/home';
 import business from '../../content/business.json';
 import { SERVICE_ICONS } from '~/lib/icons';
-import { HOME_PRODUCTS } from '~/config';
-import { cleanMeta } from '~/lib/seo';
 import { plainText } from '~/lib/sanitize';
 
 interface Props {
@@ -63,8 +59,7 @@ const hero = (await getHero('home'))!;
 const heroText = hero.i18n[lang] ?? hero.i18n.uk;
 const heroTitle = homeConfig.heroTitle[lang] || heroText.headline;
 const services = await getServices();
-const products = await getProducts();
-const faqs = (await getFaqs()).slice(0, 5);
+const faqs = (await getFaqs()).slice(0, 3);
 
 const sections = extractSections(page.body_html[lang], { lang });
 function pick(name: string, fn: (s: ExSection) => boolean): ExSection {
@@ -74,7 +69,6 @@ function pick(name: string, fn: (s: ExSection) => boolean): ExSection {
 }
 const accept = pick('що приймаємо', (s) => s.placeholders.includes('{top-service-feed}'));
 const process = pick('процес переробки', (s) => s.items.length >= 3 && s.items.every((i) => i.num && i.img));
-const equipment = pick('обладнання', (s) => s.placeholders.includes('{bottom-service-feed}'));
 const stats = pick('цифри', (s) => s.chips.filter((c) => /^\d+\+/.test(c)).length >= 3);
 const buying = pick(
   'купівля кабелю',
@@ -96,7 +90,7 @@ const facts = [
   },
 ];
 
-// Ціни: «на_головну = так»; перші три — у першому екрані, усі — у міні-прайсі
+// Ціни: «на_головну = так»; перші три — у першому екрані, перші п'ять — у міні-прайсі
 const popular = homePrices().flatMap((row) => {
   const service = services.find((x) => x.slug === row.group);
   return service ? [{ service, row, price: formatPrice(row, lang) }] : [];
@@ -111,12 +105,29 @@ const card = (slug: string) => {
     : undefined;
 };
 
-const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug === slug))
-  .filter((p): p is NonNullable<typeof p> => Boolean(p))
-  .slice(0, 3);
+// Вибір аудиторії. Поки немає сторінки для регулярних поставок (блок 4) — форма з «Регулярно».
+const choices = [
+  {
+    icon: 'lucide:repeat',
+    title: t('home.choiceRegular'),
+    text: t('home.choiceRegularText'),
+    cta: t('home.choiceRegularCta'),
+    href: `${localizePath('/contacts', lang)}#lead-form`,
+    attrs: { 'data-open-lead': '', 'data-lead-frequency': 'regular' },
+  },
+  {
+    icon: 'lucide:factory',
+    title: t('home.choiceBiz'),
+    text: business.invoicePayment === true ? t('home.bizTextInvoice') : t('home.bizText'),
+    cta: t('home.bizCta'),
+    href: localizePath('/dlya-biznesu', lang),
+    attrs: {},
+  },
+];
+const title = await titleFor('page:home', lang, text.title);
 ---
 
-<Base lang={lang} title={cleanMeta(text.title)} description={text.description} path="/" snapSlides>
+<Base lang={lang} title={title} description={text.description} path="/" snapSlides>
   <!-- 1. Перший екран. Кнопки до sm — на всю ширину: з flex-1 вони вміщались в один рядок
        на запасному шрифті й переносились після веб-шрифту — зсув 0.107 (Lighthouse CLS). -->
   <Hero
@@ -184,26 +195,60 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
     </Fragment>
   </Hero>
 
-  <!-- 2. Що приймаємо -->
+  <!-- 2. Вибір: хто здає -->
+  <section class="on-light bg-white py-8 lg:py-14" aria-labelledby="choice-title">
+    <div class="container-site">
+      <h2 id="choice-title" class="text-xl text-graphite lg:text-3xl">
+        {t('home.choiceTitle')}
+      </h2>
+      <ul class="mt-4 grid gap-3 md:grid-cols-2 lg:mt-6 lg:gap-6">
+        {choices.map((c) => (
+          <li class="card group relative flex gap-4 p-5 transition-shadow hover:shadow-[var(--shadow-lift)] lg:p-8">
+            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-graphite text-copper">
+              <Icon name={c.icon} class="size-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h3 class="text-lg text-graphite lg:text-2xl">
+                <a
+                  href={c.href}
+                  class="after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-copper"
+                  {...c.attrs}
+                >
+                  {c.title}
+                </a>
+              </h3>
+              <p class="mt-1 text-[0.9375rem] text-steel-ink lg:text-lg">{c.text}</p>
+              <span
+                class="mt-2 inline-flex items-center gap-2 font-semibold text-copper-ink"
+                aria-hidden="true"
+              >
+                {c.cta}
+                <Icon
+                  name="lucide:arrow-right"
+                  class="size-4 transition-transform group-hover:translate-x-1"
+                />
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <!-- 3. Що приймаємо: на телефоні — компактна сітка 2×3 -->
   <section class="on-light section bg-paper" aria-labelledby="accept-title" data-slide>
     <div class="container-site">
-      <div class="grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+      <div class="grid gap-3 lg:gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
         <SectionHead
           eyebrow={accept.label}
           title={sentenceCase(accept.title ?? t('home.servicesTitle'))}
           id="accept-title"
         />
         <div class="text-steel-ink lg:pb-1">
-          <p class="text-lg font-semibold text-graphite">{t('home.acceptLead')}</p>
-          <p class="mt-2">
-            {t('home.tollingNote')}{' '}
-            <a href={localizePath('/pererobka', lang)} class="link">
-              {t('home.tollingLink')}
-            </a>
-          </p>
+          <p class="font-semibold lg:text-lg text-graphite">{t('home.acceptLead')}</p>
         </div>
       </div>
-      <ul class="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <ul class="mt-4 grid grid-cols-2 gap-3 sm:gap-6 lg:mt-12 lg:grid-cols-3">
         {services.map((s) => (
           <li class="reveal">
             <ServiceCard
@@ -217,16 +262,38 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
               price={card(s.slug)?.price}
               priceLabel={card(s.slug)?.label}
               priceId={card(s.slug)?.id}
+              compact
             />
           </li>
         ))}
+        <li class="reveal">
+          <a
+            href={localizePath('/pererobka', lang)}
+            class="group flex h-full flex-col rounded-2xl bg-graphite p-3 text-white sm:p-6"
+          >
+            <span class="flex size-11 items-center justify-center rounded-xl bg-copper text-graphite">
+              <Icon name="lucide:recycle" class="size-5" aria-hidden="true" />
+            </span>
+            <h3 class="mt-3 font-sans text-[0.9375rem] leading-snug font-bold text-white sm:font-display sm:text-xl sm:font-semibold">
+              {t('home.tollingTitle')}
+            </h3>
+            <span class="mt-1 text-sm text-white/80 sm:mt-2 sm:text-base">{t('home.tollingShort')}</span>
+            <span
+              class="mt-auto inline-flex items-center gap-2 pt-3 text-sm font-semibold text-copper-light sm:text-base"
+              aria-hidden="true"
+            >
+              {t('cta.more')}
+              <Icon name="lucide:arrow-right" class="size-4 transition-transform group-hover:translate-x-1" />
+            </span>
+          </a>
+        </li>
       </ul>
     </div>
   </section>
 
-  <!-- 3. Міні-прайс -->
+  <!-- 4. Міні-прайс -->
   <section class="dark section bg-graphite text-white" aria-labelledby="mini-price-title" data-slide>
-    <div class="container-site grid gap-10 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
+    <div class="container-site grid gap-6 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
       <div>
         <SectionHead
           eyebrow={t('home.miniPriceLabel')}
@@ -237,16 +304,13 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
         <p class="mt-5 inline-flex rounded-2xl border border-white/15 px-4 py-2 font-semibold">
           <PricesUpdated lang={lang} theme="dark" />
         </p>
-        <p class="mt-5 max-w-md text-white/70">
+        <p class="mt-5 max-w-md text-white/70 max-sm:hidden">
           {t('price.unitNote')} {t('price.negotiableNote')}
         </p>
         <div class="mt-8 flex flex-wrap gap-3">
           <a href={localizePath('/price', lang)} class="btn btn-primary">
             {t('cta.allPrice')}
             <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
-          </a>
-          <a href={`${localizePath('/contacts', lang)}#lead-form`} class="btn btn-outline" data-open-lead>
-            {t('cta.estimate')}
           </a>
         </div>
       </div>
@@ -264,7 +328,7 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
             </tr>
           </thead>
           <tbody class="divide-y divide-white/8">
-            {popular.map(({ service, row, price }) => (
+            {popular.slice(0, 5).map(({ service, row, price }) => (
               <tr class="transition-colors hover:bg-white/4" data-price-id={row.id}>
                 <th scope="row" class="px-5 py-4 font-medium sm:px-6">
                   <a
@@ -286,7 +350,7 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
     </div>
   </section>
 
-  <!-- 4. Як ми працюємо -->
+  <!-- 5. Як ми працюємо -->
   <section class="on-light section bg-paper" aria-labelledby="how-title" data-slide>
     <div class="container-site">
       <SectionHead eyebrow={t('home.howLabel')} title={howTo.title} id="how-title" />
@@ -296,7 +360,7 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
     </div>
   </section>
 
-  <!-- 5. Переробник, а не перекупник -->
+  <!-- 6. Переробник, а не перекупник -->
   <section
     class="dark section relative isolate overflow-hidden bg-anthracite text-white"
     aria-labelledby="recycler-title"
@@ -324,68 +388,33 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
     </div>
   </section>
 
-  <!-- 5а. Стрічка роликів (на телефоні — 3 слайди) -->
-  <ReelFeed lang={lang} ids={['reel-03', 'reel-01', 'reel-02']} title={t('home.videosTitle')} />
+  <!-- 7. Один ролик; усі — на /pererobka -->
+  <ReelFeed
+    lang={lang}
+    ids={['reel-03']}
+    title={t('home.videosTitle')}
+    more={{ href: localizePath('/pererobka', lang), text: t('home.videosMore') }}
+  />
 
-  <!-- 6. Для компаній -->
-  <section class="on-light bg-white py-14 lg:py-16" aria-labelledby="biz-title">
-    <div class="container-site">
-      <div class="card grid gap-6 p-6 sm:p-8 md:grid-cols-[1fr_auto] md:items-center lg:p-10">
-        <div>
-          <p class="eyebrow">{t('home.bizLabel')}</p>
-          <h2 id="biz-title" class="mt-3 text-2xl text-graphite lg:text-3xl">
-            {t('home.bizTitle')}
-          </h2>
-          <p class="mt-3 max-w-2xl text-lg text-steel-ink">
-            {business.invoicePayment === true ? t('home.bizTextInvoice') : t('home.bizText')}
-          </p>
-        </div>
-        <a href={localizePath('/dlya-biznesu', lang)} class="btn btn-dark">
-          {t('home.bizCta')}
-          <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- 7. Відгуки (лише від 3 записів у content/reviews.json) -->
+  <!-- 8. Відгуки (лише від 3 записів у content/reviews.json) -->
   <Reviews lang={lang} />
 
-  <!-- 8. Обладнання -->
-  <section class="on-light section bg-paper" aria-labelledby="equipment-title">
-    <div class="container-site">
-      <div class="grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-end">
-        <SectionHead
-          eyebrow={equipment.label}
-          title={sentenceCase(equipment.title ?? t('home.equipmentCardTitle'))}
-          id="equipment-title"
-        />
-        <div class="space-y-3 text-steel-ink [&_a]:link [&_strong]:text-graphite">
-          {equipment.paragraphs.slice(0, 1).map((p) => (
-            <p set:html={p} />
-          ))}
-        </div>
-      </div>
-      <ul class="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {homeProducts.map((p) => (
-          <li class="reveal">
-            <ProductCard lang={lang} product={p} />
-          </li>
-        ))}
-      </ul>
-      <a href={catalogPath(lang)} class="btn btn-dark mt-10">
-        {t('home.equipmentMore')}
-        <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
-      </a>
-    </div>
-  </section>
+  <!-- 9. Форма -->
+  <CtaBlock
+    lang={lang}
+    uid="home"
+    slide
+    eyebrow={cta.label}
+    title={cta.title ?? t('form.title')}
+    text={cta.paragraphs[0] ? plainText(cta.paragraphs[0]) : undefined}
+  />
 
-  <!-- 9. FAQ -->
+  <!-- 10. FAQ -->
   <section class="on-light section bg-white" aria-labelledby="home-faq-title">
-    <div class="container-site grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+    <div class="container-site grid gap-6 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
       <div>
         <SectionHead eyebrow={t('home.faqLabel')} title={t('home.faqTitle')} id="home-faq-title" />
-        <a href={localizePath('/faq', lang)} class="btn btn-dark mt-8">
+        <a href={localizePath('/faq', lang)} class="btn btn-dark mt-5 lg:mt-8">
           {t('cta.allFaq')}
           <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
         </a>
@@ -393,18 +422,4 @@ const homeProducts = HOME_PRODUCTS.map((slug) => products.find((p) => p.slug ===
       <Faq items={faqs.map((f) => ({ q: f.i18n[lang].question, a: f.i18n[lang].answer }))} />
     </div>
   </section>
-
-  <!-- 9а. Карта України: місто → контакти -->
-  <UkraineMap lang={lang} slide />
-
-  <!-- 10. Форма -->
-  <CtaBlock
-    lang={lang}
-    uid="home"
-    slide
-    contactsId="contacts"
-    eyebrow={cta.label}
-    title={cta.title ?? t('form.title')}
-    text={cta.paragraphs[0] ? plainText(cta.paragraphs[0]) : undefined}
-  />
 </Base>
