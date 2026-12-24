@@ -71,6 +71,8 @@ test.describe('Головна й нові сторінки', () => {
       await page.goto(`${ru}/postiyni-postachalnyky`);
       await expect(page.locator('section[aria-labelledby="sup-terms"] li')).toHaveCount(4);
       await expect(page.locator('section[aria-labelledby="sup-how"]')).toContainText(pickup);
+      // Про документи для приватних осіб — нічого, поки власник не погодить формулювання
+      await expect(page.locator('main')).not.toContainText(/документ/i);
       const prices = page.locator('section[aria-labelledby="sup-prices"]');
       await expect(prices.locator('[data-metal-links] a')).toHaveCount(4);
       await expect(prices.locator(`a[href="${ru}/price"]`)).toBeVisible();
