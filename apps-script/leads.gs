@@ -53,11 +53,6 @@ function handleLead_(b) {
   // Тестова заявка — лише з окремим SMOKE_KEY (Script Properties, у сайт не потрапляє). Без нього прапорець ігнорується:
   // інакше будь-хто з публічним FORM_KEY міг би слати заявки повз загальний ліміт.
   const smoke = isSmoke_(b);
-  if (!rateCheck_(phone, smoke)) {
-    log_('WARN', 'Rate limit', 'Забагато заявок з ' + maskPhone_(phone));
-    return { ok: false, error: 'rate' };
-  }
-
   const isEq = !!str_(b.product) || b.group === EQUIP_GROUP_SLUG;
   const lead = buildLead_(b, phone, isEq);
   // Перевірка на бойовому (npm run smoke:lead): рядок одразу «Спам» з «[SMOKE]», у Telegram — «🧪 SMOKE» без кнопок.
@@ -67,20 +62,32 @@ function handleLead_(b) {
     lead.comment = ('[SMOKE] ' + lead.comment).trim();
   }
   // Час кроків — у «Журнал», щоб було видно, що гальмує (сайт чекає на відповідь).
-  const t0 = Date.now(),
-    ms = { перевірки: ((Date.now() - tStart) / 1000).toFixed(1) };
+  const ms = { перевірки: ((Date.now() - tStart) / 1000).toFixed(1) };
   const lap = function (k, since) {
     ms[k] = ((Date.now() - since) / 1000).toFixed(1);
   };
 
-  // 1) номер (коротке блокування, лише Script Properties — без flush) → 2) папка для фото
-  //    → 3) appendRow у «Вхідні» (коротке блокування + перевірка) → 4) файли в папку → 5) Telegram.
-  //    У «Заявки» заявку переносить syncInbox_() (щохвилини і перед обробкою кнопок) — сайт на це не чекає.
+  // 1) ліміт і номер — ОДНЕ коротке блокування (лише кеш і Script Properties, без flush): під час одночасних заявок
+  //    кожне взяття блокування коштує до секунди чекання → 2) папка для фото → 3) черга (Script Properties)
+  //    → 4) файли в папку → 5) Telegram. У «Вхідні» і «Заявки» заявку переносить minuteTick — сайт на це не чекає.
   let t = Date.now();
+  let flood = false;
   lead.id = withLock_(function () {
-    return nextLeadId_(lead.kind);
-  });
-  lap('номер', t);
+    const ok = rateCheckLocked_(
+      phone,
+      function () {
+        flood = true;
+      },
+      smoke,
+    );
+    return ok ? nextLeadId_(lead.kind) : '';
+  }, 10000);
+  if (flood) floodAlert_();
+  if (!lead.id) {
+    log_('WARN', 'Rate limit', 'Забагато заявок з ' + maskPhone_(phone));
+    return { ok: false, error: 'rate' };
+  }
+  lap('ліміт і номер', t);
   let folder = null;
   if (photos.length) {
     t = Date.now();
@@ -220,24 +227,6 @@ function sniffImage_(bytes) {
   return '';
 }
 
-/** Не більше 3 заявок з одного телефону і 15 усього за 10 хв. */
-function rateCheck_(phone, smoke) {
-  // Читання й запис обох лімітів — атомарно під блокуванням: без нього одночасні запити читають
-  // той самий порожній кеш і проходять усі. Усередині лише CacheService, тож блокування — мілісекунди.
-  let flood = false;
-  const ok = withLock_(function () {
-    return rateCheckLocked_(
-      phone,
-      function () {
-        flood = true;
-      },
-      smoke,
-    );
-  }, 10000);
-  if (flood) floodAlert_();
-  return ok;
-}
-
 /** Попередження в групу — поза блокуванням (мережа). */
 function floodAlert_() {
   log_('WARN', 'Підозра на спам', 'Понад ' + RATE_ALL_MAX + ' заявок за 10 хв — форму пригальмовано');
@@ -255,6 +244,9 @@ function floodAlert_() {
 }
 
 /**
+ * Ліміти: не більше 3 заявок з одного телефону і 15 усього за 10 хв. Викликається в handleLead_ під блокуванням разом
+ * із видачею номера: без блокування одночасні запити читають той самий порожній кеш і проходять усі.
+ *
  * Перевірки живого тесту (smoke) рахуються окремим загальним лічильником (RATE_SMOKE_MAX), щоб тест
  * не з'їдав ліміт справжніх заявок. Ліміт на один номер — той самий.
  */

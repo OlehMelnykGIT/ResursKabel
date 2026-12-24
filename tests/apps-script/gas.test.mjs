@@ -1758,3 +1758,26 @@ test('«Інструкція»: розділи про заявки й прайс
   e.gs.setup();
   assert.equal(e.sheets.get('Інструкція').getLastRow(), text.split('\n').length, 'перезапис без дублювання');
 });
+
+test('приймання бере блокування один раз (ліміт і номер разом) і жодного разу — блокування документа', () => {
+  const e = env();
+  const taken = [];
+  e.ctx.LockService.getScriptLock = () => ({
+    waitLock: () => taken.push('script'),
+    tryLock: () => true,
+    releaseLock() {},
+  });
+  e.ctx.LockService.getDocumentLock = () => ({
+    waitLock: () => taken.push('doc'),
+    tryLock: () => true,
+    releaseLock() {},
+  });
+  assert.equal(postRaw(e, lead()).ok, true);
+  assert.deepEqual(taken, ['script']);
+  taken.length = 0;
+  postRaw(e, lead({ phone: '0671112233' }));
+  postRaw(e, lead({ phone: '0671112233' }));
+  postRaw(e, lead({ phone: '0671112233' }));
+  assert.deepEqual(postRaw(e, lead({ phone: '0671112233' })), { ok: false, error: 'rate' });
+  assert.deepEqual(taken, ['script', 'script', 'script', 'script'], 'і для відмови за лімітом — одне');
+});

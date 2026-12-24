@@ -165,18 +165,23 @@ try {
   const pending = new Map(okIds.map((x) => [x.id, x.at]));
   const movedIn: number[] = [];
   let after = before;
+  // Опитуємо всі номери паралельно: один запит status — 2–3 с, а по черзі 17 номерів не вкладались у 90 с
+  // і тест помилково казав «не в «Заявках»» (24.12 14:34).
+  const check = async (id: string, at: number) => {
+    const s = await status(id).catch(() => null);
+    if (!s) return;
+    after = s;
+    if (s.rows.length > 1) {
+      fail(`${id} — кілька рядків у «Заявках»: ${s.rows.join(', ')}`);
+      pending.delete(id);
+    } else if (s.rows.length === 1 && s.inbox.length === 1 && s.inbox[0] === 'перенесено') {
+      movedIn.push(Date.now() - at);
+      pending.delete(id);
+    }
+  };
   while (pending.size && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 5000));
-    for (const [id, at] of [...pending]) {
-      after = await status(id);
-      if (after.rows.length > 1) {
-        fail(`${id} — кілька рядків у «Заявках»: ${after.rows.join(', ')}`);
-        pending.delete(id);
-      } else if (after.rows.length === 1 && after.inbox.length === 1 && after.inbox[0] === 'перенесено') {
-        movedIn.push(Date.now() - at);
-        pending.delete(id);
-      }
-    }
+    await Promise.all([...pending].map(([id, at]) => check(id, at)));
   }
   for (const id of pending.keys()) {
     const s = await status(id);
