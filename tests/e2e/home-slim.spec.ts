@@ -59,21 +59,40 @@ test.describe('Коротка головна', () => {
     }
   });
 
-  test('підказка «Гортай» — непрозора смужка впритул над панеллю', async ({ page }) => {
+  test('підказка «Гортай» не перекриває ні тексту, ні кнопок', async ({ page }) => {
     for (const [width, height] of [
-      [390, H],
+      [320, 568],
       [360, 640],
+      [390, H],
+      [768, 1024],
     ] as const) {
       await page.setViewportSize({ width, height });
-      await page.goto('/');
-      await acceptNecessary(page);
-      const hint = page.locator('.swipe-hint');
-      await expect(hint).toBeVisible();
-      const h = (await hint.boundingBox())!;
-      const bar = (await page.locator('[data-loc="sticky"]').boundingBox())!;
-      expect(Math.abs(h.y + h.height - bar.y)).toBeLessThanOrEqual(1);
-      expect(h.width).toBe(width);
-      expect(await hint.evaluate((e) => getComputedStyle(e).backgroundColor)).toMatch(/^rgb\(/);
+      for (const path of ['/', '/ru']) {
+        await page.goto(path);
+        await acceptNecessary(page);
+        await expect(page.locator('.swipe-hint')).toBeVisible();
+        const covered = await page.evaluate(() => {
+          const h = document.querySelector('.swipe-hint')!.getBoundingClientRect();
+          const hits = (r: DOMRect) =>
+            r.width > 0 && r.left < h.right && r.right > h.left && r.top < h.bottom && r.bottom > h.top;
+          const out: string[] = [];
+          const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          while (walk.nextNode()) {
+            const n = walk.currentNode;
+            if (!n.textContent!.trim() || n.parentElement!.closest('.swipe-hint, script, style, dialog'))
+              continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            if ([...range.getClientRects()].some(hits)) out.push(n.textContent!.trim());
+          }
+          for (const el of document.querySelectorAll('main a, main button, [data-loc="sticky"]')) {
+            if (hits(el.getBoundingClientRect())) out.push(el.textContent!.trim());
+          }
+          const inside = h.top >= 0 && h.bottom <= innerHeight && h.right <= innerWidth;
+          return inside ? out : ['поза екраном'];
+        });
+        expect(covered, `${path} ${width}×${height}`).toEqual([]);
+      }
     }
   });
 
