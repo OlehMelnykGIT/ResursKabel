@@ -2,8 +2,9 @@
  * Content Collections: JSON зі старого сайту (папка content/) + суворі Zod-схеми.
  * Якщо поле зламане (немає перекладу, ціна не число тощо) — `astro build` падає.
  */
-import { defineCollection, z } from 'astro:content';
+import { defineCollection } from 'astro:content';
 import { file } from 'astro/loaders';
+import { z } from 'astro/zod';
 
 /** Масив об'єктів → записи з id (з поля slug/url або індексу). */
 const withId =
@@ -14,12 +15,18 @@ const withId =
       ...row,
     }));
 
+/** Те саме + `order` — місце у файлі: getCollection() віддає записи за алфавітом id, а не як у файлі. */
+const withOrder =
+  (key: string | null, prefix = '') =>
+  (text: string) =>
+    withId(key, prefix)(text).map((row, order) => ({ ...row, order }));
+
 const str = z.string();
 const html = z.string();
 /** Шлях до зображення старого сайту; перевіряється в resolveLegacyImage(). */
 const legacyImage = z.string().min(1);
-const both = <T extends z.ZodTypeAny>(s: T) => z.object({ uk: s, ru: s }).strict();
-const ukOptRu = <T extends z.ZodTypeAny>(s: T) => z.object({ uk: s, ru: s.optional() }).strict();
+const both = <T extends z.ZodType>(s: T) => z.object({ uk: s, ru: s }).strict();
+const ukOptRu = <T extends z.ZodType>(s: T) => z.object({ uk: s, ru: s.optional() }).strict();
 
 /* ------------------------------------------------------------------- site */
 const site = defineCollection({
@@ -28,11 +35,11 @@ const site = defineCollection({
     .object({
       id: z.literal('site'),
       name: str,
-      domain: z.string().url(),
+      domain: z.url(),
       default_locale: z.literal('uk'),
       locales: z.tuple([z.literal('uk'), z.literal('ru')]),
       phones: z.array(z.string().regex(/^\+38 \(\d{3}\) \d{3} \d{2} \d{2}$/)).min(1),
-      emails: z.array(z.string().email()).min(1),
+      emails: z.array(z.email()).min(1),
       address: both(z.object({ address_1: str.min(1), address_2: str, address_3: str }).strict()),
       opening_hours: z
         .object({
@@ -43,13 +50,13 @@ const site = defineCollection({
         .strict(),
       socials: z
         .object({
-          instagram: z.string().url(),
-          facebook: z.string().url(),
+          instagram: z.url(),
+          facebook: z.url(),
           viber: z.string().regex(/^\+380\d{9}$/),
           telegram: z.string().regex(/^(https:\/\/t\.me)?\/[\w_]+$/),
           whatsapp: z.string().regex(/^\+380\d{9}$/),
-          youtube: z.string().url(),
-          tiktok: z.string().url(),
+          youtube: z.url(),
+          tiktok: z.url(),
         })
         .strict(),
       google_tag_id: z.string().regex(/^G-[A-Z0-9]+$/),
@@ -115,12 +122,13 @@ const itemText = z
   .strict();
 
 const services = defineCollection({
-  loader: file('content/services.json', { parser: withId('slug') }),
+  loader: file('content/services.json', { parser: withOrder('slug') }),
   schema: z
     .object({
       id: str,
       slug: z.string().regex(/^[a-z0-9-]+$/),
       sort: z.number().int(),
+      order: z.number().int(),
       is_published: z.boolean(),
       image: legacyImage,
       i18n: both(itemText),
@@ -139,12 +147,13 @@ const serviceCategories = defineCollection({
 
 /* --------------------------------------------------------------- products */
 const products = defineCollection({
-  loader: file('content/products.json', { parser: withId('slug') }),
+  loader: file('content/products.json', { parser: withOrder('slug') }),
   schema: z
     .object({
       id: str,
       slug: z.string().regex(/^[a-z0-9-]+$/),
       sort: z.number().int(),
+      order: z.number().int(),
       is_published: z.boolean(),
       /** Ціни на обладнання немає — виводиться «Ціна за запитом». */
       price: z.number().nonnegative().nullable(),
@@ -171,11 +180,12 @@ const productCategories = defineCollection({
 
 /* ------------------------------------------------------------------- faqs */
 const faqs = defineCollection({
-  loader: file('content/faqs.json', { parser: withId(null, 'faq-') }),
+  loader: file('content/faqs.json', { parser: withOrder(null, 'faq-') }),
   schema: z
     .object({
       id: str,
       sort: z.number().int(),
+      order: z.number().int(),
       active: z.boolean(),
       i18n: both(z.object({ question: str.min(1), answer: str.min(1) }).strict()),
     })

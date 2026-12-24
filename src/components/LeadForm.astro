@@ -80,6 +80,8 @@ const chip = [
     : 'border-graphite/20 bg-white has-checked:border-copper',
 ];
 const phoneHref = telHref(primaryPhone(site));
+/** Адреса сторінки, а не файла (build.format: 'file'): /index.html → /, /price.html → /price. З JS ставить lead-form.ts */
+const pagePath = Astro.url.pathname.replace(/(?:index)?\.html$/, '');
 ---
 
 {FORM_DISABLED && (
@@ -136,7 +138,7 @@ const phoneHref = telHref(primaryPhone(site));
 
     <input type="hidden" name="lang" value={lang} />
     <input type="hidden" name="key" value={FORM_KEY} />
-    <input type="hidden" name="page" value={Astro.url.pathname} />
+    <input type="hidden" name="page" value={pagePath} />
     <input type="hidden" name="product" value={product ?? ''} />
     <input type="hidden" name="utm_source" value="" />
     <input type="hidden" name="utm_medium" value="" />

@@ -78,6 +78,8 @@ export default defineConfig({
   // У dev — 'ignore': інакше dev-сервер віддає 404 на /ru/, куди веде перемикач мов
   // (на хостингу /ru/ обслуговує .htaccess, на Vercel — vercel.json). На збірку не впливає.
   trailingSlash: IS_DEV ? 'ignore' : 'never',
+  // Astro 7 за замовчуванням ('jsx') прибирає пробіли між рядковими елементами — лишаємо як було
+  compressHTML: true,
   build: {
     format: 'file',
     // Увесь CSS інлайниться — немає блокуючих запитів (Lighthouse/LCP).
@@ -111,7 +113,11 @@ export default defineConfig({
     }),
   ],
   vite: {
-    // @ts-expect-error — типи Vite у @tailwindcss/vite і astro різняться (лише типи)
+    // Ті самі браузери, що й до Vite 8: інакше @media (width >= …) не працює в Safari до 16.4
+    build: {
+      target: ['edge88', 'firefox78', 'chrome87', 'safari14'],
+      cssTarget: ['edge88', 'firefox78', 'chrome87', 'safari14'],
+    },
     plugins: [tailwindcss(), ...(E2E_KEYS ? [hostilePrices()] : [])],
   },
 });

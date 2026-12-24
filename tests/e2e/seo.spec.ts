@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
+import products from '../../content/products.json' with { type: 'json' };
 import videos from '../../content/videos.json' with { type: 'json' };
 
 /** SEO зібраних сторінок (dist-e2e): title, alt, заголовки роликів, мікророзмітка, внутрішні посилання. */
@@ -108,4 +109,22 @@ test('внутрішні посилання: послуга ↔ прайс, /per
     }
     expect(main(html(`${ru}pererobka.html`))).toContain(`href="${base}/dlya-biznesu"`);
   }
+});
+
+test('каталог обладнання: порядок — sort, далі як у content/products.json', () => {
+  const want = products
+    .filter((p) => p.is_published)
+    .sort((a, b) => a.sort - b.sort)
+    .map((p) => `/products/${p.slug}`);
+  const got = [
+    ...main(html('categories/recycle-cable-equipment.html')).matchAll(/href="(\/products\/[^"]+)"/g),
+  ].map((m) => m[1]);
+  expect([...new Set(got)]).toEqual(want);
+});
+
+test('форма: поле page — адреса сторінки, а не файла', () => {
+  const page = (f: string) => /<input type="hidden" name="page" value="([^"]*)"/.exec(html(f))?.[1];
+  expect(page('index.html')).toBe('/');
+  expect(page('ru.html')).toBe('/ru');
+  expect(page('price.html')).toBe('/price');
 });
