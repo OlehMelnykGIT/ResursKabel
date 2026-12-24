@@ -3,7 +3,7 @@
  *
  * GET  ?action=prices  → прайс (кеш 5 хв)
  * GET  ?action=status  → { ok, open, nextOpen, tz }
- * GET  ?action=status&id=RK-2026-0042&key=FORM_KEY → чи є SMOKE-заявка в таблиці (для npm run smoke:concurrency)
+ * GET  ?action=status&id=RK-2026-0042&key=FORM_KEY → стан SMOKE-заявки у «Вхідних» і «Заявках» (npm run smoke:concurrency)
  * GET  ?action=open&id=RK-2026-0042 → перехід до рядка заявки (для кнопки в Telegram)
  * POST (text/plain, тіло JSON) action=lead → { ok, id } | { ok:false, error }
  * POST (звичайна HTML-форма без JavaScript, application/x-www-form-urlencoded) → HTML-сторінка «Дякуємо»
@@ -30,7 +30,7 @@ function doGet(e) {
     if (action === 'prices') return json_(getPrices_().payload);
     if (action === 'status' && e.parameter.id !== undefined) return json_(smokeLeadStatus_(e.parameter));
     if (action === 'status') return json_(statusPayload_(new Date()));
-    if (action === 'open') return openLeadPage_();
+    if (action === 'open') return openLeadPage_(e.parameter.id);
     return json_({ ok: false, error: 'action' });
   } catch (err) {
     log_('ERROR', 'GET ' + action, String((err && err.stack) || err));
@@ -149,17 +149,25 @@ function statusPayload_(now) {
 }
 
 /**
- * Перевірка запису після живого тесту: рядки заявки й порожні рядки в «Заявках».
- * Ключ форми публічний (він є в HTML сайту), тому відповідаємо лише про заявки [SMOKE]:
- * про справжній номер відповідь така сама, як про неіснуючий.
+ * Перевірка після живого тесту (npm run smoke:concurrency): де SMOKE-заявка — у «Вхідних» (стан) і в «Заявках» (рядки),
+ * плюс порожні рядки в «Заявках». Ключ форми публічний (він є в HTML сайту), тому відповідаємо лише про заявки
+ * [SMOKE]: про справжній номер відповідь така сама, як про неіснуючий.
  */
 function smokeLeadStatus_(p) {
   const key = prop_('FORM_KEY');
   if (!key || String(p.key || '') !== key) return { ok: false, error: 'key' };
   const id = String(p.id);
+  const valid = /^RK-\d{4}-\d{4,}$/.test(id);
   const sh = sheet_(SH.LEADS);
-  const rows = (/^RK-\d{4}-\d{4,}$/.test(id) ? findRowsById_(sh, id) : []).filter(function (r) {
+  const rows = (valid ? findRowsById_(sh, id) : []).filter(function (r) {
     return /^\[SMOKE\]/.test(String(sh.getRange(r, LC.comment).getValue()));
+  });
+  const inbox = (valid ? inboxRowsById_(id) : []).filter(function (x) {
+    try {
+      return leadFromInbox_(x.data).smoke === true;
+    } catch (e) {
+      return false;
+    }
   });
   const blank = blankRows_(sh, LEAD_COLS);
   return {
@@ -167,6 +175,9 @@ function smokeLeadStatus_(p) {
     id: id,
     found: rows.length > 0,
     rows: rows,
+    inbox: inbox.map(function (x) {
+      return x.state;
+    }),
     blankTotal: blank.length,
     blankTop: blank.filter(function (r) {
       return r <= 21; // перші 20 рядків даних
@@ -174,10 +185,28 @@ function smokeLeadStatus_(p) {
   };
 }
 
-/** Сторінка-перехід до рядка. Нічого не розкриває: таблиця відкриється лише тим, хто має доступ. */
-function openLeadPage_() {
-  // Без пошуку рядка за ID: анонімний запит не повинен дізнаватись, які номери заявок існують і де вони.
-  const target = ss_().getUrl() + '#gid=' + sheet_(SH.LEADS).getSheetId();
+/**
+ * Сторінка-перехід до рядка заявки (кнопка «Відкрити в таблиці»). Таблиця відкриється лише тим, хто має доступ.
+ * Рядка ще немає (заявка у «Вхідних») — спершу переносимо «Вхідні», потім шукаємо знову.
+ * Не знайдено — відкриваємо аркуш «Заявки» без рядка. Хто знає номер, дізнається з посилання номер рядка
+ * (дані таблиці — ні: вона приватна).
+ */
+function openLeadPage_(id) {
+  id = String(id || '');
+  let sh = sheet_(String(id).indexOf('EQ-') === 0 ? SH.EQUIP : SH.LEADS);
+  let row = 0;
+  if (/^(RK|EQ)-\d{4}-\d{4,}$/.test(id)) {
+    const find = function () {
+      const rows = findRowsById_(sh, id);
+      return rows.length === 1 ? rows[0] : 0;
+    };
+    row = find();
+    if (!row) {
+      syncInbox_({ force: true });
+      row = find();
+    }
+  }
+  const target = ss_().getUrl() + '#gid=' + sh.getSheetId() + (row ? '&range=A' + row : '');
   const safe = escHtml_(target);
   return HtmlService.createHtmlOutput(
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +

@@ -31,7 +31,20 @@ function tgApi_(method, payload) {
     opts.contentType = 'application/json';
     opts.payload = JSON.stringify(payload);
   }
-  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, opts);
+  let res;
+  try {
+    res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, opts);
+  } catch (e) {
+    // Помилка UrlFetchApp містить адресу — разом із токеном. Токен у «Журнал» не пишемо.
+    throw new Error(
+      'Telegram ' +
+        method +
+        ': ' +
+        String((e && e.message) || e)
+          .split(token)
+          .join('***'),
+    );
+  }
   let j;
   try {
     j = JSON.parse(res.getContentText());
@@ -199,11 +212,17 @@ function retryTelegramQueue_() {
     return cur;
   });
   if (!q.length) return;
+  // Заявка, на яку Telegram не відповів, може бути ще у «Вхідних».
+  try {
+    syncInbox_({ force: true });
+  } catch (e) {
+    log_('ERROR', 'Вхідні: перенесення', String(e));
+  }
   const left = [];
   q.forEach(function (item) {
     try {
       const loc = locateLead_(item.id);
-      if (!loc) return log_('WARN', 'Telegram: повтор', item.id + ' не знайдено в таблиці — пропускаю');
+      if (!loc) throw new Error(item.id + ' ще немає в «Заявках» (див. «Вхідні»)');
       if (loc.dup)
         return log_('WARN', 'Telegram: повтор', item.id + ' — кілька рядків з цим номером, пропускаю');
       const lead = leadFromRow_(loc.sh, loc.row);
@@ -235,7 +254,31 @@ function retryTelegramQueue_() {
 
 // ---------- Кнопки: getUpdates щохвилини ----------
 
+/**
+ * Єдиний тригер щохвилини: перенесення «Вхідних» і кнопки Telegram. Один тригер замість двох —
+ * квота тригерів на звичайному акаунті Gmail 90 хв на добу сумарно, а кожен запуск має власні накладні витрати.
+ */
+function minuteTick() {
+  // Спершу перенести свіжі заявки: тоді «Беру» знаходить рядок одразу.
+  try {
+    syncInbox_();
+  } catch (e) {
+    log_('ERROR', 'Вхідні: перенесення', String((e && e.stack) || e));
+  }
+  try {
+    pollButtons_();
+  } catch (e) {
+    log_('ERROR', 'Telegram: кнопки', String((e && e.stack) || e));
+  }
+}
+
+/** Ручний запуск (і старі тригери до setup()) — те саме, що minuteTick. */
 function pollTelegram() {
+  minuteTick();
+}
+
+/** Читання кнопок «Беру»/«Спам» (getUpdates). */
+function pollButtons_() {
   if (!tgButtonsOn_()) return;
   // Поза робочим часом — раз на 10 хв (економія квоти тригерів, ~90 хв/добу на безкоштовному акаунті).
   const now = new Date();
@@ -341,47 +384,57 @@ function handleCallback_(cq) {
   let answer = '',
     result = '';
 
-  const lead = withLock_(function () {
-    const loc = locateLead_(id);
-    if (!loc) {
-      answer = 'Заявку ' + id + ' не знайдено';
-      result = 'not-found';
-      return null;
-    }
-    if (loc.dup) {
-      answer = 'Знайдено кілька заявок з номером ' + id + ' — нічого не змінено, перевірте таблицю';
-      result = 'dup-id';
-      return null;
-    }
-    const isEq = loc.sh.getName() === SH.EQUIP;
-    const C = isEq ? EC : LC;
-    const l = leadFromRow_(loc.sh, loc.row);
-    if (action === 'take') {
-      if (l.manager) {
-        answer = 'Вже взяв ' + l.manager;
-        result = 'already';
-        return l;
+  let synced = null;
+  const lead = withLock_(
+    function () {
+      let loc = locateLead_(id);
+      // Свіжа заявка може бути ще у «Вхідних» (переносяться щохвилини) — переносимо зараз і шукаємо знову.
+      if (!loc) {
+        synced = syncInboxLocked_({ force: true });
+        loc = locateLead_(id);
       }
-      loc.sh.getRange(loc.row, C.manager).setValue(who);
-      if (!isEq && !(l.taken instanceof Date)) loc.sh.getRange(loc.row, LC.taken).setValue(now);
-      if (l.status === 'Нова' || !l.status)
-        loc.sh.getRange(loc.row, C.status).setValue(isEq ? 'Консультація' : "Зв'язались");
-      loc.sh.getRange(loc.row, C.modified).setValue(now);
-      answer = 'Заявка ' + id + ' ваша';
-      result = 'taken';
-    } else {
-      if (isEq) {
-        answer = 'Для обладнання статусу «Спам» немає — поставте «Відмова» в таблиці';
-        result = 'no-spam-eq';
-        return l;
+      if (!loc) {
+        answer = 'Заявку ' + id + ' не знайдено';
+        result = 'not-found';
+        return null;
       }
-      loc.sh.getRange(loc.row, C.status).setValue('Спам');
-      loc.sh.getRange(loc.row, C.modified).setValue(now);
-      answer = 'Позначено як спам';
-      result = 'spam';
-    }
-    return l;
-  });
+      if (loc.dup) {
+        answer = 'Знайдено кілька заявок з номером ' + id + ' — нічого не змінено, перевірте таблицю';
+        result = 'dup-id';
+        return null;
+      }
+      const isEq = loc.sh.getName() === SH.EQUIP;
+      const C = isEq ? EC : LC;
+      const l = leadFromRow_(loc.sh, loc.row);
+      if (action === 'take') {
+        if (l.manager) {
+          answer = 'Вже взяв ' + l.manager;
+          result = 'already';
+          return l;
+        }
+        loc.sh.getRange(loc.row, C.manager).setValue(who);
+        if (!isEq && !(l.taken instanceof Date)) loc.sh.getRange(loc.row, LC.taken).setValue(now);
+        if (l.status === 'Нова' || !l.status)
+          loc.sh.getRange(loc.row, C.status).setValue(isEq ? 'Консультація' : "Зв'язались");
+        loc.sh.getRange(loc.row, C.modified).setValue(now);
+        answer = 'Заявка ' + id + ' ваша';
+        result = 'taken';
+      } else {
+        if (isEq) {
+          answer = 'Для обладнання статусу «Спам» немає — поставте «Відмова» в таблиці';
+          result = 'no-spam-eq';
+          return l;
+        }
+        loc.sh.getRange(loc.row, C.status).setValue('Спам');
+        loc.sh.getRange(loc.row, C.modified).setValue(now);
+        answer = 'Позначено як спам';
+        result = 'spam';
+      }
+      return l;
+    },
+    { flush: true },
+  );
+  if (synced) inboxAlerts_(synced);
 
   const answered = answerCallback_(cq.id, answer, result === 'already' || result === 'dup-id');
   // Кнопки читаються раз на хвилину, тож спливаюче «Вже взяв …» Telegram часто вже не покаже —

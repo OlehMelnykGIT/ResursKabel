@@ -15,6 +15,7 @@ const SH = {
   DASH: 'Дашборд',
   LOG: 'Журнал',
   SETTINGS: 'Налаштування',
+  INBOX: 'Вхідні', // прихований: сюди сайт дописує заявки, syncInbox_() переносить їх у «Заявки»/«Обладнання»
 };
 
 const FMT = {
@@ -167,6 +168,23 @@ const LOG_COLS = [
   c_('details', 'Деталі', 600),
 ];
 
+// «Вхідні»: сирі заявки з сайту. Рядки лише дописуються (appendRow), змінюються тільки колонки стану G–J.
+const INBOX_COLS = [
+  c_('received', 'Отримано', 130, { f: FMT.DT }), // A
+  c_('id', '№', 115), // B
+  c_('kind', 'Тип', 50), // C — RK / EQ
+  c_('data', 'Дані', 400), // D — JSON заявки (без байтів фото)
+  c_('folder', 'Папка фото', 160), // E
+  c_('photos', 'Фото, шт', 60), // F
+  c_('state', 'Стан', 95), // G — нова / перенесено / помилка
+  c_('movedAt', 'Перенесено', 130, { f: FMT.DT }), // H
+  c_('row', 'Рядок у «Заявках»', 90), // I
+  c_('error', 'Помилка', 300), // J
+];
+const INBOX_NEW = 'нова',
+  INBOX_DONE = 'перенесено',
+  INBOX_ERR = 'помилка';
+
 function colIndex_(cols) {
   const m = {};
   cols.forEach(function (c, i) {
@@ -177,6 +195,7 @@ function colIndex_(cols) {
 const LC = colIndex_(LEAD_COLS);
 const EC = colIndex_(EQ_COLS);
 const PC = colIndex_(PRICE_COLS);
+const IC = colIndex_(INBOX_COLS);
 
 /** Буква колонки за номером (1 → A). */
 function colLetter_(n) {
@@ -219,13 +238,27 @@ function tgButtonsOn_() {
 }
 
 // ---- Блокування ----
+/** Позначка «блокування зайняте» для withLock_(fn, { skipIfBusy: true }). */
+const LOCK_BUSY = { busy: true };
+
 /**
- * Apps Script відкладає зміни таблиці в чергу. Без flush() перед releaseLock() вони могли застосуватися вже
- * після того, як блокування взяло інше виконання: так губилися одночасні заявки (24.12.2026).
+ * Виконує fn під блокуванням скрипту.
+ *   opts — число (таймаут, мс) або { timeout, flush, skipIfBusy }:
+ *   flush: true — SpreadsheetApp.flush() перед releaseLock(). Потрібно лише там, де fn змінює таблицю:
+ *     Apps Script відкладає зміни таблиці в чергу, і без flush() вони можуть застосуватися вже після того,
+ *     як блокування взяло інше виконання (так губилися одночасні заявки 24.12.2026).
+ *     Де лише Script Properties чи кеш (номер заявки, ліміти, черга Telegram) — без flush(): він повільний.
+ *     Зміни таблиці (flush: true) — під блокуванням документа, решта — під блокуванням скрипту: перенесення
+ *     заявок чи кнопка «Беру» можуть тримати таблицю кілька секунд, а номер нової заявки чекати на них не мусить.
+ *   skipIfBusy: true — якщо блокування не вдалося взяти за timeout, повернути LOCK_BUSY замість помилки.
  */
-function withLock_(fn, timeoutMs) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(timeoutMs || 25000);
+function withLock_(fn, opts) {
+  opts = typeof opts === 'number' ? { timeout: opts } : opts || {};
+  const lock = (opts.flush && LockService.getDocumentLock()) || LockService.getScriptLock();
+  const timeout = opts.timeout || 25000;
+  if (opts.skipIfBusy) {
+    if (!lock.tryLock(timeout)) return LOCK_BUSY;
+  } else lock.waitLock(timeout);
   let done = false;
   try {
     const res = fn();
@@ -233,7 +266,7 @@ function withLock_(fn, timeoutMs) {
     return res;
   } finally {
     try {
-      SpreadsheetApp.flush();
+      if (opts.flush) SpreadsheetApp.flush();
     } catch (e) {
       // Зміни не застосувалися — це помилка. Але якщо впала сама fn(), її помилка важливіша.
       if (done) throw e;
@@ -403,8 +436,15 @@ function minToHhmm_(m) {
 }
 
 // ---- Журнал ----
+/** Токени ботів (123456:AA…) — ніколи в «Журнал» чи лог виконання. */
+function maskSecrets_(text) {
+  return String(text || '').replace(/\d{5,}:[A-Za-z0-9_-]{25,}/g, '***:***');
+}
+
 function log_(level, event, details) {
-  const text = maskPhones_(typeof details === 'string' ? details : JSON.stringify(details || ''));
+  const text = maskPhones_(
+    maskSecrets_(typeof details === 'string' ? details : JSON.stringify(details || '')),
+  );
   console.log('[' + level + '] ' + event + ': ' + text);
   try {
     const sh = ss_().getSheetByName(SH.LOG);

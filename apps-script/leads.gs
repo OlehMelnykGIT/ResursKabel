@@ -21,6 +21,8 @@ const RATE_MAX = 3,
   RATE_WINDOW_S = 600;
 // Загальний ліміт на всі телефони разом: захист від бота, що міняє номери (ключ форми публічний).
 const RATE_ALL_MAX = 15;
+// Окремий загальний ліміт для SMOKE-заявок (npm run smoke:concurrency — 17 за прогін).
+const RATE_SMOKE_MAX = 40;
 
 // ---------- Приймання заявки ----------
 
@@ -47,7 +49,10 @@ function handleLead_(b) {
   const photos = validatePhotos_(b.photos);
   if (!photos) return { ok: false, error: 'files' };
 
-  if (!rateCheck_(phone)) {
+  // Тестова заявка — лише з окремим SMOKE_KEY (Script Properties, у сайт не потрапляє). Без нього прапорець ігнорується:
+  // інакше будь-хто з публічним FORM_KEY міг би слати заявки повз загальний ліміт.
+  const smoke = isSmoke_(b);
+  if (!rateCheck_(phone, smoke)) {
     log_('WARN', 'Rate limit', 'Забагато заявок з ' + maskPhone_(phone));
     return { ok: false, error: 'rate' };
   }
@@ -56,7 +61,7 @@ function handleLead_(b) {
   const lead = buildLead_(b, phone, isEq);
   // Перевірка на бойовому (npm run smoke:lead): рядок одразу «Спам» з «[SMOKE]», у Telegram — «🧪 SMOKE» без кнопок.
   // Приймається лише з правильним ключем (перевірено вище) і проходить ті самі ліміти, що й звичайна заявка.
-  if (b.smoke === true) {
+  if (smoke) {
     lead.smoke = true;
     lead.comment = ('[SMOKE] ' + lead.comment).trim();
   }
@@ -67,14 +72,17 @@ function handleLead_(b) {
     ms[k] = ((Date.now() - since) / 1000).toFixed(1);
   };
 
-  // 1) номер (коротке блокування) → 2) папка для фото → 3) рядок разом із посиланням (одне блокування)
-  //    → 4) файли в папку (без блокування) → 5) Telegram
+  // 1) номер (коротке блокування, лише Script Properties — без flush) → 2) папка для фото
+  //    → 3) appendRow у «Вхідні» (без блокування) → 4) файли в папку → 5) Telegram.
+  //    У «Заявки» заявку переносить syncInbox_() (щохвилини і перед обробкою кнопок) — сайт на це не чекає.
   let t = Date.now();
   lead.id = withLock_(function () {
     return nextLeadId_(lead.kind);
   });
+  lap('номер', t);
   let folder = null;
   if (photos.length) {
+    t = Date.now();
     try {
       folder = monthFolder_(lead.created).createFolder(lead.id); // приватна: успадковує доступ батьківської
       lead.folderUrl = folder.getUrl();
@@ -82,22 +90,24 @@ function handleLead_(b) {
     } catch (e) {
       log_('ERROR', 'Фото', lead.id + ': папку не створено: ' + e);
     }
+    lap('папка', t);
   }
-  // Рядок не записався (наприклад, таблиця зайнята довше за хвилину) — заявку не губимо:
+  // Рядок не записався й після повтору — заявку не губимо:
   // повні дані йдуть у Telegram з позначкою «не записано», клієнт отримує номер.
+  t = Date.now();
   let saved = true;
   try {
-    writeLead_(lead, ms);
+    appendInbox_(lead);
   } catch (e) {
     saved = false;
     lead.notSaved = true;
     log_(
       'ERROR',
       'Запис заявки',
-      lead.id + ': ⚠️ немає в таблиці: ' + e + ' — надсилаю в Telegram з позначкою «не записано»',
+      lead.id + ': ⚠️ не записано у «Вхідні»: ' + e + ' — надсилаю в Telegram з позначкою «не записано»',
     );
   }
-  lap('запис', t);
+  lap('Вхідні', t);
   if (folder) {
     t = Date.now();
     photos.forEach(function (p) {
@@ -144,6 +154,11 @@ function handleLead_(b) {
   const res = { ok: true, id: lead.id };
   if (sub) cache.put(sub, JSON.stringify(res), 1800);
   return res;
+}
+
+function isSmoke_(b) {
+  const k = prop_('SMOKE_KEY');
+  return b.smoke === true && !!k && k.length >= 16 && String(b.smokeKey || '') === k;
 }
 
 function verifyTurnstile_(token) {
@@ -215,14 +230,18 @@ function sniffImage_(bytes) {
 }
 
 /** Не більше 3 заявок з одного телефону і 15 усього за 10 хв. */
-function rateCheck_(phone) {
+function rateCheck_(phone, smoke) {
   // Читання й запис обох лімітів — атомарно під блокуванням: без нього одночасні запити читають
   // той самий порожній кеш і проходять усі. Усередині лише CacheService, тож блокування — мілісекунди.
   let flood = false;
   const ok = withLock_(function () {
-    return rateCheckLocked_(phone, function () {
-      flood = true;
-    });
+    return rateCheckLocked_(
+      phone,
+      function () {
+        flood = true;
+      },
+      smoke,
+    );
   }, 10000);
   if (flood) floodAlert_();
   return ok;
@@ -244,7 +263,11 @@ function floodAlert_() {
   }
 }
 
-function rateCheckLocked_(phone, onFlood) {
+/**
+ * Перевірки живого тесту (smoke) рахуються окремим загальним лічильником (RATE_SMOKE_MAX), щоб тест
+ * не з'їдав ліміт справжніх заявок. Ліміт на один номер — той самий.
+ */
+function rateCheckLocked_(phone, onFlood, smoke) {
   const cache = CacheService.getScriptCache();
   const now = Date.now();
   const fresh = function (k) {
@@ -255,9 +278,10 @@ function rateCheckLocked_(phone, onFlood) {
   const k = 'rate_' + phone.replace(/\D/g, '');
   const mine = fresh(k);
   if (mine.length >= RATE_MAX) return false;
-  const all = fresh('rate_all');
-  if (all.length >= RATE_ALL_MAX) {
-    if (!cache.get('flood_alert')) {
+  const allKey = smoke ? 'rate_smoke' : 'rate_all';
+  const all = fresh(allKey);
+  if (all.length >= (smoke ? RATE_SMOKE_MAX : RATE_ALL_MAX)) {
+    if (!smoke && !cache.get('flood_alert')) {
       cache.put('flood_alert', '1', 1800);
       onFlood();
     }
@@ -266,7 +290,7 @@ function rateCheckLocked_(phone, onFlood) {
   mine.push(now);
   all.push(now);
   cache.put(k, JSON.stringify(mine), RATE_WINDOW_S);
-  cache.put('rate_all', JSON.stringify(all), RATE_WINDOW_S);
+  cache.put(allKey, JSON.stringify(all), RATE_WINDOW_S);
   return true;
 }
 
@@ -329,22 +353,34 @@ function nextLeadId_(kind) {
     );
   const n = Math.max(counter, inSheet) + 1;
   setProp_(k, n);
+  // Кеш «найбільшого номера» не відстає від виданих: навіть якщо лічильник зникне, номер не повториться.
+  CacheService.getScriptCache().put('maxid_' + kind + '_' + year, String(n), 600);
   return kind + '-' + year + '-' + ('000' + n).slice(-4);
 }
 
-/** Найбільший номер виду KIND-YEAR-NNNN у колонці A відповідного аркуша (0, якщо немає). */
+/**
+ * Найбільший номер виду KIND-YEAR-NNNN у «Заявках»/«Обладнанні» (колонка A) і у «Вхідних» (колонка B), 0 — немає.
+ * Читає аркуші раз на 10 хв (кеш), а не на кожну заявку. Викликати під блокуванням (як nextLeadId_).
+ */
 function maxIdInSheet_(kind, year) {
-  const sh = sheet_(kind === 'EQ' ? SH.EQUIP : SH.LEADS);
-  const last = sh.getLastRow();
-  if (last < 2) return 0;
+  const cache = CacheService.getScriptCache();
+  const ck = 'maxid_' + kind + '_' + year;
+  const hit = cache.get(ck);
+  if (hit !== null && hit !== undefined) return Number(hit) || 0;
   const re = new RegExp('^' + kind + '-' + year + '-(\\d+)$');
   let max = 0;
-  sh.getRange(2, 1, last - 1, 1)
-    .getValues()
-    .forEach(function (r) {
-      const m = String(r[0]).match(re);
-      if (m && Number(m[1]) > max) max = Number(m[1]);
-    });
+  const scan = function (sh, col) {
+    if (!sh || sh.getLastRow() < 2) return;
+    sh.getRange(2, col, sh.getLastRow() - 1, 1)
+      .getValues()
+      .forEach(function (r) {
+        const m = String(r[0]).match(re);
+        if (m && Number(m[1]) > max) max = Number(m[1]);
+      });
+  };
+  scan(sheet_(kind === 'EQ' ? SH.EQUIP : SH.LEADS), 1);
+  scan(ss_().getSheetByName(SH.INBOX), IC.id);
+  cache.put(ck, String(max), 600);
   return max;
 }
 
@@ -424,20 +460,25 @@ function fixDuplicateIds(opts) {
     return { apply: apply, changes: [] };
   }
   if (apply) {
-    withLock_(function () {
-      plan.forEach(function (p) {
-        const sh = sheet_(p.sheet);
-        // Рядки могли зсунутися (нові заявки зверху) — перевіряємо, що на місці той самий номер
-        if (String(sh.getRange(p.row, 1).getValue()) !== p.id) {
-          p.skipped = 'рядок зсунувся — запустіть ще раз';
-          return;
-        }
-        p.newId = nextLeadId_(p.id.slice(0, 2));
-        sh.getRange(p.row, 1).setValue(p.newId);
-        const note = ('(був ' + p.id + ')' + (p.comment ? '\n' + p.comment : '')).trim();
-        sh.getRange(p.row, p.col).setValue(cellText_(note));
-      });
-    }, 60000);
+    withLock_(
+      function () {
+        plan.forEach(function (p) {
+          const sh = sheet_(p.sheet);
+          // Рядки могли зсунутися (нові заявки зверху) — перевіряємо, що на місці той самий номер
+          if (String(sh.getRange(p.row, 1).getValue()) !== p.id) {
+            p.skipped = 'рядок зсунувся — запустіть ще раз';
+            return;
+          }
+          p.newId = withLock_(function () {
+            return nextLeadId_(p.id.slice(0, 2));
+          });
+          sh.getRange(p.row, 1).setValue(p.newId);
+          const note = ('(був ' + p.id + ')' + (p.comment ? '\n' + p.comment : '')).trim();
+          sh.getRange(p.row, p.col).setValue(cellText_(note));
+        });
+      },
+      { timeout: 60000, flush: true },
+    );
   }
   const lines = plan.map(function (p) {
     return fmt(p) + (p.skipped ? ' — пропущено: ' + p.skipped : '');
@@ -479,19 +520,22 @@ function removeBlankLeadRows(opts) {
   };
   // З apply шукаємо вже під блокуванням: за старим планом рядки могли зсунутися.
   const plan = apply
-    ? withLock_(function () {
-        const found = scan();
-        found.forEach(function (p) {
-          const sh = sheet_(p.sheet);
-          // Знизу вгору, сусідні рядки — одним викликом
-          for (let i = p.rows.length - 1; i >= 0; i--) {
-            const end = p.rows[i];
-            while (i > 0 && p.rows[i - 1] === p.rows[i] - 1) i--;
-            sh.deleteRows(p.rows[i], end - p.rows[i] + 1);
-          }
-        });
-        return found;
-      }, 60000)
+    ? withLock_(
+        function () {
+          const found = scan();
+          found.forEach(function (p) {
+            const sh = sheet_(p.sheet);
+            // Знизу вгору, сусідні рядки — одним викликом
+            for (let i = p.rows.length - 1; i >= 0; i--) {
+              const end = p.rows[i];
+              while (i > 0 && p.rows[i - 1] === p.rows[i] - 1) i--;
+              sh.deleteRows(p.rows[i], end - p.rows[i] + 1);
+            }
+          });
+          return found;
+        },
+        { timeout: 60000, flush: true },
+      )
     : scan();
   const text = plan
     .map(function (p) {
@@ -506,92 +550,6 @@ function removeBlankLeadRows(opts) {
     .join('\n');
   log_('INFO', 'removeBlankLeadRows' + (apply ? ' (видалено)' : ' (план, нічого не змінено)'), text);
   return { apply: apply, changes: plan };
-}
-
-/**
- * Пише заявку в рядок 2 (нові — зверху) або, якщо в «Налаштуваннях» вимкнено «Нові заявки зверху»,
- * у перший вільний рядок знизу (швидше). Значення від клієнта екрануються (cellText_), щоб «=…» не стало формулою.
- */
-function writeLead_(lead, ms) {
-  const isEq = lead.kind === 'EQ';
-  const cols = isEq ? EQ_COLS : LEAD_COLS;
-  const v = {
-    id: lead.id,
-    created: lead.created,
-    source: lead.source,
-    utm: cellText_(lead.utm),
-    type: lead.typeLabel,
-    name: cellText_(lead.name),
-    phone: lead.phone,
-    company: cellText_(lead.company),
-    city: cellText_(lead.city),
-    group: lead.groupName,
-    weight: lead.weight,
-    pickup: lead.pickup,
-    photos: '',
-    status: lead.smoke ? 'Спам' : 'Нова',
-    comment: cellText_(lead.comment),
-    page: cellText_(lead.page),
-    modified: lead.created,
-    model: cellText_(lead.model),
-  };
-  const row = cols.map(function (c) {
-    return v[c.k] === undefined ? '' : v[c.k];
-  });
-  const photoFormula = lead.folderUrl
-    ? lf_('=HYPERLINK("' + lead.folderUrl + '","📁 ' + lead.photoCount + ' фото")')
-    : '';
-  const onTop = getSetting_('Нові заявки зверху', true) === true;
-  // «Час відповіді» (Q) — ARRAYFORMULA із заголовка: будь-яке значення в стовпці дає #REF!, тож Q не пишемо.
-  const q = isEq ? -1 : LC.respMin - 1;
-  const put = function (sh, r) {
-    if (q < 0) sh.getRange(r, 1, 1, cols.length).setValues([row]);
-    else {
-      sh.getRange(r, 1, 1, q).setValues([row.slice(0, q)]);
-      sh.getRange(r, q + 2, 1, cols.length - q - 1).setValues([row.slice(q + 1)]);
-    }
-    if (photoFormula) sh.getRange(r, isEq ? EC.photos : LC.photos).setFormula(photoFormula);
-    SpreadsheetApp.flush();
-  };
-  const isAt = function (sh, r) {
-    return String(sh.getRange(r, 1).getValue()) === lead.id || findRowsById_(sh, lead.id).length > 0;
-  };
-  // Рядок, куди заявку довелося дописати вдруге (0 — записалася з першого разу)
-  const again = withLock_(function () {
-    const sh = sheet_(isEq ? SH.EQUIP : SH.LEADS);
-    let t = Date.now();
-    let r = 2;
-    if (onTop) {
-      sh.insertRowBefore(2);
-      if (ms) ms['вставка'] = ((Date.now() - t) / 1000).toFixed(1);
-      t = Date.now();
-      fixInsertedTopRow_(sh, cols);
-      if (ms) ms['формат'] = ((Date.now() - t) / 1000).toFixed(1);
-    } else {
-      r = firstFreeRow_(sh, cols);
-    }
-    put(sh, r);
-    if (isAt(sh, r)) return 0;
-    r = firstFreeRow_(sh, cols);
-    put(sh, r);
-    if (!isAt(sh, r)) throw new Error('рядок зник двічі');
-    return r;
-  }, 60000);
-  if (again) writtenAgainAlert_(lead, again);
-}
-
-/** Заявка зникла після запису, і її дописано знизу: повідомити власника (поза блокуванням — мережа). */
-function writtenAgainAlert_(lead, r) {
-  const text = 'Заявку записано повторно: ' + lead.id + ', рядок ' + r;
-  log_('ERROR', 'Запис заявки', text);
-  try {
-    tgApi_('sendMessage', {
-      chat_id: prop_('TG_CHAT_ID'),
-      text: '🛠 ' + text + '. Після першого запису її не було в таблиці.',
-    });
-  } catch (e) {
-    /* саму заявку надсилає sendLeadToTelegram_, а помилка вже в «Журналі» */
-  }
 }
 
 /** Перший порожній рядок за колонкою «№» (колонки-прапорці мають FALSE у всіх рядках, тож getLastRow не годиться). */
@@ -807,32 +765,35 @@ function anonymizeOld() {
   const cutoff = new Date();
   cutoff.setMonth(cutoff.getMonth() - 12);
   let n = 0;
-  withLock_(function () {
-    [
-      [SH.LEADS, LEAD_COLS, LC],
-      [SH.EQUIP, EQ_COLS, EC],
-    ].forEach(function (t) {
-      const sh = sheet_(t[0]),
-        C = t[2],
-        last = sh.getLastRow();
-      if (last < 2) return;
-      const vals = sh.getRange(2, 1, last - 1, t[1].length).getValues();
-      vals.forEach(function (r, i) {
-        const st = r[C.status - 1],
-          created = r[C.created - 1];
-        if (
-          (st === 'Відмова' || st === 'Спам') &&
-          created instanceof Date &&
-          created < cutoff &&
-          (r[C.name - 1] !== '—' || r[C.phone - 1] !== '')
-        ) {
-          sh.getRange(i + 2, C.name).setValue('—');
-          sh.getRange(i + 2, C.phone).setValue('');
-          n++;
-        }
+  withLock_(
+    function () {
+      [
+        [SH.LEADS, LEAD_COLS, LC],
+        [SH.EQUIP, EQ_COLS, EC],
+      ].forEach(function (t) {
+        const sh = sheet_(t[0]),
+          C = t[2],
+          last = sh.getLastRow();
+        if (last < 2) return;
+        const vals = sh.getRange(2, 1, last - 1, t[1].length).getValues();
+        vals.forEach(function (r, i) {
+          const st = r[C.status - 1],
+            created = r[C.created - 1];
+          if (
+            (st === 'Відмова' || st === 'Спам') &&
+            created instanceof Date &&
+            created < cutoff &&
+            (r[C.name - 1] !== '—' || r[C.phone - 1] !== '')
+          ) {
+            sh.getRange(i + 2, C.name).setValue('—');
+            sh.getRange(i + 2, C.phone).setValue('');
+            n++;
+          }
+        });
       });
-    });
-  });
+    },
+    { flush: true },
+  );
   log_('INFO', 'anonymizeOld', 'Знеособлено заявок: ' + n);
   toast_('Знеособлено заявок: ' + n);
   return n;

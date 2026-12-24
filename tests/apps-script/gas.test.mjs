@@ -10,6 +10,7 @@ import { makeEnv, GS_FILES, allGsFiles, parseCsv } from './gas-mock.mjs';
 const PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const KEY = 'test-form-key-123456789';
+const SMOKE_KEY = 'smoke-key-0123456789abcdef';
 const CSV = readFileSync(new URL('../../apps-script/prices-initial.csv', import.meta.url), 'utf8');
 
 /** Telegram «живий» (через UrlFetchApp), можна вимкнути. */
@@ -22,6 +23,7 @@ function env({ tgDown = false, props = {} } = {}) {
       TG_TOKEN: 'TOKEN',
       TG_CHAT_ID: '-100',
       TG_BUTTONS: 'true',
+      SMOKE_KEY,
       ...props,
     },
     fetchHandler: (url) => {
@@ -60,12 +62,25 @@ function lead(over = {}) {
     comment: 'мідь & латунь',
     photos: [],
     turnstile: '',
+    ...(over.smoke ? { smokeKey: SMOKE_KEY } : {}),
     ...over,
   };
 }
-const post = (e, body) => JSON.parse(e.gs.doPost({ postData: { contents: JSON.stringify(body) } }).content);
+/** Сирий POST: заявка лише у «Вхідних». */
+const postRaw = (e, body) =>
+  JSON.parse(e.gs.doPost({ postData: { contents: JSON.stringify(body) } }).content);
+/** POST і перенесення «Вхідних» (як тригер щохвилини) — для тестів, що перевіряють «Заявки». */
+const post = (e, body) => {
+  const r = postRaw(e, body);
+  e.gs.syncInbox_({ force: true });
+  return r;
+};
 const get = (e, action) => JSON.parse(e.gs.doGet({ parameter: { action } }).content);
+/** Перенести заявки з «Вхідних» (як тригер щохвилини). */
+const sync = (e) => e.gs.syncInbox_({ force: true });
+/** Рядок аркуша як об'єкт; перед читанням «Заявок»/«Обладнання» переносить «Вхідні». */
 const row = (e, sheet, r) => {
+  if (sheet === 'Заявки' || sheet === 'Обладнання') sync(e);
   const sh = e.sheets.get(sheet);
   const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   const vals = sh.getRange(r, 1, 1, head.length).getValues()[0];
@@ -159,9 +174,9 @@ test('POST lead: рядок 2, номер, UTM, група, фото на Drive,
   assert.match(r.id, /^RK-\d{4}-0001$/);
   const r2 = post(e, lead({ phone: '0671234567' }));
   assert.match(r2.id, /^RK-\d{4}-0002$/);
-  // нова — зверху
-  assert.equal(row(e, 'Заявки', 2)['№'], r2.id);
-  const l = row(e, 'Заявки', 3);
+  // дописується знизу (нові зверху показує фільтр «Нові зверху»)
+  assert.equal(row(e, 'Заявки', 3)['№'], r2.id);
+  const l = row(e, 'Заявки', 2);
   assert.equal(l['№'], r.id);
   assert.equal(l['Джерело'], 'Форма сайту');
   assert.equal(l['UTM'], 'google / cpc / kabel');
@@ -173,11 +188,11 @@ test('POST lead: рядок 2, номер, UTM, група, фото на Drive,
   assert.equal(l['Статус'], 'Нова');
   assert.equal(l['Сторінка / мова'], '/service/pryiom-kabeliu · uk · ref: google.com');
   assert.match(
-    e.sheets.get('Заявки').getRange(3, 13).getFormula(),
+    e.sheets.get('Заявки').getRange(2, 13).getFormula(),
     /^=HYPERLINK\("https:\/\/drive\.google\.com\/drive\/folders\/F\d+","📁 2 фото"\)$/,
   );
   assert.equal(
-    e.sheets.get('Заявки').getRange(3, 17).getFormula(),
+    e.sheets.get('Заявки').getRange(2, 17).getFormula(),
     '',
     'у рядках формули немає — вона в заголовку',
   );
@@ -692,14 +707,10 @@ test('«Нові заявки зверху» вимкнено → заявка �
   assert.equal(row(e, 'Заявки', 3)['№'], b);
 });
 
-test("web app: запам'ятовує адресу /exec; ?action=open не шукає рядок", () => {
+test("web app: запам'ятовує адресу /exec", () => {
   const e = env();
   get(e, 'status');
   assert.equal(e.propStore.get('WEB_APP_URL'), 'https://script.google.com/macros/s/X/exec');
-  post(e, lead());
-  const html = e.gs.doGet({ parameter: { action: 'open', id: 'RK-2026-0001' } }).html;
-  assert.match(html, /#gid=\d+"/);
-  assert.doesNotMatch(html, /range=/);
 });
 
 test('smoke: true → рядок «Спам» з [SMOKE], у Telegram «🧪 SMOKE» без кнопок; повтор — той самий id', () => {
@@ -719,7 +730,7 @@ test('smoke: true → рядок «Спам» з [SMOKE], у Telegram «🧪 SMO
   assert.deepEqual(post(e, lead({ smoke: true, key: 'wrong' })), { ok: false, error: 'key' });
   // Звичайна заявка — як і була
   post(e, lead({ phone: '0671112233' }));
-  assert.equal(row(e, 'Заявки', 2)['Статус'], 'Нова');
+  assert.equal(row(e, 'Заявки', 3)['Статус'], 'Нова');
 });
 
 test('smoke у повторі з черги: «🧪 SMOKE» і без кнопок (ознака — [SMOKE] у коментарі)', () => {
@@ -733,30 +744,38 @@ test('smoke у повторі з черги: «🧪 SMOKE» і без кнопо
   assert.equal(msg.reply_markup, undefined);
 });
 
-test('рядок не записався → заявка не губиться: Telegram «НЕ ЗАПИСАНО», клієнт отримує номер', () => {
+test('рядок не записався у «Вхідні» й після повтору → заявка не губиться: Telegram «НЕ ЗАПИСАНО», клієнт отримує номер', () => {
   const e = env();
-  const lock = e.ctx.LockService.getScriptLock;
-  // Запис рядка чекає блокування 60 с — імітуємо, що таблиця зайнята довше
-  e.ctx.LockService.getScriptLock = () => ({
-    waitLock(ms) {
-      if (ms === 60000) throw new Error('Lock timeout');
-    },
-    tryLock: () => true,
-    releaseLock() {},
-  });
-  const before = e.sheets.get('Заявки').getLastRow();
-  const r = post(e, lead());
+  const inbox = e.sheets.get('Вхідні');
+  const orig = inbox.appendRow.bind(inbox);
+  let tries = 0;
+  inbox.appendRow = () => {
+    tries++;
+    throw new Error('Service Spreadsheets timed out');
+  };
+  const r = postRaw(e, lead());
   assert.equal(r.ok, true);
   assert.match(r.id, /^RK-/);
-  assert.equal(e.sheets.get('Заявки').getLastRow(), before, 'рядка немає');
+  assert.equal(tries, 2, 'одна повторна спроба');
+  assert.equal(inbox.getLastRow(), 1, 'рядка немає');
   const msg = tgBody(tg(e, 'sendMessage').at(-1));
   assert.match(msg.text, /НЕ ЗАПИСАНО В ТАБЛИЦЮ/);
   assert.match(msg.text, /098 989 89 49|0989898949|989/);
   assert.ok(!JSON.stringify(msg.reply_markup).includes('take:'), 'без «Беру»: рядка немає');
+  assert.match(logText(e), /не записано у «Вхідні»/);
   // І таблиця, і Telegram недоступні — чесна помилка, щоб клієнт подзвонив
   e.state.tgDown = true;
-  assert.deepEqual(post(e, lead({ phone: '0671112233' })), { ok: false, error: 'server' });
-  e.ctx.LockService.getScriptLock = lock;
+  assert.deepEqual(postRaw(e, lead({ phone: '0671112233' })), { ok: false, error: 'server' });
+  // Перша спроба впала, друга вдалася — звичайна заявка
+  e.state.tgDown = false;
+  let n = 0;
+  inbox.appendRow = (v) => {
+    if (!n++) throw new Error('timeout');
+    orig(v);
+  };
+  const ok = postRaw(e, lead({ phone: '0671112234' }));
+  assert.equal(inbox.getRange(2, 2).getValue(), ok.id);
+  assert.doesNotMatch(tgBody(tg(e, 'sendMessage').at(-1)).text, /НЕ ЗАПИСАНО/);
 });
 
 test('дашборд: «Спам» (і smoke) не рахується у зверненнях, типах клієнтів, джерелах і групах', () => {
@@ -776,6 +795,7 @@ test('номер: лічильник 15, а в аркуші вже RK-…-0030 �
   const y = year(a.id);
   e.sheets.get('Заявки').getRange(2, 1).setValue(`RK-${y}-0030`);
   e.propStore.set(`SEQ_RK_${y}`, '15');
+  e.cache.delete(`maxid_RK_${y}`); // аркуш читається раз на 10 хв — імітуємо, що вони минули
   assert.equal(post(e, lead({ phone: '0671112233' })).id, `RK-${y}-0031`);
   assert.equal(e.propStore.get(`SEQ_RK_${y}`), '31', 'лічильник наздогнав аркуш');
   // лічильник зник зовсім (властивості перезаписали)
@@ -785,6 +805,7 @@ test('номер: лічильник 15, а в аркуші вже RK-…-0030 �
   const q = post(e, lead({ product: 'EN21', phone: '0671112235' }));
   e.sheets.get('Обладнання').getRange(2, 1).setValue(`EQ-${y}-0007`);
   e.propStore.set(`SEQ_EQ_${y}`, '1');
+  e.cache.delete(`maxid_EQ_${y}`);
   assert.match(q.id, /^EQ-/);
   assert.equal(post(e, lead({ product: 'EN21', phone: '0671112236' })).id, `EQ-${y}-0008`);
 });
@@ -829,9 +850,10 @@ test('дубль номера: «Беру» нічого не змінює, «Ж
 test('fixDuplicateIds: без apply нічого не змінює; з apply — старший рядок отримує новий номер і «(був …)»', () => {
   const e = env();
   const a = post(e, lead({ comment: '=1+1' })).id; // старший
-  const b = post(e, lead({ phone: '0501112233' })).id; // новіший (рядок 2)
+  const b = post(e, lead({ phone: '0501112233' })).id; // новіший
   const sh = e.sheets.get('Заявки');
   const rowA = e.gs.locateLead_(a).row;
+  const rowB = e.gs.locateLead_(b).row;
   // старший — на годину раніше
   sh.getRange(rowA, 2).setValue(new Date(Date.now() - 3600_000));
   sh.getRange(e.gs.locateLead_(b).row, 1).setValue(a);
@@ -849,7 +871,7 @@ test('fixDuplicateIds: без apply нічого не змінює; з apply —
   const r = row(e, 'Заявки', rowA);
   assert.equal(r['№'], newId);
   assert.match(String(r['Коментар']), /^\(був RK-\d{4}-0001\)\n'?=1\+1/);
-  assert.equal(e.gs.locateLead_(a).row, 2, 'номер лишився в новішого');
+  assert.equal(e.gs.locateLead_(a).row, rowB, 'номер лишився в новішого');
   assert.equal(e.gs.fixDuplicateIds().changes.length, 0, 'дублів більше немає');
 });
 
@@ -948,7 +970,7 @@ test('setup(): перерахунок «при зміні та щохвилин�
  * Черга змін, як у Google: запис у таблицю відкладається до flush(), читання з неї чи кінця виконання.
  * Щойно виконання звільняє блокування, під яким писало в таблицю, стартує наступне — з власною чергою.
  */
-function queueEnv() {
+function queueEnv({ atomicAppend = [] } = {}) {
   const e = env();
   const base = e.ctx.LockService.getScriptLock;
   let queue = [];
@@ -967,6 +989,8 @@ function queueEnv() {
   };
   for (const sh of e.sheets.values()) {
     for (const m of ['insertRowBefore', 'deleteRow', 'deleteRows', 'appendRow']) {
+      // appendRow у Google атомарний: одночасні виклики не затирають один одного й не чекають flush()
+      if (m === 'appendRow' && atomicAppend.includes(sh.getName())) continue;
       const orig = sh[m].bind(sh);
       sh[m] = (...a) => write(() => orig(...a));
     }
@@ -1047,85 +1071,54 @@ test('мок черги: запис під блокуванням без flush()
   assert.equal(ids.filter(Boolean).length, 1, JSON.stringify(ids));
 });
 
-test('одночасні заявки: усі рядки на місці, порожніх немає («Заявки» й «Обладнання»)', () => {
-  for (const [sheet, over] of [
-    ['Заявки', {}],
-    ['Обладнання', { product: 'EN21' }],
-  ]) {
-    const e = queueEnv();
-    const res = e.parallel([1, 2, 3].map((i) => () => post(e, lead({ ...over, phone: '067111220' + i }))));
-    assert.ok(
-      res.every((r) => r.ok),
-      JSON.stringify(res),
-    );
-    assert.deepEqual(idsIn(e, sheet).sort(), res.map((r) => r.id).sort(), sheet);
-    assert.doesNotMatch(logText(e), /записано повторно/, 'вистачило flush(), повторний запис не знадобився');
-  }
-});
-
-test('withLock_: flush() до releaseLock(); блокування звільняється і після помилок', () => {
+test('withLock_: flush() лише з flush: true — до releaseLock(); блокування звільняється і після помилок', () => {
   const e = env();
   const calls = [];
-  e.ctx.LockService.getScriptLock = () => ({ waitLock() {}, releaseLock: () => calls.push('release') });
+  const lock = (name) => () => ({
+    waitLock() {
+      calls.push(name);
+    },
+    tryLock: () => (calls.push(name), true),
+    releaseLock: () => calls.push('release'),
+  });
+  e.ctx.LockService.getScriptLock = lock('script');
+  e.ctx.LockService.getDocumentLock = lock('doc');
   e.ctx.SpreadsheetApp.flush = () => calls.push('flush');
   assert.equal(
     e.gs.withLock_(() => 7),
     7,
   );
-  assert.deepEqual(calls, ['flush', 'release']);
+  assert.deepEqual(calls, ['script', 'release'], 'без flush: true — без flush()');
+  calls.length = 0;
+  assert.equal(
+    e.gs.withLock_(() => 8, { flush: true }),
+    8,
+  );
+  assert.deepEqual(calls, ['doc', 'flush', 'release'], 'зміни таблиці — блокування документа і flush()');
   e.ctx.SpreadsheetApp.flush = () => {
     throw new Error('flush');
   };
-  assert.throws(() => e.gs.withLock_(() => 7), /flush/);
+  assert.throws(() => e.gs.withLock_(() => 7, { flush: true }), /flush/);
   assert.throws(
     () =>
-      e.gs.withLock_(() => {
-        throw new Error('fn');
-      }),
+      e.gs.withLock_(
+        () => {
+          throw new Error('fn');
+        },
+        { flush: true },
+      ),
     /fn/,
   );
-  assert.equal(calls.filter((c) => c === 'release').length, 3);
-});
-
-/** Після запису заявки хтось затирає рядок 2 чужим номером (times разів). */
-function clobberEnv(times) {
-  const e = env();
-  const old = post(e, lead()).id;
-  const sh = e.sheets.get('Заявки');
-  let left = times;
-  e.ctx.SpreadsheetApp.flush = () => {
-    for (let r = 2; left && r <= sh.getLastRow(); r++) {
-      const id = String(sh.val(r, 1));
-      if (!/^RK-\d/.test(id) || id === old) continue;
-      sh.getRange(r, 1).setValue('RK-чужий');
-      left--;
-      return;
-    }
-  };
-  return { e, sh, old };
-}
-
-test('перевірка після запису: у рядку чужий номер → заявку дописано знизу, ERROR і повідомлення в Telegram', () => {
-  const { e, sh, old } = clobberEnv(1);
-  sh.getRange(3, 6).setValue('Без номера'); // дані без номера: дописувати треба нижче, а не поверх
-  const r = post(e, lead({ phone: '0671112233' }));
-  assert.equal(r.ok, true);
-  assert.deepEqual(idsIn(e, 'Заявки'), ['RK-чужий', old, '', r.id]);
-  assert.equal(row(e, 'Заявки', 4)["Ім'я"], 'Без номера');
-  assert.equal(row(e, 'Заявки', 5)['Телефон'], '+380671112233');
-  assert.match(logText(e), /ERROR Запис заявки Заявку записано повторно: RK-/);
-  const texts = tg(e, 'sendMessage').map((f) => tgBody(f).text);
-  assert.ok(texts.some((t) => /Заявку записано повторно/.test(t)));
-  assert.doesNotMatch(texts.at(-1), /НЕ ЗАПИСАНО/);
-});
-
-test('перевірка після запису: друга спроба теж зникла → ok сайту, «немає в таблиці» в «Журналі» і Telegram', () => {
-  const { e } = clobberEnv(2);
-  const r = post(e, lead({ phone: '0671112233' }));
-  assert.equal(r.ok, true);
-  assert.ok(!idsIn(e, 'Заявки').includes(r.id));
-  assert.match(logText(e), /⚠️ немає в таблиці/);
-  assert.match(tgBody(tg(e, 'sendMessage').at(-1)).text, /⚠️.*немає в таблиці/);
+  calls.length = 0;
+  e.ctx.LockService.getDocumentLock = () => ({
+    tryLock: () => false,
+    releaseLock: () => calls.push('release'),
+  });
+  assert.equal(
+    e.gs.withLock_(() => 9, { flush: true, skipIfBusy: true }),
+    e.gs.LOCK_BUSY,
+  );
+  assert.deepEqual(calls, [], 'не взяли — і не відпускаємо');
 });
 
 test('removeBlankLeadRows: план нічого не змінює; apply видаляє лише порожні рядки серед даних', () => {
@@ -1173,10 +1166,486 @@ test('GET status&id: лише з ключем і лише про [SMOKE]; пор
     ok: true,
     id: smoke,
     found: true,
-    rows: [2],
+    rows: [4],
+    inbox: ['перенесено'],
     blankTotal: 1,
     blankTop: [3],
   });
+  // ще у «Вхідних»
+  const fresh = postRaw(e, lead({ smoke: true, phone: '0671112234' })).id;
+  assert.deepEqual([st({ id: fresh, key: KEY }).found, st({ id: fresh, key: KEY }).inbox], [false, ['нова']]);
+  assert.deepEqual(st({ id: real, key: KEY }).inbox, [], 'і про справжні у «Вхідних» теж');
   assert.equal(st({ id: real, key: KEY }).found, false, 'про справжні заявки не розповідаємо');
   assert.equal(typeof st({}).open, 'boolean');
+});
+
+// ---------- «Вхідні»: сайт пише лише сюди, syncInbox_() переносить у «Заявки» ----------
+
+const inboxRows = (e) =>
+  e.sheets
+    .get('Вхідні')
+    .getDataRange()
+    .getValues()
+    .slice(1)
+    .map((r) => ({ id: r[1], kind: r[2], data: r[3], state: r[6], row: r[8], error: r[9] }));
+const many = (n, over = {}) =>
+  Array.from({ length: n }, (_, i) =>
+    lead({ phone: '06733300' + String(i).padStart(2, '0'), submissionId: 'many-' + i + '-abcdef', ...over }),
+  );
+
+test('setup(): «Вхідні» прихований, заголовки A–J, тригер syncInbox — один, без дублів', () => {
+  const triggers = [];
+  const e = env();
+  e.ctx.ScriptApp.getProjectTriggers = () => triggers.map((h) => ({ getHandlerFunction: () => h }));
+  e.ctx.ScriptApp.newTrigger = (h) => {
+    const b = { timeBased: () => b, everyMinutes: () => b, create: () => triggers.push(h) };
+    return b;
+  };
+  e.gs.setup();
+  e.gs.setup();
+  const sh = e.sheets.get('Вхідні');
+  assert.ok(sh.isSheetHidden());
+  assert.deepEqual(sh.getRange(1, 1, 1, 10).getValues()[0], [
+    'Отримано',
+    '№',
+    'Тип',
+    'Дані',
+    'Папка фото',
+    'Фото, шт',
+    'Стан',
+    'Перенесено',
+    'Рядок у «Заявках»',
+    'Помилка',
+  ]);
+  assert.deepEqual(triggers, ['minuteTick']);
+  const settings = e.sheets.get('Налаштування').getDataRange().getValues().flat();
+  assert.ok(!settings.includes('Нові заявки зверху'), 'параметр прибрано');
+});
+
+test('регрес: handleLead_ пише лише у «Вхідні» — «Заявки» й «Обладнання» не чіпає', () => {
+  const e = env();
+  const writes = [];
+  for (const name of ['Заявки', 'Обладнання']) {
+    const sh = e.sheets.get(name);
+    for (const m of ['appendRow', 'insertRowBefore', 'insertRowsAfter', 'deleteRow', 'deleteRows'])
+      sh[m] = () => writes.push(name + '.' + m);
+    const getRange = sh.getRange.bind(sh);
+    sh.getRange = (...a) => {
+      const r = getRange(...a);
+      return new Proxy(r, {
+        get: (t, k) =>
+          /^(set|clear|insert)/.test(String(k)) ? () => writes.push(name + '.' + String(k)) : t[k],
+      });
+    };
+  }
+  const a = postRaw(e, lead({ photos: [{ name: '1.png', mime: 'image/png', data: PNG }] }));
+  const b = postRaw(e, lead({ product: 'EN21', phone: '0671112233' }));
+  assert.ok(a.ok && b.ok);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(
+    inboxRows(e).map((r) => [r.id, r.kind, r.state]),
+    [
+      [a.id, 'RK', 'нова'],
+      [b.id, 'EQ', 'нова'],
+    ],
+  );
+  assert.doesNotMatch(e.gs.handleLead_.toString(), /writeLead|SH\.LEADS|SH\.EQUIP|setValues/);
+});
+
+test('10 одночасних приймань (appendRow атомарний, решта — до flush) → 10 у «Вхідних», після sync — 10 у «Заявках»', () => {
+  const e = queueEnv({ atomicAppend: ['Вхідні', 'Журнал'] });
+  let flushes = 0;
+  const flush = e.ctx.SpreadsheetApp.flush;
+  e.ctx.SpreadsheetApp.flush = () => (flushes++, flush());
+  const res = e.parallel(many(10).map((b) => () => postRaw(e, b)));
+  assert.ok(
+    res.every((r) => r.ok),
+    JSON.stringify(res),
+  );
+  const ids = res.map((r) => r.id);
+  assert.equal(new Set(ids).size, 10, 'номери унікальні');
+  assert.equal(flushes, 0, 'приймання (номер, ліміт, «Вхідні») — без flush()');
+  assert.deepEqual(
+    inboxRows(e)
+      .map((r) => r.id)
+      .sort(),
+    [...ids].sort(),
+  );
+  assert.deepEqual(idsIn(e, 'Заявки').filter(Boolean), [], 'до перенесення «Заявки» порожні');
+  const out = e.gs.syncInbox_();
+  assert.equal(out.moved, 10);
+  assert.deepEqual(
+    idsIn(e, 'Заявки'),
+    inboxRows(e).map((r) => r.id),
+    'кожна рівно один раз, без порожніх',
+  );
+  assert.ok(inboxRows(e).every((r, i) => r.state === 'перенесено' && r.row === i + 2));
+});
+
+test('заявки, що прийшли під час перенесення, переносить наступний запуск (позначка inbox_dirty)', () => {
+  const e = queueEnv({ atomicAppend: ['Вхідні', 'Журнал'] });
+  e.parallel(many(4).map((b) => () => postRaw(e, b)));
+  const flush = e.ctx.SpreadsheetApp.flush;
+  let once = true;
+  e.ctx.SpreadsheetApp.flush = () => {
+    flush();
+    if (once) {
+      once = false;
+      many(3, { submissionId: undefined })
+        .map((b, i) => ({ ...b, phone: '06744400' + i }))
+        .forEach((b) => postRaw(e, b));
+    }
+  };
+  assert.equal(e.gs.syncInbox_().moved, 4);
+  assert.equal(inboxRows(e).filter((r) => r.state === 'нова').length, 3);
+  assert.equal(e.cache.get('inbox_dirty'), '1');
+  assert.equal(e.gs.syncInbox_().moved, 3, 'звичайний запуск тригера — без force');
+  assert.equal(idsIn(e, 'Заявки').length, 7);
+  assert.equal(e.gs.syncInbox_().skipped, true, 'нових немає — аркуш не читаємо');
+});
+
+test('повторний syncInbox_ нічого не дублює; перенесені рядки не перечитуються (INBOX_FROM)', () => {
+  const e = env();
+  many(3).forEach((b) => postRaw(e, b));
+  assert.equal(sync(e).moved, 3);
+  const before = JSON.stringify(e.sheets.get('Заявки').getDataRange().getValues());
+  const again = sync(e);
+  assert.deepEqual([again.moved, again.already], [0, 0]);
+  assert.equal(JSON.stringify(e.sheets.get('Заявки').getDataRange().getValues()), before);
+  assert.equal(e.propStore.get('INBOX_FROM'), '5');
+});
+
+test('збій посеред перенесення → наступний запуск позначає «перенесено» без дублів', () => {
+  // 1) запис у «Заявки» пройшов, а позначки у «Вхідних» — ні (виняток до позначок)
+  const e = env();
+  many(2).forEach((b) => postRaw(e, b));
+  const inbox = e.sheets.get('Вхідні');
+  const getRange = inbox.getRange.bind(inbox);
+  inbox.getRange = (r, c, nr, nc) => {
+    const rg = getRange(r, c, nr, nc);
+    if (c !== 7) return rg;
+    return new Proxy(rg, {
+      get: (t, k) =>
+        k === 'setValues'
+          ? () => {
+              throw new Error('Service Spreadsheets failed');
+            }
+          : t[k],
+    });
+  };
+  assert.throws(() => sync(e), /Service Spreadsheets failed/);
+  assert.equal(idsIn(e, 'Заявки').length, 2, 'рядки вже в «Заявках»');
+  assert.ok(inboxRows(e).every((r) => r.state === 'нова'));
+  inbox.getRange = getRange;
+  const out = sync(e);
+  assert.deepEqual([out.moved, out.already], [0, 2]);
+  assert.equal(idsIn(e, 'Заявки').length, 2, 'без дублів');
+  assert.deepEqual(
+    inboxRows(e).map((r) => [r.state, r.row]),
+    [
+      ['перенесено', 2],
+      ['перенесено', 3],
+    ],
+  );
+
+  // 2) запис у «Заявки» впав після setValues (перевірка не дійшла) → «помилка», потім «перенесено»
+  const e2 = env();
+  postRaw(e2, lead());
+  const write = e2.ctx.writeLeadBatch_;
+  e2.ctx.writeLeadBatch_ = (...a) => {
+    write(...a);
+    throw new Error('timeout після запису');
+  };
+  const bad = sync(e2);
+  assert.equal(bad.errors.length, 1);
+  assert.equal(inboxRows(e2)[0].state, 'помилка');
+  assert.match(inboxRows(e2)[0].error, /timeout після запису/);
+  e2.ctx.writeLeadBatch_ = write;
+  assert.equal(sync(e2).already, 1);
+  assert.equal(idsIn(e2, 'Заявки').length, 1);
+  assert.equal(inboxRows(e2)[0].state, 'перенесено');
+  assert.equal(inboxRows(e2)[0].error, '');
+});
+
+test('постійна помилка: 3 спроби, далі не переносить; одне сповіщення; меню пробує ще раз', () => {
+  const e = env();
+  postRaw(e, lead());
+  const write = e.ctx.writeLeadBatch_;
+  let writes = 0;
+  e.ctx.writeLeadBatch_ = (sh, ...a) => {
+    writes++;
+    const r = write(sh, ...a);
+    sh.getRange(r, 1).setValue('RK-чужий'); // хтось затирає рядок одразу після запису
+    return r;
+  };
+  const alerts = () => tg(e, 'sendMessage').filter((f) => /ще не в таблиці/.test(tgBody(f).text));
+  sync(e);
+  let r = inboxRows(e)[0];
+  assert.equal(r.state, 'помилка');
+  assert.match(r.error, /^спроба 1\/3: після запису .* інший номер: «RK-чужий»/);
+  assert.equal(alerts().length, 0, 'після першої спроби ще не сповіщаємо');
+  sync(e);
+  sync(e);
+  r = inboxRows(e)[0];
+  assert.match(r.error, /^спроба 3\/3: .*більше не переношу/);
+  assert.equal(writes, 3);
+  assert.equal(alerts().length, 1, 'спроби вичерпано — одне повідомлення');
+  assert.match(logText(e), /ERROR Вхідні: заявка не в «Заявках»/);
+  sync(e);
+  sync(e);
+  assert.equal(writes, 3, 'після 3 спроб автоматично не переносить');
+  assert.equal(alerts().length, 1, 'і не шле вдруге');
+  // Причину усунули — меню «Оновити заявки зараз» переносить
+  e.ctx.writeLeadBatch_ = write;
+  assert.equal(e.gs.syncInboxNow().moved, 1);
+  assert.equal(inboxRows(e)[0].state, 'перенесено');
+  assert.equal(alerts().length, 1);
+});
+
+test('дубль у «Вхідних» (повторний appendRow після помилки, що насправді записала) → у «Заявки» один раз', () => {
+  const e = env();
+  const inbox = e.sheets.get('Вхідні');
+  const orig = inbox.appendRow.bind(inbox);
+  let first = true;
+  inbox.appendRow = (v) => {
+    orig(v); // рядок записався…
+    if (first) {
+      first = false;
+      throw new Error('Service timed out'); // …але Google повернув помилку → повтор
+    }
+  };
+  const id = postRaw(e, lead()).id;
+  inbox.appendRow = orig;
+  postRaw(e, lead({ phone: '0671112299' }));
+  assert.deepEqual(
+    inboxRows(e).map((r) => r.id),
+    [id, id, inboxRows(e)[2].id],
+  );
+  const out = sync(e);
+  assert.deepEqual([out.moved, out.dups], [2, 1]);
+  assert.deepEqual(idsIn(e, 'Заявки'), [id, inboxRows(e)[2].id]);
+  const rows = inboxRows(e);
+  assert.deepEqual(
+    rows.map((r) => [r.state, r.row]),
+    [
+      ['перенесено', 2],
+      ['перенесено', 2],
+      ['перенесено', 3],
+    ],
+  );
+  assert.match(rows[1].error, /дубль у «Вхідних» \(перший — рядок 2\)/);
+  assert.match(logText(e), /WARN Вхідні: дубль/);
+  assert.equal(sync(e).moved, 0, 'повтор нічого не додає');
+  assert.equal(idsIn(e, 'Заявки').length, 2);
+});
+
+test('smoke: true без правильного SMOKE_KEY — звичайна заявка (прапорець ігнорується, ліміт справжніх)', () => {
+  for (const props of [{}, { SMOKE_KEY: '' }]) {
+    const e = env({ props });
+    const plain = { ...lead({ smoke: true }), smokeKey: 'wrong-key-0123456789' };
+    const r = post(e, plain);
+    assert.equal(r.ok, true);
+    const l = row(e, 'Заявки', 2);
+    assert.equal(l['Статус'], 'Нова');
+    assert.doesNotMatch(String(l['Коментар']), /SMOKE/);
+    assert.doesNotMatch(tgBody(tg(e, 'sendMessage').at(-1)).text, /🧪 SMOKE/);
+    const noKey = { ...lead({ smoke: true, phone: '0671112233' }) };
+    delete noKey.smokeKey;
+    post(e, noKey);
+    assert.equal(row(e, 'Заявки', 3)['Статус'], 'Нова');
+    // і рахуються в загальному ліміті 15, а не в SMOKE
+    const more = Array.from({ length: 14 }, (_, i) =>
+      postRaw(e, { ...lead({ smoke: true, phone: '06720000' + String(i).padStart(2, '0') }), smokeKey: 'x' }),
+    );
+    assert.equal(more.filter((x) => x.error === 'rate').length, 1, JSON.stringify(props));
+  }
+});
+
+test('один тригер щохвилини: minuteTick переносить «Вхідні» і читає кнопки; setup прибирає старі', () => {
+  const triggers = ['pollTelegram', 'syncInbox', 'tick'];
+  const e = env();
+  e.ctx.ScriptApp.getProjectTriggers = () => triggers.map((h) => ({ getHandlerFunction: () => h, h }));
+  e.ctx.ScriptApp.deleteTrigger = (t) => triggers.splice(triggers.indexOf(t.h), 1);
+  e.ctx.ScriptApp.newTrigger = (h) => {
+    const b = { timeBased: () => b, everyMinutes: () => b, create: () => triggers.push(h) };
+    return b;
+  };
+  e.gs.setup();
+  assert.deepEqual(triggers.sort(), ['minuteTick', 'tick']);
+  postRaw(e, lead());
+  e.ctx.isOpenAt_ = () => true;
+  const calls = [];
+  e.ctx.tgApi_ = (m) => (calls.push(m), { ok: true, result: [] });
+  e.gs.minuteTick();
+  assert.equal(inboxRows(e)[0].state, 'перенесено');
+  assert.ok(calls.includes('getUpdates'));
+});
+
+test('?action=open&id: рядок заявки; ще у «Вхідних» — спершу переносить; невідомий номер — лише аркуш', () => {
+  const e = env();
+  const a = post(e, lead()).id;
+  const b = postRaw(e, lead({ phone: '0671112233' })).id;
+  const open = (id) => e.gs.doGet({ parameter: { action: 'open', id } }).html;
+  assert.match(open(a), /#gid=\d+&range=A2"/);
+  assert.equal(inboxRows(e)[1].state, 'нова');
+  assert.match(open(b), /#gid=\d+&range=A3"/, 'знайдено після перенесення');
+  assert.equal(inboxRows(e)[1].state, 'перенесено');
+  assert.match(open('RK-2026-9999'), /#gid=\d+"/);
+  assert.doesNotMatch(open('<b>x'), /range=|<b>/);
+});
+
+test('кнопка «Беру» на заявку, якої ще немає в «Заявках», спершу переносить і знаходить рядок', () => {
+  const e = env();
+  const id = postRaw(e, lead()).id;
+  assert.equal(e.gs.locateLead_(id), null, 'ще у «Вхідних»');
+  const res = e.gs.processUpdate_({
+    update_id: 50,
+    callback_query: {
+      id: 'q50',
+      from: { id: 111, first_name: 'Oleh' },
+      data: 'take:' + id,
+      message: { chat: { id: -100 }, message_id: 7 },
+    },
+  });
+  assert.equal(res, 'taken');
+  const loc = e.gs.locateLead_(id);
+  assert.ok(loc && loc.row === 2);
+  assert.equal(row(e, 'Заявки', 2)['Відповідальний'], 'Oleh');
+  assert.equal(inboxRows(e)[0].state, 'перенесено');
+});
+
+test('pollTelegram: спершу переносить «Вхідні»', () => {
+  const e = env();
+  postRaw(e, lead());
+  e.ctx.isOpenAt_ = () => true;
+  e.ctx.tgApi_ = () => ({ ok: true, result: [] });
+  e.gs.pollTelegram();
+  assert.equal(inboxRows(e)[0].state, 'перенесено');
+});
+
+test('завислі: «нова» понад 5 хв (не вмістилась у пакет) → одне сповіщення; помилка запису — одне', () => {
+  const e = env();
+  // 52 заявки напряму у «Вхідні» (без лімітів сайту): за раз переноситься 50
+  for (let i = 0; i < 52; i++) {
+    const l = e.gs.buildLead_(
+      lead({ phone: '0675550' + String(i).padStart(3, '0') }),
+      '+38067555' + i,
+      false,
+    );
+    l.id = 'RK-2026-' + String(100 + i).padStart(4, '0');
+    l.created = new Date(Date.now() - 6 * 60000);
+    e.gs.appendInbox_(l);
+  }
+  const alerts = () => tg(e, 'sendMessage').filter((f) => /ще не в таблиці/.test(tgBody(f).text));
+  const a = sync(e);
+  assert.deepEqual([a.moved, a.left], [50, 2]);
+  assert.equal(alerts().length, 2, 'дві, що чекають понад 5 хв');
+  assert.match(tgBody(alerts()[0]).text, /RK-2026-0150 ще не в таблиці: чекає з/);
+  sync(e);
+  assert.equal(idsIn(e, 'Заявки').length, 52);
+  sync(e);
+  assert.equal(alerts().length, 2, 'повторно не шле');
+  assert.equal((logText(e).match(/ERROR Вхідні: заявка не в/g) || []).length, 2);
+});
+
+test('формули в даних: =1+1 лишається текстом і у «Вхідних», і в «Заявках»', () => {
+  const e = env();
+  postRaw(e, lead({ name: '=1+1', company: '+cmd', city: '@SUM(A1)', comment: '-2+3', type: 'company' }));
+  const d = inboxRows(e)[0].data;
+  assert.equal(d[0], '{', 'JSON-рядок, не формула');
+  assert.equal(JSON.parse(d).name, '=1+1');
+  sync(e);
+  const sh = e.sheets.get('Заявки');
+  const l = row(e, 'Заявки', 2);
+  assert.equal(l["Ім'я"], "'=1+1");
+  assert.equal(l['Компанія'], "'+cmd");
+  assert.equal(l['Місто / звідки забрати'], "'@SUM(A1)");
+  assert.equal(l['Коментар'], "'-2+3");
+  for (let c = 1; c <= 26; c++)
+    if (c !== 13) assert.equal(sh.getRange(2, c).getFormula(), '', 'колонка ' + c);
+});
+
+test('фото: посилання на папку з «Вхідних» стає HYPERLINK у «Заявках»; Telegram — одразу, без кнопки до рядка', () => {
+  const e = env();
+  const id = postRaw(e, lead({ photos: [{ name: '1.png', mime: 'image/png', data: PNG }] })).id;
+  const r = inboxRows(e)[0];
+  assert.match(
+    String(e.sheets.get('Вхідні').getRange(2, 5).getValue()),
+    /drive\.google\.com\/drive\/folders\//,
+  );
+  assert.equal(e.sheets.get('Вхідні').getRange(2, 6).getValue(), 1);
+  assert.equal(r.id, id);
+  assert.equal(tg(e, 'sendMessage').length, 1, 'Telegram — не чекаючи перенесення');
+  sync(e);
+  assert.match(
+    e.sheets.get('Заявки').getRange(2, 13).getFormula(),
+    /^=HYPERLINK\("https:\/\/drive.*","📁 1 фото"\)$/,
+  );
+});
+
+test('SMOKE рахується окремим загальним лічильником: 20 тестових не з’їдають ліміт справжніх', () => {
+  const e = env();
+  const smoke = many(20, { smoke: true }).map((b) => postRaw(e, b));
+  assert.ok(smoke.every((r) => r.ok));
+  const real = Array.from({ length: 16 }, (_, i) =>
+    postRaw(e, lead({ phone: '06722200' + String(i).padStart(2, '0') })),
+  );
+  assert.equal(real.filter((r) => r.ok).length, 15, 'ліміт справжніх — як був');
+  const more = Array.from({ length: 21 }, (_, i) =>
+    postRaw(e, lead({ smoke: true, phone: '06711100' + String(i).padStart(2, '0') })),
+  );
+  assert.equal(more.filter((r) => r.error === 'rate').length, 1, 'і в SMOKE є межа (40)');
+});
+
+test('чистка «Вхідних»: перенесені старші за 30 днів зверху видаляються, INBOX_FROM зсувається', () => {
+  const e = env();
+  many(3).forEach((b) => postRaw(e, b));
+  sync(e);
+  const sh = e.sheets.get('Вхідні');
+  sh.getRange(2, 1).setValue(new Date(Date.now() - 31 * 86400000));
+  sh.getRange(3, 1).setValue(new Date(Date.now() - 31 * 86400000));
+  assert.equal(e.gs.cleanupInbox_(), 2);
+  assert.equal(inboxRows(e).length, 1);
+  assert.equal(e.propStore.get('INBOX_FROM'), '3');
+  postRaw(e, lead({ phone: '0679990011' }));
+  assert.equal(sync(e).moved, 1);
+  assert.equal(idsIn(e, 'Заявки').length, 4);
+});
+
+test('«Вхідних» немає (setup() не запускали), блокування документа зайняте → заявка все одно у «Вхідних», без очікування', () => {
+  const e = env();
+  e.sheets.delete('Вхідні');
+  e.ctx.LockService.getDocumentLock = () => ({
+    waitLock() {
+      throw new Error('Lock timeout: another process was holding the lock for too long.');
+    },
+    tryLock: () => false,
+    releaseLock() {},
+  });
+  const a = postRaw(e, lead());
+  const b = postRaw(e, lead({ phone: '0671112233' }));
+  assert.ok(a.ok && b.ok);
+  const sh = e.sheets.get('Вхідні');
+  assert.ok(sh.isSheetHidden());
+  assert.equal(sh.getRange(1, 2).getValue(), '№');
+  assert.deepEqual(
+    inboxRows(e).map((r) => r.id),
+    [a.id, b.id],
+  );
+  assert.doesNotMatch(logText(e), /не записано/);
+  assert.doesNotMatch(tgBody(tg(e, 'sendMessage').at(-1)).text, /НЕ ЗАПИСАНО/);
+});
+
+test('токен бота не потрапляє в «Журнал»: помилка UrlFetchApp з адресою', () => {
+  const TOKEN = '9092988167:AAFakeTokenForTests_0123456789abcdef';
+  const e = env({ props: { TG_TOKEN: TOKEN } });
+  e.ctx.UrlFetchApp.fetch = (url) => {
+    throw new Error('Invalid argument: ' + url);
+  };
+  assert.throws(
+    () => e.gs.tgApi_('getUpdates', {}),
+    (err) => !err.message.includes('AAFake') && /getUpdates/.test(err.message),
+  );
+  e.gs.log_('ERROR', 'x', 'адреса https://api.telegram.org/bot' + TOKEN + '/getUpdates');
+  assert.doesNotMatch(logText(e), /AAFake/);
 });

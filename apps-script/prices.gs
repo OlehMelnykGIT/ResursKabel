@@ -83,64 +83,67 @@ function fmtPriceVal_(v) {
  * журнал помилок, скидання кешу, відкладена перезбірка сайту.
  */
 function priceSync_(who) {
-  return withLock_(function () {
-    const rows = readPriceRows_();
-    assignPriceIds_(rows);
-    const snap = jsonProp_('PRICE_SNAPSHOT', null);
-    const now = new Date();
-    const hist = [];
-    const newSnap = {};
-    rows.forEach(function (r) {
-      if (!r.id) return;
-      const cur = [fmtPriceVal_(r.price), fmtPriceVal_(r.from), fmtPriceVal_(r.to)];
-      newSnap[r.id] = cur;
-      if (!snap) return; // перший запуск — лише знімок
-      const old = snap[r.id] || ['—', '—', '—'];
-      PRICE_FIELDS.forEach(function (f, i) {
-        if (old[i] !== cur[i])
-          hist.push([now, who || 'невідомо', r.id, str_(r.nameUk), f[1], old[i], cur[i]]);
+  return withLock_(
+    function () {
+      const rows = readPriceRows_();
+      assignPriceIds_(rows);
+      const snap = jsonProp_('PRICE_SNAPSHOT', null);
+      const now = new Date();
+      const hist = [];
+      const newSnap = {};
+      rows.forEach(function (r) {
+        if (!r.id) return;
+        const cur = [fmtPriceVal_(r.price), fmtPriceVal_(r.from), fmtPriceVal_(r.to)];
+        newSnap[r.id] = cur;
+        if (!snap) return; // перший запуск — лише знімок
+        const old = snap[r.id] || ['—', '—', '—'];
+        PRICE_FIELDS.forEach(function (f, i) {
+          if (old[i] !== cur[i])
+            hist.push([now, who || 'невідомо', r.id, str_(r.nameUk), f[1], old[i], cur[i]]);
+        });
       });
-    });
-    if (snap)
-      Object.keys(snap).forEach(function (id) {
-        if (!newSnap[id])
-          hist.push([now, who || 'невідомо', id, '(рядок видалено)', 'Ціна', snap[id][0], '—']);
-      });
-    if (hist.length) {
-      const hs = sheet_(SH.PRICE_HISTORY);
-      hs.getRange(hs.getLastRow() + 1, 1, hist.length, HISTORY_COLS.length).setValues(hist);
-      setProp_('PRICES_UPDATED_AT', now.getTime());
-      sheet_(SH.PRICES)
-        .getRange('A1')
-        .setValue('Ціни оновлено: ' + fmtDate_(now, 'dd.MM.yyyy HH:mm'));
-    }
-    setJsonProp_('PRICE_SNAPSHOT', newSnap);
+      if (snap)
+        Object.keys(snap).forEach(function (id) {
+          if (!newSnap[id])
+            hist.push([now, who || 'невідомо', id, '(рядок видалено)', 'Ціна', snap[id][0], '—']);
+        });
+      if (hist.length) {
+        const hs = sheet_(SH.PRICE_HISTORY);
+        hs.getRange(hs.getLastRow() + 1, 1, hist.length, HISTORY_COLS.length).setValues(hist);
+        setProp_('PRICES_UPDATED_AT', now.getTime());
+        sheet_(SH.PRICES)
+          .getRange('A1')
+          .setValue('Ціни оновлено: ' + fmtDate_(now, 'dd.MM.yyyy HH:mm'));
+      }
+      setJsonProp_('PRICE_SNAPSHOT', newSnap);
 
-    // Помилки перевірки → «Журнал» (лише коли список змінився).
-    const groupNames = getGroups_().map(function (g) {
-      return g.uk;
-    });
-    const errors = rows
-      .map(function (r) {
-        const e = validatePriceRow_(r, groupNames);
-        return e ? 'рядок ' + r._row + ' (' + (r.id || 'без ID') + ' ' + str_(r.nameUk) + '): ' + e : '';
-      })
-      .filter(String);
-    const errKey = Utilities.base64Encode(
-      Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, errors.join('|'), Utilities.Charset.UTF_8),
-    );
-    if (errKey !== prop_('PRICE_ERRORS_HASH')) {
-      setProp_('PRICE_ERRORS_HASH', errKey);
-      if (errors.length) log_('WARN', 'Прайс: рядки з помилками не йдуть на сайт', errors.join('\n'));
-      else log_('INFO', 'Прайс', 'Помилок перевірки немає');
-    }
-    // Перший запуск без дати оновлення — ставимо її зараз (інакше сайт щоразу писав би «сьогодні»).
-    if (!prop_('PRICES_UPDATED_AT') && rows.length) setProp_('PRICES_UPDATED_AT', now.getTime());
-    setProp_('PRICE_SIGNATURE', pricesSignature_());
-    warmPricesCache_();
-    markDeployPending_();
-    return { changes: hist.length, errors: errors };
-  });
+      // Помилки перевірки → «Журнал» (лише коли список змінився).
+      const groupNames = getGroups_().map(function (g) {
+        return g.uk;
+      });
+      const errors = rows
+        .map(function (r) {
+          const e = validatePriceRow_(r, groupNames);
+          return e ? 'рядок ' + r._row + ' (' + (r.id || 'без ID') + ' ' + str_(r.nameUk) + '): ' + e : '';
+        })
+        .filter(String);
+      const errKey = Utilities.base64Encode(
+        Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, errors.join('|'), Utilities.Charset.UTF_8),
+      );
+      if (errKey !== prop_('PRICE_ERRORS_HASH')) {
+        setProp_('PRICE_ERRORS_HASH', errKey);
+        if (errors.length) log_('WARN', 'Прайс: рядки з помилками не йдуть на сайт', errors.join('\n'));
+        else log_('INFO', 'Прайс', 'Помилок перевірки немає');
+      }
+      // Перший запуск без дати оновлення — ставимо її зараз (інакше сайт щоразу писав би «сьогодні»).
+      if (!prop_('PRICES_UPDATED_AT') && rows.length) setProp_('PRICES_UPDATED_AT', now.getTime());
+      setProp_('PRICE_SIGNATURE', pricesSignature_());
+      warmPricesCache_();
+      markDeployPending_();
+      return { changes: hist.length, errors: errors };
+    },
+    { flush: true },
+  );
 }
 
 /** Ручний запуск із меню. */
