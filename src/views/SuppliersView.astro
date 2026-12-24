@@ -47,7 +47,6 @@ const terms = [
 const how = [
   { icon: 'lucide:package', title: t('suppliers.pickupTitle'), text: t('suppliers.pickupText') },
   { icon: 'lucide:truck', title: t('suppliers.freeTitle'), text: t('suppliers.freeText') },
-  { icon: 'lucide:user-check', title: t('suppliers.docsTitle'), text: t('suppliers.docsText') },
   { icon: 'lucide:cable', title: t('suppliers.cableTitle'), text: t('suppliers.cableText') },
 ];
 const blocks = [
@@ -86,7 +85,12 @@ const blocks = [
     <section class:list={['on-light section', b.bg]} aria-labelledby={b.id}>
       <div class="container-site">
         <SectionHead title={b.title} id={b.id} />
-        <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:mt-10 lg:grid-cols-4 lg:gap-5">
+        <ul
+          class:list={[
+            'mt-8 grid gap-4 sm:grid-cols-2 lg:mt-10 lg:gap-5',
+            b.items.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4',
+          ]}
+        >
           {b.items.map((x) => (
             <li class="card p-6">
               <Icon name={x.icon} class="size-7 text-copper-ink" aria-hidden="true" />
