@@ -15,6 +15,7 @@ export const GS_FILES = [
   'telegram.gs',
   'api.gs',
   'dashboard.gs',
+  'inbox.gs',
   'tests.gs',
 ];
 
@@ -152,6 +153,7 @@ for (const m of [
   'hideColumns',
   'insertChart',
   'removeChart',
+  'showSheet',
 ]) {
   Sheet.prototype[m] = function () {
     return this;
@@ -159,6 +161,13 @@ for (const m of [
 }
 Sheet.prototype.newChart = () => any('chart');
 Sheet.prototype.protect = () => any('protection');
+Sheet.prototype.hideSheet = function () {
+  this.hidden = true;
+  return this;
+};
+Sheet.prototype.isSheetHidden = function () {
+  return !!this.hidden;
+};
 
 function makeRange(sh, row, col, rows, cols) {
   const each = (fn) =>
@@ -423,7 +432,10 @@ export function makeEnv({ props = {}, fetchHandler, order = 'alpha', locale = 'e
         remove: (k) => cache.delete(k),
       }),
     },
-    LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
+    LockService: {
+      getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }),
+      getDocumentLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }),
+    },
     Utilities: {
       formatDate,
       base64Decode: (s) => [...Buffer.from(s, 'base64')],

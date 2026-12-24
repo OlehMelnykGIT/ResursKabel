@@ -14,6 +14,7 @@ function onOpen() {
     .addItem('Оновити структуру (setup)', 'setup')
     .addItem('Перевірити налаштування (checkConfig)', 'checkConfig')
     .addItem('Увімкнути / оновити тригери', 'installTriggers')
+    .addItem('Оновити заявки зараз', 'syncInboxNow')
     .addSeparator()
     .addItem('Імпортувати прайс', 'importPrices')
     .addItem('Перевірити прайс зараз', 'syncPricesNow')
@@ -25,74 +26,85 @@ function onOpen() {
 }
 
 function setup() {
-  withLock_(function () {
-    const ss = ss_();
-    if (!ss)
-      throw new Error(
-        "Скрипт не прив'язаний до таблиці: відкрийте таблицю → Розширення → Apps Script і запускайте setup звідти.",
-      );
-    // Бажані, але не обов'язкові налаштування: якщо Google відмовить — пишемо в «Журнал» і йдемо далі.
-    const soft = function (label, fn) {
-      try {
-        fn();
-      } catch (e) {
-        log_('WARN', 'setup: ' + label, String((e && e.message) || e));
-      }
-    };
-    soft('часовий пояс', function () {
-      ss.setSpreadsheetTimeZone(TZ);
-    });
-    soft('мова таблиці', function () {
-      ss.setSpreadsheetLocale('uk_UA');
-    });
-    soft('перерахунок щохвилини', function () {
-      // MINUTE = «При зміні та щохвилини» (константи ON_CHANGE_AND_MINUTE не існує)
-      ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);
-    });
+  withLock_(
+    function () {
+      const ss = ss_();
+      if (!ss)
+        throw new Error(
+          "Скрипт не прив'язаний до таблиці: відкрийте таблицю → Розширення → Apps Script і запускайте setup звідти.",
+        );
+      // Бажані, але не обов'язкові налаштування: якщо Google відмовить — пишемо в «Журнал» і йдемо далі.
+      const soft = function (label, fn) {
+        try {
+          fn();
+        } catch (e) {
+          log_('WARN', 'setup: ' + label, String((e && e.message) || e));
+        }
+      };
+      soft('часовий пояс', function () {
+        ss.setSpreadsheetTimeZone(TZ);
+      });
+      soft('мова таблиці', function () {
+        ss.setSpreadsheetLocale('uk_UA');
+      });
+      soft('перерахунок щохвилини', function () {
+        // MINUTE = «При зміні та щохвилини» (константи ON_CHANGE_AND_MINUTE не існує)
+        ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);
+      });
 
-    // Кожен крок підписаний: у разі помилки видно, на якому аркуші вона сталась.
-    const step = function (label, fn) {
+      // Кожен крок підписаний: у разі помилки видно, на якому аркуші вона сталась.
+      const step = function (label, fn) {
+        try {
+          fn();
+        } catch (e) {
+          throw new Error('setup, крок «' + label + '»: ' + ((e && e.message) || e));
+        }
+      };
+      step('Журнал', function () {
+        setupLog_(ss);
+      });
+      step('Довідники', function () {
+        setupDict_(ss);
+      });
+      step('Налаштування', function () {
+        setupSettings_(ss);
+      });
+      step('Заявки', function () {
+        setupLeads_(ss);
+      });
+      step('Обладнання', function () {
+        setupEquip_(ss);
+      });
+      step('Вхідні', function () {
+        setupInbox_(ss);
+      });
+      step('Прайс', function () {
+        setupPrices_(ss);
+      });
+      step('Історія цін', function () {
+        setupPriceHistory_(ss);
+      });
+      step('Дашборд', function () {
+        setupDashboard_(ss);
+      });
+      step('Папки на Drive', function () {
+        ensureFolders_();
+      });
       try {
-        fn();
+        setupFilterViews_(ss);
       } catch (e) {
-        throw new Error('setup, крок «' + label + '»: ' + ((e && e.message) || e));
+        log_('WARN', 'setup: filter views', String(e));
       }
-    };
-    step('Журнал', function () {
-      setupLog_(ss);
-    });
-    step('Довідники', function () {
-      setupDict_(ss);
-    });
-    step('Налаштування', function () {
-      setupSettings_(ss);
-    });
-    step('Заявки', function () {
-      setupLeads_(ss);
-    });
-    step('Обладнання', function () {
-      setupEquip_(ss);
-    });
-    step('Прайс', function () {
-      setupPrices_(ss);
-    });
-    step('Історія цін', function () {
-      setupPriceHistory_(ss);
-    });
-    step('Дашборд', function () {
-      setupDashboard_(ss);
-    });
-    step('Папки на Drive', function () {
-      ensureFolders_();
-    });
-    try {
-      setupFilterViews_(ss);
-    } catch (e) {
-      log_('WARN', 'setup: filter views', String(e));
-    }
-    removeEmptyDefaultSheet_(ss);
-    orderSheets_(ss);
-  }, 60000);
+      removeEmptyDefaultSheet_(ss);
+      orderSheets_(ss);
+    },
+    { timeout: 60000, flush: true },
+  );
+  try {
+    ensureInboxTrigger_();
+  } catch (e) {
+    log_('WARN', 'setup: тригер syncInbox', String((e && e.message) || e));
+  }
   log_('INFO', 'setup', 'Структуру таблиці перевірено/оновлено');
   toast_('Структуру оновлено. Далі: checkConfig() і installTriggers().', 'setup()');
 }
@@ -178,8 +190,7 @@ function applyTable_(sh, cols, headerRow, opts) {
     if (c.f) r.setNumberFormat(c.f);
     if (c.p) {
       r.setBackground('#eeeeee');
-      // Захист — від рядка заголовка: нові заявки вставляються в рядок 2, тобто всередину діапазону,
-      // і захист розширюється сам (див. fixInsertedTopRow_).
+      // Захист — від рядка заголовка, щоб покривав і рядки, вставлені вручну одразу під ним.
       protectWarn_(
         sh.getRange(headerRow, col, rows + 1, 1),
         'службова колонка «' + c.h + '» — заповнює скрипт',
@@ -238,32 +249,6 @@ function applyTable_(sh, cols, headerRow, opts) {
   // Автофільтр.
   const f = sh.getFilter();
   if (!f) sh.getRange(headerRow, 1, sh.getMaxRows() - headerRow + 1, n).createFilter();
-}
-
-/**
- * Після вставки рядка 2 (нові заявки зверху) діапазони форматування, перевірок і захисту
- * зсуваються на рядок 3. Повертаємо рядку 2 оформлення і розширюємо правила.
- */
-function fixInsertedTopRow_(sh, cols) {
-  // Умовне форматування, чергування кольорів і захист починаються з рядка заголовка, тож вставка в рядок 2
-  // їх сама розширює. Вставлений рядок бере оформлення заголовка — повертаємо звичайне без читання сусідніх клітинок:
-  // формати й фон беремо зі схеми колонок (фон лише для службових, інакше видно чергування кольорів).
-  const n = cols.length;
-  const dst = sh.getRange(2, 1, 1, n);
-  dst.clearFormat();
-  dst.setNumberFormats([
-    cols.map(function (c) {
-      return c.f || 'General';
-    }),
-  ]);
-  dst.setBackgrounds([
-    cols.map(function (c) {
-      return c.p ? '#eeeeee' : null;
-    }),
-  ]);
-  dst.setVerticalAlignment('middle');
-  sh.setRowHeight(2, 21);
-  dst.setDataValidations(sh.getRange(3, 1, 1, n).getDataValidations());
 }
 
 // ---------- Журнал ----------
@@ -442,11 +427,6 @@ function settingsRows_() {
     ['Ранкове зведення', true, 'О 08:00 у робочі дні'],
     ['Перезбірка сайту', true, 'Виклик Vercel Deploy Hook після зміни прайсу (не частіше ніж раз на 15 хв)'],
     ['Резервні копії', true, 'Щонеділі о 03:00, зберігаються 8 останніх'],
-    [
-      'Нові заявки зверху',
-      true,
-      'Так — нова заявка вставляється рядком 2 (повільніше, ~5–8 с). Ні — дописується знизу (~1 с), а «нові зверху» дає фільтр «Нові зверху»',
-    ],
   ];
 }
 const SETTINGS_FIRST_ROW = 14;
@@ -504,6 +484,13 @@ function setupSettings_(ss) {
     .map(function (r) {
       return String(r[0]);
     });
+  // Застарілий параметр: заявки тепер завжди дописуються знизу (через «Вхідні»), нові зверху — фільтр «Нові зверху».
+  const stale = existing.indexOf('Нові заявки зверху');
+  if (stale >= 0) {
+    sh.getRange(SETTINGS_FIRST_ROW + stale, 1, 1, 3).clearContent();
+    sh.getRange(SETTINGS_FIRST_ROW + stale, 2).clearDataValidations();
+    existing[stale] = '';
+  }
   settingsRows_().forEach(function (row) {
     if (existing.indexOf(row[0]) >= 0) return;
     let r = SETTINGS_FIRST_ROW;
@@ -939,7 +926,17 @@ const TRIGGER_HANDLERS = [
   'morningSummary',
   'weeklyBackup',
   'dailyMaintenance',
+  'syncInbox',
 ];
+
+/** Тригер перенесення «Вхідних» щохвилини — створює, лише якщо його ще немає (setup() не дублює тригери). */
+function ensureInboxTrigger_() {
+  const has = ScriptApp.getProjectTriggers().some(function (t) {
+    return t.getHandlerFunction() === 'syncInbox';
+  });
+  if (!has) ScriptApp.newTrigger('syncInbox').timeBased().everyMinutes(1).create();
+  return !has;
+}
 
 function installTriggers() {
   const ss = ss_();
@@ -948,6 +945,7 @@ function installTriggers() {
   });
   ScriptApp.newTrigger('onEditInstalled').forSpreadsheet(ss).onEdit().create();
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('syncInbox').timeBased().everyMinutes(1).create();
   if (tgButtonsOn_()) ScriptApp.newTrigger('pollTelegram').timeBased().everyMinutes(1).create();
   ScriptApp.newTrigger('morningSummary')
     .timeBased()
@@ -999,6 +997,13 @@ function tick() {
 /** Щодня о 04:00: чистка журналу і службового стану. */
 function dailyMaintenance() {
   const n = cleanupLog_();
+  try {
+    const k = cleanupInbox_();
+    if (k)
+      log_('INFO', 'Вхідні', 'Видалено перенесених рядків старших за ' + INBOX_KEEP_DAYS + ' днів: ' + k);
+  } catch (e) {
+    log_('ERROR', 'Вхідні: чистка', String(e));
+  }
   const reminded = jsonProp_('TG_REMINDED', []);
   if (reminded.length > 300) setJsonProp_('TG_REMINDED', reminded.slice(-300));
   if (n) log_('INFO', 'Журнал', 'Видалено записів старших за 90 днів: ' + n);

@@ -3,7 +3,7 @@
  *
  * GET  ?action=prices  → прайс (кеш 5 хв)
  * GET  ?action=status  → { ok, open, nextOpen, tz }
- * GET  ?action=status&id=RK-2026-0042&key=FORM_KEY → чи є SMOKE-заявка в таблиці (для npm run smoke:concurrency)
+ * GET  ?action=status&id=RK-2026-0042&key=FORM_KEY → стан SMOKE-заявки у «Вхідних» і «Заявках» (npm run smoke:concurrency)
  * GET  ?action=open&id=RK-2026-0042 → перехід до рядка заявки (для кнопки в Telegram)
  * POST (text/plain, тіло JSON) action=lead → { ok, id } | { ok:false, error }
  * POST (звичайна HTML-форма без JavaScript, application/x-www-form-urlencoded) → HTML-сторінка «Дякуємо»
@@ -149,17 +149,25 @@ function statusPayload_(now) {
 }
 
 /**
- * Перевірка запису після живого тесту: рядки заявки й порожні рядки в «Заявках».
- * Ключ форми публічний (він є в HTML сайту), тому відповідаємо лише про заявки [SMOKE]:
- * про справжній номер відповідь така сама, як про неіснуючий.
+ * Перевірка після живого тесту (npm run smoke:concurrency): де SMOKE-заявка — у «Вхідних» (стан) і в «Заявках» (рядки),
+ * плюс порожні рядки в «Заявках». Ключ форми публічний (він є в HTML сайту), тому відповідаємо лише про заявки
+ * [SMOKE]: про справжній номер відповідь така сама, як про неіснуючий.
  */
 function smokeLeadStatus_(p) {
   const key = prop_('FORM_KEY');
   if (!key || String(p.key || '') !== key) return { ok: false, error: 'key' };
   const id = String(p.id);
+  const valid = /^RK-\d{4}-\d{4,}$/.test(id);
   const sh = sheet_(SH.LEADS);
-  const rows = (/^RK-\d{4}-\d{4,}$/.test(id) ? findRowsById_(sh, id) : []).filter(function (r) {
+  const rows = (valid ? findRowsById_(sh, id) : []).filter(function (r) {
     return /^\[SMOKE\]/.test(String(sh.getRange(r, LC.comment).getValue()));
+  });
+  const inbox = (valid ? inboxRowsById_(id) : []).filter(function (x) {
+    try {
+      return leadFromInbox_(x.data).smoke === true;
+    } catch (e) {
+      return false;
+    }
   });
   const blank = blankRows_(sh, LEAD_COLS);
   return {
@@ -167,6 +175,9 @@ function smokeLeadStatus_(p) {
     id: id,
     found: rows.length > 0,
     rows: rows,
+    inbox: inbox.map(function (x) {
+      return x.state;
+    }),
     blankTotal: blank.length,
     blankTop: blank.filter(function (r) {
       return r <= 21; // перші 20 рядків даних

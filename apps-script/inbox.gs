@@ -1,0 +1,467 @@
+/**
+ * inbox.gs — прихований аркуш «Вхідні» між сайтом і «Заявками».
+ *
+ * Сайт (handleLead_) лише дописує сирий рядок у «Вхідні» через appendRow: Google виконує одночасні appendRow
+ * без затирання, тож для запису блокування не потрібне і на відповідь сайту не впливає, що робиться в «Заявках»
+ * (сортування, фільтри, редагування). syncInbox_() під блокуванням документа переносить нові рядки пакетом
+ * у кінець «Заявок» / «Обладнання» і позначає їх у «Вхідних».
+ *
+ * Коли переноситься: тригер syncInbox щохвилини; на початку pollTelegram; у handleCallback_ («Беру» на свіжу
+ * заявку); перед повтором Telegram; з меню «Ресурс Кабель → Оновити заявки зараз».
+ * Перенесення повторюване: заявка, що вже є в «Заявках», лише позначається «перенесено» (без дубля).
+ */
+
+const INBOX_BATCH = 50; // заявок за один запуск
+const INBOX_STUCK_MIN = 5; // «нова» довше — сповіщення
+const INBOX_KEEP_DAYS = 30; // перенесені рядки старші — видаляються (dailyMaintenance)
+// Поля заявки, що зберігаються в «Дані» (JSON). Байтів фото там немає — вони на Drive.
+const INBOX_FIELDS = [
+  'kind',
+  'id',
+  'source',
+  'utm',
+  'utmSource',
+  'utmMedium',
+  'typeLabel',
+  'name',
+  'phone',
+  'company',
+  'city',
+  'groupSlug',
+  'groupName',
+  'weight',
+  'pickup',
+  'model',
+  'comment',
+  'pagePath',
+  'page',
+  'photoCount',
+  'folderUrl',
+  'smoke',
+];
+
+// ---------- Аркуш ----------
+
+/** Створює/оновлює «Вхідні» (з setup()). Прихований, захищений попередженням, заголовок заморожено. */
+function setupInbox_(ss) {
+  const sh = ensureSheet_(ss, SH.INBOX);
+  const n = INBOX_COLS.length;
+  ensureHeaders_(sh, INBOX_COLS, 1);
+  styleHeader_(sh, 1, n);
+  const rows = Math.max(1, sh.getMaxRows() - 1);
+  INBOX_COLS.forEach(function (c, i) {
+    sh.setColumnWidth(i + 1, c.w);
+    // № / Дані / Папка — текстом, щоб таблиця нічого не «розпізнала» як число чи дату
+    const f = c.f || (c.k === 'id' || c.k === 'data' || c.k === 'folder' ? FMT.TEXT : '');
+    if (f) sh.getRange(2, i + 1, rows, 1).setNumberFormat(f);
+  });
+  clearOwnProtections_(sh);
+  sh.protect()
+    .setDescription(PROT_PREFIX + ' «Вхідні» заповнює скрипт — не редагуйте (див. README)')
+    .setWarningOnly(true);
+  sh.setTabColor('#999999');
+  sh.hideSheet();
+  return sh;
+}
+
+/** Аркуш «Вхідні»; якщо його ще немає (код оновили, а setup() не запускали) — створює під блокуванням. */
+function inboxSheet_() {
+  const sh = ss_().getSheetByName(SH.INBOX);
+  if (sh) return sh;
+  return withLock_(
+    function () {
+      return ss_().getSheetByName(SH.INBOX) || setupInbox_(ss_());
+    },
+    { flush: true },
+  );
+}
+
+// ---------- Запис із сайту ----------
+
+/** Рядок «Вхідних» для заявки. */
+function inboxRow_(lead) {
+  const data = {};
+  INBOX_FIELDS.forEach(function (k) {
+    if (lead[k] !== undefined && lead[k] !== '' && lead[k] !== false) data[k] = lead[k];
+  });
+  data.created = lead.created.toISOString();
+  return [
+    lead.created,
+    lead.id,
+    lead.kind,
+    cellText_(JSON.stringify(data)),
+    lead.folderUrl || '',
+    lead.photoCount || 0,
+    INBOX_NEW,
+    '',
+    '',
+    '',
+  ];
+}
+
+/** Дописує заявку у «Вхідні». Невдало — ще одна спроба через 300 мс; знову невдало — виняток. */
+function appendInbox_(lead) {
+  const row = inboxRow_(lead);
+  const sh = inboxSheet_();
+  try {
+    sh.appendRow(row);
+  } catch (e) {
+    console.error('appendInbox_: ' + e + ' — повтор');
+    Utilities.sleep(300);
+    sh.appendRow(row);
+  }
+  CacheService.getScriptCache().put('inbox_dirty', '1', 600);
+}
+
+/** Заявка з «Даних» рядка «Вхідних». */
+function leadFromInbox_(json) {
+  const d = JSON.parse(String(json).replace(/^'/, ''));
+  INBOX_FIELDS.forEach(function (k) {
+    if (d[k] === undefined) d[k] = k === 'pickup' || k === 'smoke' ? false : k === 'photoCount' ? 0 : '';
+  });
+  d.created = new Date(d.created);
+  if (!(d.id && /^(RK|EQ)$/.test(d.kind) && !isNaN(d.created.getTime())))
+    throw new Error('неповні дані заявки');
+  return d;
+}
+
+// ---------- Перенесення ----------
+
+/** Для тригера (щохвилини). */
+function syncInbox() {
+  syncInbox_();
+}
+
+/** Меню «Оновити заявки зараз». */
+function syncInboxNow() {
+  const r = syncInbox_({ force: true });
+  if (r.busy) return toast_('Таблиця зайнята іншим процесом — спробуйте за хвилину', 'Вхідні');
+  toast_(
+    'Перенесено: ' +
+      r.moved +
+      (r.errors.length ? '. З помилкою: ' + r.errors.length + ' (див. «Журнал» і «Вхідні»)' : '') +
+      (r.left ? '. Ще чекають: ' + r.left : ''),
+    'Вхідні',
+  );
+  return r;
+}
+
+/**
+ * Переносить нові заявки. opts.force — читати «Вхідні», навіть якщо нових заявок не було (позначки inbox_dirty).
+ * Блокування зайняте понад 20 с — тихо виходить ({busy: true}): наступний запуск доробить.
+ */
+function syncInbox_(opts) {
+  opts = opts || {};
+  const cache = CacheService.getScriptCache();
+  // Порожній запуск — лише кеш. Але раз на 10 хв читаємо аркуш усе одно: кеш може зникнути.
+  if (!opts.force && !cache.get('inbox_dirty') && cache.get('inbox_seen')) return { skipped: true };
+  const res = withLock_(
+    function () {
+      return syncInboxLocked_(opts);
+    },
+    { timeout: 20000, flush: true, skipIfBusy: true },
+  );
+  if (res === LOCK_BUSY) return { busy: true };
+  inboxAlerts_(res);
+  return res;
+}
+
+/**
+ * Саме перенесення. Викликати під withLock_(…, { flush: true }).
+ * Повертає { moved, already, errors: [{id, error}], stuck: [{id, text}], left } — сповіщення надсилає inboxAlerts_().
+ */
+function syncInboxLocked_(opts) {
+  opts = opts || {};
+  const out = { moved: 0, already: 0, errors: [], stuck: [], left: 0 };
+  const sh = ss_().getSheetByName(SH.INBOX);
+  if (!sh) return out;
+  const cache = CacheService.getScriptCache();
+  // Знімаємо позначку до читання: заявка, дописана після читання, поставить її знову.
+  cache.remove('inbox_dirty');
+  cache.put('inbox_seen', '1', 600);
+  const last = sh.getLastRow();
+  // Рядки до INBOX_FROM усі перенесені — не читаємо їх щоразу.
+  let from = Math.max(2, Number(prop_('INBOX_FROM', '2')) || 2);
+  if (from > last + 1) from = 2; // рядки видалили вручну — читаємо все заново (повтор безпечний)
+  if (from > last) return out;
+  const n = INBOX_COLS.length;
+  const vals = sh.getRange(from, 1, last - from + 1, n).getValues();
+  const st = vals.map(function (r) {
+    return [r[IC.state - 1], r[IC.movedAt - 1], r[IC.row - 1], r[IC.error - 1]];
+  });
+  const touched = [];
+  const mark = function (i, state, row, error) {
+    st[i] = [
+      state,
+      state === INBOX_DONE ? new Date() : '',
+      row || '',
+      error ? String(error).slice(0, 500) : '',
+    ];
+    touched.push(i);
+  };
+
+  // Кандидати: «нова» і «помилка» (перенесення повторюване, тож повтор після помилки безпечний), найстаріші першими
+  const todo = [];
+  vals.forEach(function (r, i) {
+    const s = String(r[IC.state - 1]);
+    if (s !== INBOX_NEW && s !== INBOX_ERR) return;
+    if (todo.length >= INBOX_BATCH) return out.left++;
+    let lead;
+    try {
+      lead = leadFromInbox_(r[IC.data - 1]);
+    } catch (e) {
+      mark(i, INBOX_ERR, '', 'Не вдалося прочитати «Дані»: ' + e.message);
+      out.errors.push({ id: String(r[IC.id - 1]), error: 'не вдалося прочитати «Дані»' });
+      return;
+    }
+    todo.push({ i: i, lead: lead });
+  });
+
+  [
+    ['RK', SH.LEADS, LEAD_COLS],
+    ['EQ', SH.EQUIP, EQ_COLS],
+  ].forEach(function (t) {
+    const items = todo.filter(function (x) {
+      return x.lead.kind === t[0];
+    });
+    if (!items.length) return;
+    const target = sheet_(t[1]);
+    const where = idRows_(target);
+    const batch = [];
+    items.forEach(function (x) {
+      const rows = where[x.lead.id];
+      if (rows) {
+        // Уже перенесена (наприклад, попередній запуск упав до позначок) — лише позначити
+        if (rows.length > 1)
+          log_('WARN', 'Вхідні', x.lead.id + ': у «' + t[1] + '» кілька рядків — ' + rows.join(', '));
+        mark(x.i, INBOX_DONE, rows[0]);
+        out.already++;
+      } else batch.push(x);
+    });
+    if (!batch.length) return;
+    let start = 0;
+    try {
+      start = writeLeadBatch_(
+        target,
+        t[2],
+        batch.map(function (x) {
+          return x.lead;
+        }),
+      );
+      const got = target.getRange(start, 1, batch.length, 1).getValues();
+      batch.forEach(function (x, k) {
+        if (String(got[k][0]) === x.lead.id) {
+          mark(x.i, INBOX_DONE, start + k);
+          out.moved++;
+        } else {
+          const err =
+            'після запису в рядку ' + (start + k) + ' «' + t[1] + '» інший номер: «' + got[k][0] + '»';
+          mark(x.i, INBOX_ERR, '', err);
+          out.errors.push({ id: x.lead.id, error: err });
+        }
+      });
+    } catch (e) {
+      batch.forEach(function (x) {
+        mark(x.i, INBOX_ERR, '', 'Запис у «' + t[1] + '»: ' + e.message);
+        out.errors.push({ id: x.lead.id, error: e.message });
+      });
+    }
+  });
+
+  // Позначки — одним setValues на колонки стану (G–J) від першого до останнього зміненого рядка.
+  if (touched.length) {
+    const lo = Math.min.apply(null, touched),
+      hi = Math.max.apply(null, touched);
+    sh.getRange(from + lo, IC.state, hi - lo + 1, 4).setValues(st.slice(lo, hi + 1));
+  }
+  // Наступний запуск читає з першого неперенесеного рядка.
+  let k = 0;
+  while (k < st.length && st[k][0] === INBOX_DONE) k++;
+  if (from + k !== from || prop_('INBOX_FROM') === null) setProp_('INBOX_FROM', from + k);
+
+  // Завислі: «нова» понад 5 хв або «помилка» — одне сповіщення на заявку.
+  const alerted = jsonProp_('INBOX_ALERTED', []);
+  const now = Date.now();
+  vals.forEach(function (r, i) {
+    const id = String(r[IC.id - 1]);
+    if (!id || alerted.indexOf(id) >= 0) return;
+    const s = st[i][0];
+    const at = r[IC.received - 1] instanceof Date ? r[IC.received - 1] : null;
+    let text = '';
+    if (s === INBOX_ERR) text = 'помилка перенесення: ' + st[i][3];
+    else if (s === INBOX_NEW && at && now - at.getTime() > INBOX_STUCK_MIN * 60000)
+      text =
+        'чекає з ' + fmtDate_(at, 'dd.MM HH:mm') + ' (' + Math.round((now - at.getTime()) / 60000) + ' хв)';
+    if (!text) return;
+    alerted.push(id);
+    out.stuck.push({ id: id, text: text });
+    log_(
+      'ERROR',
+      'Вхідні: заявка не в «Заявках»',
+      id + ' — ' + text + ' (рядок «Вхідних» ' + (from + i) + ')',
+    );
+  });
+  if (out.stuck.length) setJsonProp_('INBOX_ALERTED', alerted.slice(-300));
+  if (out.left) cache.put('inbox_dirty', '1', 600);
+  if (out.moved || out.errors.length)
+    console.log('syncInbox: перенесено ' + out.moved + ', помилок ' + out.errors.length);
+  return out;
+}
+
+/** Сповіщення в групу про завислі заявки (поза блокуванням — мережа). */
+function inboxAlerts_(res) {
+  (res && res.stuck ? res.stuck : []).forEach(function (s) {
+    try {
+      tgApi_('sendMessage', {
+        chat_id: prop_('TG_CHAT_ID'),
+        text:
+          '⚠️ Заявка ' +
+          s.id +
+          ' ще не в таблиці: ' +
+          s.text +
+          '.\nДані заявки є в повідомленні вище. Меню таблиці «Ресурс Кабель → Оновити заявки зараз»; ' +
+          'якщо не допоможе — аркуш «Вхідні», колонка «Помилка».',
+      });
+    } catch (e) {
+      /* помилка вже в «Журналі» */
+    }
+  });
+}
+
+/** {id: [рядки]} за колонкою A аркуша — одне читання замість пошуку для кожної заявки. */
+function idRows_(sh) {
+  const m = {};
+  const last = sh.getLastRow();
+  if (last < 2) return m;
+  sh.getRange(2, 1, last - 1, 1)
+    .getValues()
+    .forEach(function (r, i) {
+      const id = String(r[0]);
+      if (id) (m[id] = m[id] || []).push(i + 2);
+    });
+  return m;
+}
+
+/** Значення рядка «Заявок»/«Обладнання» для заявки. Значення від клієнта — через cellText_ (не формули). */
+function leadRowValues_(lead, cols) {
+  const v = {
+    id: lead.id,
+    created: lead.created,
+    source: lead.source,
+    utm: cellText_(lead.utm),
+    type: lead.typeLabel,
+    name: cellText_(lead.name),
+    phone: lead.phone,
+    company: cellText_(lead.company),
+    city: cellText_(lead.city),
+    group: lead.groupName,
+    weight: lead.weight,
+    pickup: lead.pickup === true,
+    photos: '',
+    status: lead.smoke ? 'Спам' : 'Нова',
+    comment: cellText_(lead.comment),
+    page: cellText_(lead.page),
+    modified: lead.created,
+    model: cellText_(lead.model),
+  };
+  return cols.map(function (c) {
+    return v[c.k] === undefined ? '' : v[c.k];
+  });
+}
+
+/**
+ * Пише пакет заявок у кінець аркуша (перші n вільних рядків поспіль) і робить flush().
+ * «Час відповіді» (Q у «Заявках») — ARRAYFORMULA із заголовка: будь-яке значення там дає #REF!, тож Q пропускаємо.
+ * Повертає номер першого рядка.
+ */
+function writeLeadBatch_(sh, cols, leads) {
+  const isEq = cols === EQ_COLS;
+  const rows = leads.map(function (l) {
+    return leadRowValues_(l, cols);
+  });
+  const start = freeBlock_(sh, cols, rows.length);
+  const q = isEq ? -1 : LC.respMin - 1;
+  if (q < 0) sh.getRange(start, 1, rows.length, cols.length).setValues(rows);
+  else {
+    sh.getRange(start, 1, rows.length, q).setValues(
+      rows.map(function (r) {
+        return r.slice(0, q);
+      }),
+    );
+    sh.getRange(start, q + 2, rows.length, cols.length - q - 1).setValues(
+      rows.map(function (r) {
+        return r.slice(q + 1);
+      }),
+    );
+  }
+  leads.forEach(function (l, k) {
+    if (l.folderUrl)
+      sh.getRange(start + k, isEq ? EC.photos : LC.photos).setFormula(
+        lf_('=HYPERLINK("' + l.folderUrl + '","📁 ' + l.photoCount + ' фото")'),
+      );
+  });
+  SpreadsheetApp.flush();
+  return start;
+}
+
+/** Перший рядок, з якого вільні n рядків поспіль (рядки з даними, навіть без номера, не затираємо). */
+function freeBlock_(sh, cols, n) {
+  let r = firstFreeRow_(sh, cols);
+  for (let guard = 0; guard < 100; guard++) {
+    if (r + n - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), r + n - 1 - sh.getMaxRows() + 500);
+    const vals = sh.getRange(r, 1, n, cols.length).getValues();
+    let busy = -1;
+    vals.forEach(function (v, i) {
+      if (rowHasData_(v, cols)) busy = i;
+    });
+    if (busy < 0) return r;
+    r += busy + 1;
+  }
+  throw new Error('не знайдено ' + n + ' вільних рядків поспіль');
+}
+
+// ---------- Обслуговування ----------
+
+/** Щодня: видаляє зверху перенесені рядки, старші за 30 днів (персональні дані не лежать вічно). */
+function cleanupInbox_() {
+  const sh = ss_().getSheetByName(SH.INBOX);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  return withLock_(
+    function () {
+      const last = sh.getLastRow();
+      const vals = sh.getRange(2, 1, last - 1, INBOX_COLS.length).getValues();
+      const cutoff = Date.now() - INBOX_KEEP_DAYS * 86400000;
+      let n = 0;
+      while (
+        n < vals.length &&
+        vals[n][IC.state - 1] === INBOX_DONE &&
+        vals[n][IC.received - 1] instanceof Date &&
+        vals[n][IC.received - 1].getTime() < cutoff
+      )
+        n++;
+      // Останній рядок не видаляємо: інакше appendRow почне з рядка 2 і INBOX_FROM розійдеться.
+      if (n >= vals.length) n = vals.length - 1;
+      if (n > 0) {
+        sh.deleteRows(2, n);
+        setProp_('INBOX_FROM', Math.max(2, (Number(prop_('INBOX_FROM', '2')) || 2) - n));
+      }
+      return n;
+    },
+    { timeout: 30000, flush: true },
+  );
+}
+
+/** Рядки «Вхідних» з цим номером (колонка B): [{row, state, data}]. */
+function inboxRowsById_(id) {
+  const sh = ss_().getSheetByName(SH.INBOX);
+  if (!sh || !id || sh.getLastRow() < 2) return [];
+  return sh
+    .getRange(2, IC.id, sh.getLastRow() - 1, 1)
+    .createTextFinder(String(id))
+    .matchEntireCell(true)
+    .findAll()
+    .map(function (c) {
+      const r = sh.getRange(c.getRow(), 1, 1, INBOX_COLS.length).getValues()[0];
+      return { row: c.getRow(), state: String(r[IC.state - 1]), data: String(r[IC.data - 1]) };
+    });
+}

@@ -82,6 +82,7 @@ function lead_(over) {
 }
 
 function deleteTestLead_(id) {
+  syncInbox_({ force: true });
   const loc = locateLead_(id);
   if (!loc) return;
   const f = loc.sh.getRange(loc.row, loc.sh.getName() === SH.EQUIP ? EC.photos : LC.photos).getFormula();
@@ -260,15 +261,19 @@ function testLead_() {
     assert_(/^RK-\d{4}-\d{4}$/.test(r1.id), 'Формат номера: ' + r1.id);
     created.push(r1.id);
     const sh = sheet_(SH.LEADS);
-    eq_(sh.getRange(2, LC.id).getValue(), r1.id, 'Нова заявка не в рядку 2');
+    eq_(findRowsById_(sh, r1.id).length, 0, 'Сайт не пише в «Заявки» напряму');
+    eq_(inboxRowsById_(r1.id).length, 1, 'Заявка у «Вхідних»');
+    syncInbox_({ force: true });
+    const row1 = findRowsById_(sh, r1.id)[0];
+    assert_(row1 > 1, 'Після syncInbox_ заявки немає в «Заявках»');
     assert_(
-      /HYPERLINK\(".*folders\//.test(sh.getRange(2, LC.photos).getFormula()),
+      /HYPERLINK\(".*folders\//.test(sh.getRange(row1, LC.photos).getFormula()),
       'Немає посилання на папку фото',
     );
-    eq_(sh.getRange(2, LC.status).getValue(), 'Нова', 'Статус');
-    eq_(sh.getRange(2, LC.utm).getValue(), 'google / cpc / kabel', 'UTM');
-    eq_(sh.getRange(2, LC.group).getValue(), 'Прийом кабелю', 'Група');
-    eq_(sh.getRange(2, LC.weight).getValue(), 300, 'Вага');
+    eq_(sh.getRange(row1, LC.status).getValue(), 'Нова', 'Статус');
+    eq_(sh.getRange(row1, LC.utm).getValue(), 'google / cpc / kabel', 'UTM');
+    eq_(sh.getRange(row1, LC.group).getValue(), 'Прийом кабелю', 'Група');
+    eq_(sh.getRange(row1, LC.weight).getValue(), 300, 'Вага');
     const msg = TG_STUB.calls.filter(function (c) {
       return c.method === 'sendMessage';
     })[0];
@@ -290,7 +295,12 @@ function testLead_() {
     const r2 = handleLead_(lead_());
     eq_(r2.ok, true, 'Без фото');
     created.push(r2.id);
-    eq_(sh.getRange(2, LC.photos).getFormula(), '', 'Без фото — колонка «Фото» порожня');
+    syncInbox_({ force: true });
+    eq_(
+      sh.getRange(findRowsById_(sh, r2.id)[0], LC.photos).getFormula(),
+      '',
+      'Без фото — колонка «Фото» порожня',
+    );
     assert_(
       !TG_STUB.calls.some(function (c) {
         return c.method === 'sendMediaGroup' || c.method === 'sendPhoto';
@@ -351,7 +361,10 @@ function testLead_() {
     const r7 = handleLead_(lead_({ product: 'Кабелерізка КР-1', group: 'pryiom-kabeliu' }));
     assert_(/^EQ-\d{4}-\d{4}$/.test(r7.id), 'Обладнання: номер ' + r7.id);
     created.push(r7.id);
-    eq_(sheet_(SH.EQUIP).getRange(2, EC.model).getValue(), 'Кабелерізка КР-1', 'Модель');
+    syncInbox_({ force: true });
+    const eq = locateLead_(r7.id);
+    assert_(eq && eq.sh.getName() === SH.EQUIP, 'Обладнання: не на аркуші «Обладнання»');
+    eq_(eq.sh.getRange(eq.row, EC.model).getValue(), 'Кабелерізка КР-1', 'Модель');
 
     // 8) Журнал не містить повних телефонів
     const logSh = sheet_(SH.LOG);
