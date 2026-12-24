@@ -1649,3 +1649,20 @@ test('токен бота не потрапляє в «Журнал»: поми�
   e.gs.log_('ERROR', 'x', 'адреса https://api.telegram.org/bot' + TOKEN + '/getUpdates');
   assert.doesNotMatch(logText(e), /AAFake/);
 });
+
+test('«Інструкція»: розділи про заявки й прайс; підказки на заголовках «Заявок» і «Прайсу»', () => {
+  const e = env();
+  const text = e.sheets
+    .get('Інструкція')
+    .getDataRange()
+    .getValues()
+    .map((r) => r.join(' '))
+    .join('\n');
+  for (const s of ['1. Заявки', '2. Обладнання', '3. Прайс', 'Оновити заявки зараз', 'НЕ ЗАПИСАНО'])
+    assert.ok(text.includes(s), s);
+  assert.doesNotMatch(text, /TG_TOKEN|FORM_KEY|SMOKE_KEY/, 'без назв секретів');
+  assert.match(e.sheets.get('Заявки').getRange(1, 14).getNote(), /Етап роботи/);
+  assert.match(e.sheets.get('Прайс').getRange(2, 12).getNote(), /не змінюйте/);
+  e.gs.setup();
+  assert.equal(e.sheets.get('Інструкція').getLastRow(), text.split('\n').length, 'перезапис без дублювання');
+});

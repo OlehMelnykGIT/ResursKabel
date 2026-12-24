@@ -8,6 +8,16 @@
 
 const PROT_PREFIX = 'RK:';
 
+// Оформлення всіх таблиць (лише літерали: setup.gs завантажується раніше за util.gs).
+const THEME = {
+  font: 'Roboto',
+  head: '#1f3b57', // заголовок таблиці
+  headText: '#ffffff',
+  band: '#f3f6fa', // кожен другий рядок
+  service: '#eef1f4', // службові колонки (заповнює скрипт)
+  accent: '#e8f0fe', // плашки на «Інструкції»
+};
+
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Ресурс Кабель')
@@ -78,6 +88,9 @@ function setup() {
       step('Вхідні', function () {
         setupInbox_(ss);
       });
+      step('Інструкція', function () {
+        setupHelp_(ss);
+      });
       step('Прайс', function () {
         setupPrices_(ss);
       });
@@ -142,14 +155,68 @@ function ensureHeaders_(sh, cols, headerRow) {
 
 function styleHeader_(sh, headerRow, n) {
   sh.getRange(headerRow, 1, 1, n)
+    .setFontFamily(THEME.font)
+    .setFontSize(10)
     .setFontWeight('bold')
-    .setFontColor('#ffffff')
-    .setBackground('#1f4e78')
+    .setFontColor(THEME.headText)
+    .setBackground(THEME.head)
     .setWrap(true)
     .setVerticalAlignment('middle')
     .setHorizontalAlignment('center');
-  sh.setRowHeight(headerRow, 42);
+  sh.setRowHeight(headerRow, 44);
   sh.setFrozenRows(headerRow);
+}
+
+/** Підказки до заголовків (видно, якщо навести курсор). opts.hints у applyTable_ — для інших таблиць. */
+function leadHints_() {
+  return {
+    id: 'Номер заявки: RK-рік-номер (обладнання — EQ-…). Ставить скрипт.',
+    created: 'Коли заявка надійшла. Ставить скрипт.',
+    source: 'Звідки клієнт: форма сайту, дзвінок, месенджер… Для ручних заявок — оберіть зі списку.',
+    utm: 'Рекламна мітка з посилання: джерело / канал / кампанія. Ставить скрипт.',
+    type: 'Фізособа чи компанія.',
+    name: "Ім'я клієнта.",
+    phone: 'Телефон у форматі +380XXXXXXXXX.',
+    company: 'Назва компанії (якщо клієнт — компанія).',
+    city: 'Місто або адреса, звідки забрати.',
+    group: 'Що клієнт здає — група послуг зі списку («Довідники»).',
+    weight: 'Вага зі слів клієнта, кг.',
+    pickup: 'Клієнт просить вивіз.',
+    photos: 'Посилання «📁 N фото» на папку з фото на Google Диску (доступна лише вам). Ставить скрипт.',
+    status: 'Етап роботи із заявкою. «Відмова» — обов’язково з причиною.',
+    manager: 'Хто веде заявку. Ставить кнопка «Беру» в Telegram або оберіть вручну.',
+    taken: 'Коли взяли в роботу. Ставиться саме при «Беру» або першій зміні статусу.',
+    respMin: 'Хвилин від заявки до «Взято в роботу». Рахує формула — не вводьте нічого.',
+    offer: 'Ціна, яку запропонували клієнту, грн/кг.',
+    factWeight: 'Вага після зважування, кг.',
+    amount: 'Скільки сплачено клієнту. Заповніть при статусі «Оплачено».',
+    reason: 'Чому відмова — обов’язково при статусі «Відмова».',
+    nextContact: 'Коли зв’язатися знову.',
+    comment: 'Коментар клієнта з сайту й нотатки менеджера.',
+    page: 'Сторінка сайту, мова й сайт, з якого прийшов клієнт. Ставить скрипт.',
+    modified: 'Остання зміна рядка. Ставить скрипт.',
+    paidAt: 'Коли статус став «Оплачено». Ставить скрипт.',
+    model: 'Модель обладнання, якою цікавиться клієнт.',
+    kpSum: 'Сума комерційної пропозиції.',
+    kpDate: 'Коли надіслали комерційну пропозицію.',
+  };
+}
+function priceHints_() {
+  return {
+    price: 'Одна ціна за кг. Для діапазону заповніть «Від» і «До» замість неї.',
+    from: 'Ціна «від», грн/кг.',
+    to: 'Ціна «до», грн/кг. Має бути не менша за «Від».',
+    nameUk: 'Назва позиції на українській версії сайту.',
+    group: 'Група послуг (розділ сайту) — зі списку.',
+    show: 'Зніміть прапорець, щоб сховати позицію з сайту, не видаляючи рядок.',
+    home: 'Показувати на головній сторінці.',
+    noteUk: 'Короткий текст біля ціни або замість неї (напр. «Договірна»).',
+    nameRu: 'Назва на російській версії сайту.',
+    noteRu: 'Примітка на російській версії сайту.',
+    sort: 'Порядок у групі: менше число — вище.',
+    id: 'Службовий ID позиції. Ставить скрипт — не змінюйте й не копіюйте.',
+    card: 'Показувати цю ціну на картці послуги.',
+  };
 }
 
 /** Видаляє наші захисти (описані префіксом RK:) на аркуші. */
@@ -180,6 +247,13 @@ function applyTable_(sh, cols, headerRow, opts) {
   const first = headerRow + 1;
   const rows = sh.getMaxRows() - headerRow;
   styleHeader_(sh, headerRow, n);
+  sh.getRange(first, 1, rows, n).setFontFamily(THEME.font);
+  const hints = opts.hints || leadHints_();
+  sh.getRange(headerRow, 1, 1, n).setNotes([
+    cols.map(function (c) {
+      return hints[c.k] || '';
+    }),
+  ]);
   clearOwnProtections_(sh);
   protectWarn_(sh.getRange(headerRow, 1, 1, n), 'заголовки');
 
@@ -189,7 +263,7 @@ function applyTable_(sh, cols, headerRow, opts) {
     const r = sh.getRange(first, col, rows, 1);
     if (c.f) r.setNumberFormat(c.f);
     if (c.p) {
-      r.setBackground('#eeeeee');
+      r.setBackground(THEME.service);
       // Захист — від рядка заголовка, щоб покривав і рядки, вставлені вручну одразу під ним.
       protectWarn_(
         sh.getRange(headerRow, col, rows + 1, 1),
@@ -239,11 +313,13 @@ function applyTable_(sh, cols, headerRow, opts) {
   sh.getBandings().forEach(function (b) {
     b.remove();
   });
-  sh.getRange(headerRow, 1, rows + 1, n).applyRowBanding(
-    SpreadsheetApp.BandingTheme.LIGHT_GREY,
-    false,
-    false,
-  );
+  // Заголовок — частина чергування (setHeaderRowColor): інакше колір чергування перекриває фон заголовка,
+  // і білий текст на білому стає невидимим (так «зникли» назви колонок, 24.12.2026).
+  sh.getRange(headerRow, 1, rows + 1, n)
+    .applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false)
+    .setHeaderRowColor(THEME.head)
+    .setFirstRowColor('#ffffff')
+    .setSecondRowColor(THEME.band);
   sh.getRange(first, 1, rows, n).setVerticalAlignment('middle');
 
   // Автофільтр.
@@ -732,12 +808,18 @@ function setupPrices_(ss) {
   const sh = ensureSheet_(ss, SH.PRICES);
   const n = PRICE_COLS.length;
   ensureHeaders_(sh, PRICE_COLS, PRICE_HEADER_ROW);
-  applyTable_(sh, PRICE_COLS, PRICE_HEADER_ROW, { minRows: 300 });
+  applyTable_(sh, PRICE_COLS, PRICE_HEADER_ROW, { minRows: 300, hints: priceHints_() });
   const title = sh.getRange(1, 1, 1, 6);
   // Без об'єднання: об'єднана A1:F1 не дає закріпити колонку «Ціна» (setFrozenColumns). Текст і так видно.
   title.breakApart();
   if (!String(sh.getRange('A1').getValue()).trim()) sh.getRange('A1').setValue('Ціни оновлено: —');
-  title.setFontWeight('bold').setFontSize(12).setBackground('#d9ead3').setVerticalAlignment('middle');
+  title
+    .setFontFamily(THEME.font)
+    .setFontWeight('bold')
+    .setFontSize(12)
+    .setFontColor('#274e13')
+    .setBackground('#e6f4ea')
+    .setVerticalAlignment('middle');
   sh.setRowHeight(1, 34);
   protectWarn_(sh.getRange('A1:F1'), '«Ціни оновлено» ставить скрипт');
 
@@ -905,7 +987,7 @@ function removeEmptyDefaultSheet_(ss) {
 }
 
 function orderSheets_(ss) {
-  [SH.LEADS, SH.EQUIP, SH.PRICES, SH.DASH, SH.PRICE_HISTORY, SH.DICT, SH.SETTINGS, SH.LOG].forEach(
+  [SH.HELP, SH.LEADS, SH.EQUIP, SH.PRICES, SH.DASH, SH.PRICE_HISTORY, SH.DICT, SH.SETTINGS, SH.LOG].forEach(
     function (name, i) {
       const sh = ss.getSheetByName(name);
       if (sh) {

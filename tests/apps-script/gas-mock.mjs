@@ -15,6 +15,7 @@ export const GS_FILES = [
   'telegram.gs',
   'api.gs',
   'dashboard.gs',
+  'help.gs',
   'inbox.gs',
   'tests.gs',
 ];
@@ -154,6 +155,7 @@ for (const m of [
   'insertChart',
   'removeChart',
   'showSheet',
+  'setHiddenGridlines',
 ]) {
   Sheet.prototype[m] = function () {
     return this;
@@ -203,6 +205,10 @@ function makeRange(sh, row, col, rows, cols) {
     ),
     getNote: () => sh.cell(row, col)?.note ?? '',
     setNote: (n) => ((sh.cell(row, col, true).note = n), p),
+    setNotes: (ns) => (
+      ns.forEach((rv, i) => rv.forEach((n, j) => (sh.cell(row + i, col + j, true).note = n))),
+      p
+    ),
     clearNote: () => ((sh.cell(row, col, true).note = ''), p),
     insertCheckboxes: () => p,
     getRow: () => row,
