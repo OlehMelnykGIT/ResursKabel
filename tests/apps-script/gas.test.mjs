@@ -1194,6 +1194,13 @@ const inboxRows = (e, { noDrain = false } = {}) => (
     .slice(1)
     .map((r) => ({ id: r[1], kind: r[2], data: r[3], state: r[6], row: r[8], error: r[9] }))
 );
+/** «Помилки» у «Вхідних» — так, ніби з останньої спроби минуло 11 хв (повтор — не раніше ніж через 10). */
+const ageErrors = (e) => {
+  const sh = e.sheets.get('Вхідні');
+  for (let r = 2; r <= sh.getLastRow(); r++)
+    if (sh.getRange(r, 7).getValue() === 'помилка')
+      sh.getRange(r, 8).setValue(new Date(Date.now() - 11 * 60000));
+};
 const many = (n, over = {}) =>
   Array.from({ length: n }, (_, i) =>
     lead({ phone: '06733300' + String(i).padStart(2, '0'), submissionId: 'many-' + i + '-abcdef', ...over }),
@@ -1456,6 +1463,8 @@ test('збій посеред перенесення → наступний за
   assert.equal(inboxRows(e2)[0].state, 'помилка');
   assert.match(inboxRows(e2)[0].error, /timeout після запису/);
   e2.ctx.writeLeadBatch_ = write;
+  assert.equal(sync(e2).already, 0, 'повтор «помилки» — не раніше ніж через 10 хв');
+  ageErrors(e2);
   assert.equal(sync(e2).already, 1);
   assert.equal(idsIn(e2, 'Заявки').length, 1);
   assert.equal(inboxRows(e2)[0].state, 'перенесено');
@@ -1479,14 +1488,18 @@ test('постійна помилка: 3 спроби, далі не перен�
   assert.equal(r.state, 'помилка');
   assert.match(r.error, /^спроба 1\/3: після запису .* інший номер: «RK-чужий»/);
   assert.equal(alerts().length, 0, 'після першої спроби ще не сповіщаємо');
+  ageErrors(e);
   sync(e);
+  ageErrors(e);
   sync(e);
   r = inboxRows(e)[0];
   assert.match(r.error, /^спроба 3\/3: .*більше не переношу/);
   assert.equal(writes, 3);
   assert.equal(alerts().length, 1, 'спроби вичерпано — одне повідомлення');
   assert.match(logText(e), /ERROR Вхідні: заявка не в «Заявках»/);
+  ageErrors(e);
   sync(e);
+  ageErrors(e);
   sync(e);
   assert.equal(writes, 3, 'після 3 спроб автоматично не переносить');
   assert.equal(alerts().length, 1, 'і не шле вдруге');
@@ -1914,8 +1927,14 @@ test('знімок прайсу — у прихованому «Службово
   assert.deepEqual(JSON.parse(JSON.stringify(e.gs.storeGet_('PRICE_SNAPSHOT', null))), big);
 });
 
-test('purgeTestLeads: план нічого не змінює; apply видаляє лише тестові («Заявки», «Вхідні») і папки фото', () => {
+test('purgeTestLeads: план запам’ятовує номери; apply — лише вони; без плану нічого; виключення; «видаліть» окремо', () => {
   const e = env();
+  const noSnap = () =>
+    JSON.stringify(
+      [...e.sheets.values()]
+        .filter((sh) => !['Журнал', 'Службове'].includes(sh.getName()))
+        .map((sh) => sh.getDataRange().getValues()),
+    );
   const real = post(e, lead({ name: 'Тестовий Іван', phone: '0671110001' })).id;
   const real2 = post(e, lead({ name: 'Марія', phone: '0671110002', comment: 'тестування кабелю' })).id;
   const smoke = post(
@@ -1924,34 +1943,83 @@ test('purgeTestLeads: план нічого не змінює; apply видал�
   ).id;
   const t1 = post(e, lead({ name: 'ТЕСТ один номер', phone: '0671110004' })).id;
   const t2 = post(e, lead({ phone: '0671110005', utm: { source: 'livetest', medium: 'claude' } })).id;
-  const t3 = post(e, lead({ phone: '0671110006', comment: 'перевірка, видаліть' })).id;
-  const snapshot = JSON.stringify(
-    [...e.sheets.values()]
-      .filter((sh) => sh.getName() !== 'Журнал')
-      .map((sh) => sh.getDataRange().getValues()),
-  );
+  const weak = post(e, lead({ phone: '0671110006', comment: 'видаліть мій попередній номер' })).id;
+  const excl = post(e, lead({ name: 'Test Ltd', phone: '0671110007' })).id;
+
+  // Без плану — нічого
+  const before = noSnap();
+  assert.equal(e.gs.purgeTestLeadsApply().noPlan, true);
+  assert.equal(noSnap(), before);
+  assert.match(logText(e), /Немає плану — нічого не видалено/);
+
+  // План: виключений номер і «видаліть» — окремо
+  e.propStore.set('PURGE_EXCLUDE', excl);
   const plan = e.gs.purgeTestLeads();
-  assert.equal(plan.apply, false);
-  assert.deepEqual([...plan.changes[0].ids].sort(), [smoke, t1, t2, t3].sort());
-  assert.equal(plan.changes[2].rows.length, 4, '«Вхідні» теж');
-  assert.equal(
-    JSON.stringify(
-      [...e.sheets.values()]
-        .filter((sh) => sh.getName() !== 'Журнал')
-        .map((sh) => sh.getDataRange().getValues()),
-    ),
-    snapshot,
-    'план — без змін',
-  );
-  const folders = [...e.folders.values()].filter((f) => f.name === smoke);
-  assert.equal(folders.length, 1);
+  assert.deepEqual([...plan.changes[0].ids].sort(), [smoke, t1, t2].sort());
+  assert.deepEqual([...plan.weak], [weak]);
+  assert.ok(plan.skipped.some((x) => x.startsWith(excl + ' — виключено')));
+  assert.equal(plan.changes[2].rows.length, 3, '«Вхідні» — ті самі номери');
+  assert.equal(noSnap(), before, 'план — без змін');
+  assert.match(logText(e), /Лише «видаліть» у коментарі — НЕ видаляються/);
+
+  // Після плану з'явилась нова тестова заявка — apply її не чіпає; заявка з плану перестала бути тестовою — теж
+  const late = post(e, lead({ name: 'ТЕСТ пізній', phone: '0671110008' })).id;
+  const sh = e.sheets.get('Заявки');
+  sh.getRange(e.gs.locateLead_(t2).row, 4).setValue('google / cpc / kabel'); // UTM виправили
+  const folder = [...e.folders.values()].find((f) => f.name === smoke);
+  const done = e.gs.purgeTestLeadsApply();
+  assert.deepEqual([...done.changes[0].ids].sort(), [smoke, t1].sort());
+  assert.ok(done.skipped.some((x) => x.startsWith(late + ' — немає в останньому плані')));
+  assert.deepEqual(idsIn(e, 'Заявки').sort(), [real, real2, t2, weak, excl, late].sort());
+  assert.ok(!inboxRows(e, { noDrain: true }).some((r) => r.id === smoke || r.id === t1));
+  assert.equal(folder.trashed, true, 'папка фото SMOKE — у кошику');
+  // План скинуто: повторний apply без нового плану нічого не робить
+  assert.equal(e.gs.purgeTestLeadsApply().noPlan, true);
+  // includeWeak — «видаліть» теж
+  e.gs.purgeTestLeads({ includeWeak: true });
   e.gs.purgeTestLeadsApply();
-  assert.deepEqual(idsIn(e, 'Заявки'), [real, real2]);
-  assert.deepEqual(
-    inboxRows(e, { noDrain: true }).map((r) => r.id),
-    [real, real2],
-  );
-  assert.equal(folders[0].trashed, true, 'папка фото SMOKE — у кошику');
-  assert.match(logText(e), /purgeTestLeads \(видалено\)/);
-  assert.equal(e.gs.purgeTestLeads().changes[0].rows.length, 0, 'повторний план порожній');
+  assert.ok(!idsIn(e, 'Заявки').includes(weak));
+  assert.ok(idsIn(e, 'Заявки').includes(excl), 'виключений лишився');
+});
+
+test('tickReport_: WARN «повільно» в «Журнал» — не частіше разу на годину для кожного тригера', () => {
+  const e = env();
+  const slow = (name) => e.gs.tickReport_(name, Date.now() - 6000, { x: 6000 }, '');
+  slow('minuteTick');
+  slow('minuteTick');
+  slow('tick');
+  slow('tick');
+  const warns = (n) => (logText(e).match(new RegExp('WARN ' + n + ' повільно', 'g')) || []).length;
+  assert.equal(warns('minuteTick'), 1);
+  assert.equal(warns('tick'), 1);
+  e.cache.delete('slow_minuteTick'); // минула година
+  slow('minuteTick');
+  assert.equal(warns('minuteTick'), 2);
+});
+
+test('«помилка» повторюється не раніше ніж через 10 хв; до того аркуш не читається щохвилини', () => {
+  const e = env();
+  postRaw(e, lead());
+  const write = e.ctx.writeLeadBatch_;
+  let writes = 0;
+  e.ctx.writeLeadBatch_ = () => {
+    writes++;
+    throw new Error('Service timed out');
+  };
+  sync(e);
+  assert.equal(writes, 1);
+  assert.equal(inboxRows(e, { noDrain: true })[0].state, 'помилка');
+  assert.ok(!e.cache.get('inbox_dirty'), '«помилка» не ставить позначку «читати щохвилини»');
+  let reads = 0;
+  const get = e.ss.getSheetByName;
+  e.ss.getSheetByName = (n) => (reads++, get(n));
+  for (let i = 0; i < 3; i++) e.gs.syncInbox_(); // три «хвилини» тригера
+  assert.equal(reads, 0, 'аркуш не відкривався');
+  assert.equal(writes, 1, 'і повтору не було');
+  e.ss.getSheetByName = get;
+  ageErrors(e);
+  e.cache.set('inbox_retry_at', String(Date.now() - 1)); // настав час повтору
+  e.ctx.writeLeadBatch_ = write;
+  assert.equal(e.gs.syncInbox_().moved, 1);
+  assert.equal(inboxRows(e, { noDrain: true })[0].state, 'перенесено');
 });

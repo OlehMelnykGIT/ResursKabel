@@ -15,6 +15,7 @@ const INBOX_BATCH = 50; // заявок за один запуск
 const INBOX_STUCK_MIN = 5; // «нова» довше — сповіщення
 const INBOX_KEEP_DAYS = 30; // перенесені рядки старші — видаляються (dailyMaintenance)
 const INBOX_TRIES = 3; // спроб перенести заявку з «помилкою»; далі — лише вручну з меню
+const INBOX_RETRY_MIN = 10; // повтор «помилки» — не раніше ніж через стільки хвилин
 const STASH_PREFIX = 'IN_'; // ключі Script Properties із заявками, що ще не у «Вхідних»
 const MS_PREFIX = 'MS_'; // рядок «Нова заявка» з часом кроків — для «Журналу»
 const QUEUE_WARN_N = 50; // ключів IN_ — попередження
@@ -298,7 +299,10 @@ function syncInbox_(opts) {
   if (q.inbox > QUEUE_WARN_N) queueAlert_('У черзі ' + q.inbox + ' заявок (понад ' + QUEUE_WARN_N + ')');
   // Порожній запуск — лише getKeys() і кеш, без таблиці. Повне читання «Вхідних» — раз на годину
   // (застряглі «нова»/«помилка» між тим тримають позначку inbox_dirty).
-  if (!opts.force && !q.inbox && !q.ms && !cache.get('inbox_dirty') && cache.get('inbox_seen'))
+  // «помилка» чекає свого повтору (не раніше ніж через 10 хв) — до того аркуш не читаємо
+  const retryAt = Number(cache.get('inbox_retry_at') || 0);
+  const retryDue = retryAt > 0 && Date.now() >= retryAt;
+  if (!opts.force && !q.inbox && !q.ms && !retryDue && !cache.get('inbox_dirty') && cache.get('inbox_seen'))
     return { skipped: true, ms: { черга: Date.now() - t0 } };
   const res = withLock_(
     function () {
@@ -370,10 +374,11 @@ function syncInboxLocked_(opts) {
     return [r[IC.state - 1], r[IC.movedAt - 1], r[IC.row - 1], r[IC.error - 1]];
   });
   const touched = [];
+  // «Перенесено» (H): для «перенесено» — коли перенесено, для «помилка» — час останньої спроби (від нього — 10 хв до повтору)
   const mark = function (i, state, row, error) {
     st[i] = [
       state,
-      state === INBOX_DONE ? new Date() : '',
+      state === INBOX_DONE || state === INBOX_ERR ? new Date(Date.now()) : '',
       row || '',
       error ? String(error).slice(0, 500) : '',
     ];
@@ -404,7 +409,11 @@ function syncInboxLocked_(opts) {
   vals.forEach(function (r, i) {
     const s = String(r[IC.state - 1]);
     if (s !== INBOX_NEW && s !== INBOX_ERR) return;
-    if (s === INBOX_ERR && !opts.retryAll && inboxTries_(r[IC.error - 1]) >= INBOX_TRIES) return;
+    if (s === INBOX_ERR && !opts.retryAll) {
+      if (inboxTries_(r[IC.error - 1]) >= INBOX_TRIES) return;
+      const at = r[IC.movedAt - 1];
+      if (at instanceof Date && Date.now() - at.getTime() < INBOX_RETRY_MIN * 60000) return; // ще рано
+    }
     // Той самий номер ще раз (повторний appendRow після помилки, яка насправді записала рядок) — не переносимо
     const id = String(r[IC.id - 1]);
     if (id && firstOf[id] !== undefined) return dups.push({ i: i, first: firstOf[id] });
@@ -524,12 +533,22 @@ function syncInboxLocked_(opts) {
   if (out.stuck.length) setJsonProp_('INBOX_ALERTED', alerted.slice(-300));
   // Лишилась робота (понад 50, «нова», «помилка» з невичерпаними спробами) — наступний запуск читає аркуш,
   // не чекаючи години.
-  const more =
+  if (
     out.left ||
     st.some(function (x) {
-      return x[0] === INBOX_NEW || (x[0] === INBOX_ERR && inboxTries_(x[3]) < INBOX_TRIES);
-    });
-  if (more) cache.put('inbox_dirty', '1', 600);
+      return x[0] === INBOX_NEW;
+    })
+  )
+    cache.put('inbox_dirty', '1', 600);
+  // Найближчий повтор «помилки» з невичерпаними спробами — тоді й перечитаємо аркуш, не щохвилини.
+  let next = 0;
+  st.forEach(function (x) {
+    if (x[0] !== INBOX_ERR || inboxTries_(x[3]) >= INBOX_TRIES) return;
+    const due = (x[1] instanceof Date ? x[1].getTime() : Date.now()) + INBOX_RETRY_MIN * 60000;
+    if (!next || due < next) next = due;
+  });
+  if (next) cache.put('inbox_retry_at', String(next), 21600);
+  else cache.remove('inbox_retry_at');
   lap('завислі');
   if (out.moved || out.errors.length)
     console.log('syncInbox: перенесено ' + out.moved + ', помилок ' + out.errors.length);

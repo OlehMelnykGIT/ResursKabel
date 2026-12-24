@@ -496,8 +496,9 @@ function fixDuplicateIds(opts) {
 }
 
 /**
- * Чи тестова заявка: причина (для плану) або ''. Обережно, щоб не зачепити справжні:
- * «Тестовий Іван» — не тест, «ТЕСТ один номер» — тест.
+ * Чи тестова заявка: { why, weak } або null. Обережно, щоб не зачепити справжні: «Тестовий Іван» — не тест,
+ * «ТЕСТ один номер» — тест. weak — збіг лише за словом «видаліть» у коментарі: таке пише й справжній клієнт
+ * («видаліть мій попередній номер»), тож у плані окремо й типово не видаляється.
  */
 function testLeadReason_(o) {
   const name = String(o.name || '').trim(),
@@ -506,32 +507,68 @@ function testLeadReason_(o) {
       .split(' / ')[0]
       .trim(),
     page = String(o.page || '');
-  if (/^\[SMOKE\]/.test(comment)) return '[SMOKE] у коментарі';
-  if (/^(smoke|test|livetest)$/i.test(utm)) return 'UTM «' + utm + '»';
-  if (/^(тест|test|livetest|smoke)(?![а-яіїєґa-z])/i.test(name)) return "ім'я «" + name.slice(0, 40) + '»';
-  if (/видаліть/i.test(comment)) return '«видаліть» у коментарі';
-  if (/^\/smoke(\s|·|$)/.test(page)) return 'сторінка /smoke';
-  return '';
+  if (/^\[SMOKE\]/.test(comment)) return { why: '[SMOKE] у коментарі', weak: false };
+  if (/^(smoke|test|livetest)$/i.test(utm)) return { why: 'UTM «' + utm + '»', weak: false };
+  if (/^(тест|test|livetest|smoke)(?![а-яіїєґa-z])/i.test(name))
+    return { why: "ім'я «" + name.slice(0, 40) + '»', weak: false };
+  if (/^\/smoke(\s|·|$)/.test(page)) return { why: 'сторінка /smoke', weak: false };
+  if (/видаліть/i.test(comment)) return { why: '«видаліть» у коментарі', weak: true };
+  return null;
 }
 
-/** Для кнопки «Виконати» в редакторі: застосувати план purgeTestLeads(). */
+/** Номери, які purgeTestLeads ніколи не чіпає: Script Property PURGE_EXCLUDE (через кому) + opts.exclude. */
+function purgeExcluded_(opts) {
+  const set = {};
+  String(prop_('PURGE_EXCLUDE', ''))
+    .split(/[\s,;]+/)
+    .concat((opts && opts.exclude) || [])
+    .forEach(function (id) {
+      id = String(id || '').trim();
+      if (id) set[id] = true;
+    });
+  return set;
+}
+
+/** Для кнопки «Виконати» в редакторі: видалити те, що показав останній план purgeTestLeads(). */
 function purgeTestLeadsApply() {
   return purgeTestLeads({ apply: true });
 }
 
 /**
- * Разово, вручну з редактора: тестові заявки (SMOKE, «ТЕСТ…», UTM test/smoke/livetest, «видаліть»), створені
- * до запуску, у «Заявках», «Обладнанні» і «Вхідних».
- *   purgeTestLeads()                 — лише план у «Журнал» і лог виконання, нічого не змінює
- *   purgeTestLeads({ apply: true })  — видалити рядки (знизу вгору, під блокуванням) і папки їхніх фото (у кошик Drive)
- * Справжні заявки з такими словами в імені виявить план — перегляньте його перед apply.
+ * Разово, вручну з редактора — у два кроки:
+ *   purgeTestLeads()                    — план у «Журнал» і лог виконання; номери запам'ятовуються («Службове»)
+ *   purgeTestLeads({ apply: true })     — видаляє ЛИШЕ номери з останнього плану, які досі тестові й не виключені;
+ *                                         без плану нічого не видаляє. Рядки — знизу вгору під блокуванням,
+ *                                         папки фото — у кошик Drive. Після apply план скидається.
+ * Виключити номер: Script Property PURGE_EXCLUDE = «RK-2026-0123, RK-2026-0124» (або opts.exclude) — і новий план.
+ * Збіги лише за «видаліть» — у плані окремим списком; щоб видалити й їх: purgeTestLeads({ includeWeak: true }), потім apply.
  */
 function purgeTestLeads(opts) {
-  const apply = !!(opts && opts.apply === true);
+  opts = opts || {};
+  const apply = opts.apply === true;
+  const excluded = purgeExcluded_(opts);
+  const saved = apply ? storeGet_('PURGE_PLAN', null) : null;
+  if (apply && !(saved && saved.ids && saved.ids.length)) {
+    log_(
+      'WARN',
+      'purgeTestLeads',
+      'Немає плану — нічого не видалено. Спершу запустіть purgeTestLeads() і перегляньте план.',
+    );
+    return { apply: true, changes: [], noPlan: true };
+  }
+  // «видаліть» видаляється, лише якщо план складено з includeWeak
+  if (apply && saved.includeWeak) opts.includeWeak = true;
+  const allowed = {};
+  if (apply)
+    saved.ids.forEach(function (id) {
+      allowed[id] = true;
+    });
   const before = new Date();
   const scan = function () {
     const plan = [];
     const ids = {};
+    const weak = [];
+    const skipped = [];
     [
       [SH.LEADS, LEAD_COLS, LC],
       [SH.EQUIP, EQ_COLS, EC],
@@ -545,45 +582,40 @@ function purgeTestLeads(opts) {
       const vals = sh.getRange(2, 1, last - 1, t[1].length).getValues();
       const photos = sh.getRange(2, C.photos, last - 1, 1).getFormulas();
       vals.forEach(function (r, i) {
+        const id = String(r[0] || '');
         const created = r[C.created - 1];
-        if (created instanceof Date && created > before) return;
-        const why = testLeadReason_({
+        if (!id || (created instanceof Date && created > before)) return;
+        const m = testLeadReason_({
           name: r[C.name - 1],
           comment: r[C.comment - 1],
           utm: r[C.utm - 1],
           page: r[C.page - 1],
         });
-        if (!why) return;
-        const m = String(photos[i][0]).match(/folders\/([\w-]+)/);
+        if (!m) return;
+        if (excluded[id]) return skipped.push(id + ' — виключено (' + m.why + ')');
+        if (m.weak && !opts.includeWeak) return weak.push({ sheet: t[0], row: i + 2, id: id, why: m.why });
+        if (apply && !allowed[id]) return skipped.push(id + ' — немає в останньому плані');
+        const f = String(photos[i][0]).match(/folders\/([\w-]+)/);
         p.rows.push(i + 2);
-        p.items.push({ row: i + 2, id: String(r[0]), why: why, folder: m ? m[1] : '' });
-        if (r[0]) ids[String(r[0])] = true;
+        p.items.push({ row: i + 2, id: id, why: m.why, folder: f ? f[1] : '' });
+        ids[id] = true;
       });
     });
     const ish = ss_().getSheetByName(SH.INBOX);
     const pi = { sheet: SH.INBOX, rows: [], items: [] };
     plan.push(pi);
-    if (ish && ish.getLastRow() > 1) {
+    if (ish && ish.getLastRow() > 1)
       ish
         .getRange(2, 1, ish.getLastRow() - 1, INBOX_COLS.length)
         .getValues()
         .forEach(function (r, i) {
           const id = String(r[IC.id - 1]);
-          let why = ids[id] ? 'тестова в «Заявках»' : '';
-          if (!why)
-            try {
-              const d = leadFromInbox_(r[IC.data - 1]);
-              why = d.smoke ? 'SMOKE' : testLeadReason_(d);
-            } catch (e) {
-              /* не читається — не чіпаємо */
-            }
-          if (why) {
+          if (ids[id]) {
             pi.rows.push(i + 2);
-            pi.items.push({ row: i + 2, id: id, why: why, folder: '' });
+            pi.items.push({ row: i + 2, id: id, why: 'тестова в «Заявках»', folder: '' });
           }
         });
-    }
-    return plan;
+    return { plan: plan, ids: Object.keys(ids), weak: weak, skipped: skipped };
   };
   const del = function (sh, rows) {
     for (let i = rows.length - 1; i >= 0; i--) {
@@ -592,24 +624,27 @@ function purgeTestLeads(opts) {
       sh.deleteRows(rows[i], end - rows[i] + 1);
     }
   };
-  // З apply шукаємо вже під блокуванням: за старим планом рядки могли зсунутися.
-  const plan = apply
+  // З apply шукаємо заново під блокуванням: рядки могли зсунутися, а заявка — перестати бути тестовою.
+  const res = apply
     ? withLock_(
         function () {
           const found = scan();
-          found.forEach(function (p) {
+          found.plan.forEach(function (p) {
             if (p.rows.length) del(sheet_(p.sheet), p.rows);
           });
           // Рядки «Вхідних» зсунулись — наступне перенесення читає аркуш спочатку (повтор безпечний)
-          if (found[2].rows.length) setProp_('INBOX_FROM', 2);
+          if (found.plan[2].rows.length) setProp_('INBOX_FROM', 2);
+          storeDelete_('PURGE_PLAN');
           return found;
         },
         { timeout: 120000, flush: true },
       )
     : scan();
+  if (!apply)
+    storeSet_('PURGE_PLAN', { at: before.toISOString(), ids: res.ids, includeWeak: !!opts.includeWeak });
   let trashed = 0;
   if (apply)
-    plan.forEach(function (p) {
+    res.plan.forEach(function (p) {
       p.items.forEach(function (x) {
         if (!x.folder) return;
         try {
@@ -620,32 +655,48 @@ function purgeTestLeads(opts) {
         }
       });
     });
-  const text =
-    plan
-      .map(function (p) {
-        return (
-          '«' +
-          p.sheet +
-          '»: ' +
-          p.rows.length +
-          (p.items.length
-            ? '\n' +
-              p.items
-                .slice(0, 200)
-                .map(function (x) {
-                  return '  рядок ' + x.row + ' ' + x.id + ' — ' + x.why;
-                })
-                .join('\n') +
-              (p.items.length > 200 ? '\n  … і ще ' + (p.items.length - 200) : '')
-            : '')
-        );
-      })
-      .join('\n') + (apply ? '\nПапок фото в кошик: ' + trashed : '');
+  const list = function (items, fmt) {
+    return (
+      items.slice(0, 200).map(fmt).join('\n') +
+      (items.length > 200 ? '\n  … і ще ' + (items.length - 200) : '')
+    );
+  };
+  let text = res.plan
+    .map(function (p) {
+      return (
+        '«' +
+        p.sheet +
+        '»: ' +
+        (apply ? 'видалено ' : 'до видалення ') +
+        p.rows.length +
+        (p.items.length
+          ? '\n' +
+            list(p.items, function (x) {
+              return '  рядок ' + x.row + ' ' + x.id + ' — ' + x.why;
+            })
+          : '')
+      );
+    })
+    .join('\n');
+  if (res.weak.length)
+    text +=
+      '\nЛише «видаліть» у коментарі — НЕ видаляються (перевірте; щоб видалити — purgeTestLeads({ includeWeak: true })): ' +
+      res.weak.length +
+      '\n' +
+      list(res.weak, function (x) {
+        return '  «' + x.sheet + '», рядок ' + x.row + ' ' + x.id;
+      });
+  if (res.skipped.length)
+    text += '\nПропущено: ' + res.skipped.length + '\n  ' + res.skipped.slice(0, 200).join('\n  ');
+  if (apply) text += '\nПапок фото в кошик: ' + trashed;
+  else
+    text +=
+      '\nЩоб видалити — purgeTestLeadsApply() (лише ці номери). Виключити номер — Script Property PURGE_EXCLUDE і новий план.';
   log_('INFO', 'purgeTestLeads' + (apply ? ' (видалено)' : ' (план, нічого не змінено)'), text);
   console.log(text);
   return {
     apply: apply,
-    changes: plan.map(function (p) {
+    changes: res.plan.map(function (p) {
       return {
         sheet: p.sheet,
         rows: p.rows,
@@ -654,6 +705,10 @@ function purgeTestLeads(opts) {
         }),
       };
     }),
+    weak: res.weak.map(function (x) {
+      return x.id;
+    }),
+    skipped: res.skipped,
   };
 }
 

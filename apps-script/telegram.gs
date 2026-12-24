@@ -301,7 +301,14 @@ function tickReport_(name, t0, ms, extra) {
       .join(', ') +
     (extra ? ' · ' + extra : '');
   console.log(name + ': ' + text);
-  if (total > 5000) log_('WARN', name + ' повільно', text);
+  // У «Журнал» — не частіше разу на годину для кожного тригера (у лог виконання — завжди)
+  if (total > 5000) {
+    const cache = CacheService.getScriptCache();
+    if (!cache.get('slow_' + name)) {
+      cache.put('slow_' + name, '1', 3600);
+      log_('WARN', name + ' повільно', text);
+    }
+  }
   return { total: total, ms: ms };
 }
 
