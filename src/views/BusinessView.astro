@@ -86,7 +86,8 @@ const heroImage =
 
   <section class="on-light section bg-paper" aria-labelledby="biz-terms">
     <div class="container-site">
-      <SectionHead title={t('business.termsTitle')} id="biz-terms" />
+      <SectionHead title={t('business.termsTitle')} lead={t('business.official')} id="biz-terms" />
+      {/* {{OWNER: реквізити ТОВ і дозвільних документів}} — додати після перевірки власником */}
       <ul class="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
         {terms.map((x) => (
           <li class="card p-6">

@@ -35,14 +35,14 @@ const labels = {
 {HOURS_CONFIRMED && (
   <p
     class:list={[
-      'inline-flex items-center gap-2 text-sm font-semibold',
+      // Місце зайняте до запуску скрипта — без зсуву макета
+      'invisible flex min-h-5 items-center gap-2 text-sm font-semibold',
       theme === 'dark' ? 'text-white/85' : 'text-graphite',
       cls,
     ]}
     data-work-status
     data-schedule={JSON.stringify(schedule)}
     data-labels={JSON.stringify(labels)}
-    hidden
   >
     <span class="size-2.5 rounded-full" data-dot aria-hidden="true"></span>
     <span data-text></span>
@@ -70,7 +70,7 @@ const labels = {
       el.querySelector('[data-text]')!.textContent = text;
       const dot = el.querySelector<HTMLElement>('[data-dot]')!;
       dot.className = `size-2.5 rounded-full ${st.open ? 'bg-emerald-500' : 'bg-steel'}`;
-      el.hidden = false;
+      el.classList.remove('invisible');
     }
   }
   render();

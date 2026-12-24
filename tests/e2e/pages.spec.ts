@@ -7,7 +7,7 @@ test.describe('Головна й нові сторінки', () => {
     const hero = page.locator('[data-loc="hero"]');
     await expect(hero.getByText('Оплата одразу')).toBeVisible();
     await expect(hero.getByText('Зважування при вас')).toBeVisible();
-    await expect(hero.getByText('Власний транспорт')).toBeVisible();
+    await expect(hero.getByText('Безкоштовний вивіз від 300 кг')).toBeVisible();
     await expect(hero.locator('[data-price-id]')).toHaveCount(3);
     await expect(hero.locator('[data-prices-date]')).toContainText('Ціни оновлено');
     await expect(hero.getByRole('link', { name: 'Подзвонити' })).toHaveAttribute('href', /^tel:\+380/);

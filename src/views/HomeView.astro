@@ -69,7 +69,7 @@ function pick(name: string, fn: (s: ExSection) => boolean): ExSection {
 }
 const accept = pick('що приймаємо', (s) => s.placeholders.includes('{top-service-feed}'));
 const process = pick('процес переробки', (s) => s.items.length >= 3 && s.items.every((i) => i.num && i.img));
-const stats = pick('цифри', (s) => s.chips.filter((c) => /^\d+\+/.test(c)).length >= 3);
+const stats = pick('цифри', (s) => s.chips.filter((c) => c.includes('|')).length >= 3);
 const buying = pick(
   'купівля кабелю',
   (s) => s.paragraphs.length >= 3 && s.items.some((i) => i.list.length >= 3),

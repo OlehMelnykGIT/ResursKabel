@@ -1,5 +1,5 @@
 ---
-/** Великі цифри-факти. Значення — з контенту старого сайту. */
+/** Великі цифри-факти. Значення — підтверджені власником (content/pages.json). */
 import { splitChip } from '~/lib/extract';
 
 interface Props {
@@ -32,8 +32,8 @@ const three = stats.length === 3;
       {s.value && (
         <dd
           class:list={[
-            'font-display -order-1 font-bold tracking-tight tabular lg:text-5xl',
-            three ? 'text-2xl sm:text-4xl' : 'text-4xl',
+            'font-display -order-1 font-bold tracking-tight whitespace-nowrap tabular',
+            three ? 'text-2xl sm:text-4xl lg:text-5xl' : 'text-2xl max-[359px]:text-lg sm:text-4xl',
             dark ? 'text-white' : 'text-graphite',
           ]}
         >

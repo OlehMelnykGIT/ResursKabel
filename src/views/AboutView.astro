@@ -56,6 +56,7 @@ const title = await titleFor('page:about', lang, text.title);
     </section>
   )}
 
+  {/* {{OWNER: реквізити ТОВ і дозвільних документів}} — у секцію «Наша історія» після перевірки власником */}
   {body.map((s) => {
     tone++;
     return <ContentSection lang={lang} section={s} tone={tone % 2 ? 'paper' : 'white'} />;

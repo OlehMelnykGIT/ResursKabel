@@ -4,19 +4,18 @@
 
 /**
  * Дні роботи — ОДНЕ значення для обох мов.
- * У старому site.json була суперечність: UK «ПН – НД», RU «Понедельник – Пятница».
- * TODO: уточнити графік у власника (див. TODO.md). Поки що — значення з основної (UK) версії.
+ * Власник підтвердив 24.12.2026: щодня ПН–НД, 08:00–20:00, без вихідних.
  * Можливі значення: 'mo-su' | 'mo-fr' | 'mo-sa'
  */
 export type ScheduleDays = 'mo-su' | 'mo-fr' | 'mo-sa';
 export const SCHEDULE_DAYS = 'mo-su' as ScheduleDays;
 
 /**
- * Чи підтверджено графік. Поки false — статус «Зараз працюємо» / «Відповімо о 08:00»
- * біля кнопок зв'язку не показується (графік у старому контенті суперечливий, TODO.md).
+ * Чи підтверджено графік (підтверджено 24.12.2026). false — сховати статус «Зараз працюємо» /
+ * «Відповімо о 08:00» біля кнопок зв'язку.
  * Години — content/site.json → opening_hours.time_from / time_to, дні — SCHEDULE_DAYS.
  */
-export const HOURS_CONFIRMED = false;
+export const HOURS_CONFIRMED: boolean = true;
 
 /** Дні для Schema.org openingHoursSpecification. */
 export const SCHEDULE_SCHEMA_DAYS: Record<ScheduleDays, string[]> = {
