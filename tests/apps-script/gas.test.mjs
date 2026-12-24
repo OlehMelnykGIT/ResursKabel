@@ -1796,3 +1796,26 @@ test('перенесення черги пише «Журнал» одним з�
   assert.match(logText(e), /Нова заявка RK-\d{4}-\d{4} · Прийом кабелю · \+38067\*\*\*\d{4}/);
   assert.doesNotMatch(logText(e), /\+380673330/, 'телефони замасковано');
 });
+
+test('заповнені аркуші: перенесення черги додає рядки у «Вхідні» і «Журнал», а не падає', () => {
+  const e = env();
+  // Як у Google: рядків стільки, скільки є; запис за межею — помилка; insertRowsAfter додає
+  for (const name of ['Вхідні', 'Журнал']) {
+    const sh = e.sheets.get(name);
+    let max = sh.getLastRow();
+    sh.getMaxRows = () => max;
+    sh.insertRowsAfter = (_r, n) => (max += n);
+    const getRange = sh.getRange.bind(sh);
+    sh.getRange = (a, b, nr = 1, nc = 1) => {
+      if (typeof a === 'number' && a + nr - 1 > max)
+        throw new Error('Ці координати діапазону виходять за межі аркуша: ' + name);
+      return getRange(a, b, nr, nc);
+    };
+  }
+  many(5).forEach((b) => postRaw(e, b));
+  const out = sync(e);
+  assert.deepEqual([out.queued, out.moved], [5, 5]);
+  assert.equal(inboxRows(e).length, 5);
+  assert.equal((logText(e).match(/Нова заявка RK-/g) || []).length, 5);
+  assert.ok(e.sheets.get('Вхідні').getMaxRows() >= 6 + 100, 'запас рядків');
+});

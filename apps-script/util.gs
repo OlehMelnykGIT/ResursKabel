@@ -467,7 +467,11 @@ function logRows_(rows) {
   try {
     const sh = ss_().getSheetByName(SH.LOG);
     if (!sh) return;
-    sh.getRange(sh.getLastRow() + 1, 1, rows.length, 4).setValues(
+    const start = sh.getLastRow() + 1;
+    // setValues за межею аркуша — помилка (appendRow додавав рядки сам): спершу запас рядків
+    if (sh.getMaxRows() < start + rows.length - 1)
+      sh.insertRowsAfter(sh.getMaxRows(), start + rows.length - 1 - sh.getMaxRows() + 100);
+    sh.getRange(start, 1, rows.length, 4).setValues(
       rows.map(function (r) {
         return [r[0], r[1], r[2], String(r[3]).slice(0, 5000)];
       }),

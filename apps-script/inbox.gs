@@ -198,6 +198,8 @@ function drainStash_(sh) {
   });
   if (items.length) {
     const start = sh.getLastRow() + 1;
+    // setValues за межею аркуша — помилка (appendRow додавав рядки сам): спершу запас рядків
+    ensureMinRows_(sh, start + items.length - 1 + 100);
     sh.getRange(start, 1, items.length, INBOX_COLS.length).setValues(
       items.map(function (x) {
         const d = x.d;
