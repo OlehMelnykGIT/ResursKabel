@@ -459,31 +459,28 @@ html[data-mobile-menu] #cookie-banner {
     height: 1.125rem;
     background: var(--color-copper);
   }
-  /* Підказка — суцільна смужка впритул над закріпленою панеллю (MobileCTA: 0.5rem + 3rem + відступ знизу
-     + 1px рамка), а не «пігулка» поверх тексту: ключові ціни під нею не просвічують. */
+  /* Підказка — вертикально в правому полі сторінки (1.25rem), під крапками: тексту там немає,
+     тож вона нічого не перекриває на жодному розмірі екрана */
   html.home-snap:not([data-scrolled]) .swipe-hint {
     position: fixed;
-    inset-inline: 0;
-    bottom: calc(3.5rem + 1px + max(0.5rem, env(safe-area-inset-bottom)));
+    top: calc(50% + 4rem);
+    right: 0;
     z-index: 30;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0.25rem;
-    padding-block: 0.25rem;
-    background: var(--color-graphite);
+    width: 1.25rem;
+    writing-mode: vertical-rl;
     color: #fff;
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
+    line-height: 1.25rem;
     font-weight: 600;
+    letter-spacing: 0.04em;
     pointer-events: none;
   }
   .swipe-hint svg {
     animation: swipe-hint 1.6s ease-in-out infinite;
-  }
-  @media (min-width: 768px) {
-    html.home-snap:not([data-scrolled]) .swipe-hint {
-      bottom: 0;
-    }
   }
   /* Поки видно банер cookie, підказки немає (банер важливіший); після вибору з'явиться,
      якщо людина ще не гортала */
