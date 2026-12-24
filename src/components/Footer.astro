@@ -19,6 +19,12 @@ const nav = await getNav(lang);
 const services = nav.find((n) => n.children.length)?.children ?? [];
 const links = nav.filter((n) => !n.children.length);
 const tagline = (await getEntry('serviceCategories', 'all'))?.data.i18n[lang].h1;
+const legal = [
+  ['/terms', t('footer.terms')],
+  ['/privacy-policy', t('footer.privacy')],
+  ['/personal-data', t('footer.personalData')],
+  ['/cookies-terms', t('footer.cookies')],
+] as const;
 const year = new Date().getFullYear();
 const socials = [
   { href: site.socials.instagram, label: 'Instagram', icon: 'lucide:instagram' },
@@ -143,22 +149,16 @@ const socials = [
         © {year} {site.name}. {t('footer.rights')}
       </p>
       <ul class="flex flex-wrap gap-x-5 md:gap-y-2">
-        <li>
-          <a
-            href={localizePath('/terms', lang)}
-            class="inline-flex min-h-11 items-center hover:text-white md:min-h-0"
-          >
-            {t('footer.terms')}
-          </a>
-        </li>
-        <li>
-          <a
-            href={localizePath('/cookies-terms', lang)}
-            class="inline-flex min-h-11 items-center hover:text-white md:min-h-0"
-          >
-            {t('footer.cookies')}
-          </a>
-        </li>
+        {legal.map(([href, label]) => (
+          <li>
+            <a
+              href={localizePath(href, lang)}
+              class="inline-flex min-h-11 items-center hover:text-white md:min-h-0"
+            >
+              {label}
+            </a>
+          </li>
+        ))}
         <li>
           <button
             type="button"

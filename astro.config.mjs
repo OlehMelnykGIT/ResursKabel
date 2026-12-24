@@ -66,8 +66,8 @@ const hiddenProductPaths = products
   .filter((/** @type {{is_published: boolean}} */ p) => !p.is_published)
   .map((/** @type {{slug: string}} */ p) => `/products/${p.slug}`);
 
-/** Сторінки з is_indexed: false (terms, cookies-terms, 404) — без sitemap і з noindex. */
-const NOINDEX = ['/terms', '/cookies-terms', '/404'];
+/** Сторінки з is_indexed: false (cookies-terms, 404) — без sitemap і з noindex. */
+const NOINDEX = ['/cookies-terms', '/404'];
 
 export default defineConfig({
   site: SITE,

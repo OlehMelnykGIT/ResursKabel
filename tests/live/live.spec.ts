@@ -24,6 +24,9 @@ const PAGES = [
   '/ru/postiyni-postachalnyky',
   '/categories/recycle-cable-equipment',
   '/contacts',
+  '/terms',
+  '/privacy-policy',
+  '/ru/personal-data',
   '/ru/',
 ];
 

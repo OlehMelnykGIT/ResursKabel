@@ -439,10 +439,17 @@ const pagePath = Astro.url.pathname.replace(/(?:index)?\.html$/, '');
       </div>
       <p class:list={['mt-4 text-sm', muted]}>
         {t('form.consent')}{' '}
-        <a class="link" href={localizePath('/terms', lang)}>
+        <a class="link" href={localizePath('/personal-data', lang)}>
           {t('form.consentLink')}
+        </a>{' '}
+        {t('form.consentAccept')}{' '}
+        <a class="link" href={localizePath('/privacy-policy', lang)}>
+          {t('form.consentPrivacy')}
+        </a>{' '}
+        {t('form.consentAnd')}{' '}
+        <a class="link" href={localizePath('/terms', lang)}>
+          {t('form.consentTerms')}
         </a>
-        .
       </p>
     </fieldset>
 

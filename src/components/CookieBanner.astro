@@ -29,6 +29,10 @@ const t = useT(lang);
     <a class="link" href={localizePath('/cookies-terms', lang)}>
       {t('cookie.policy')}
     </a>
+    {' · '}
+    <a class="link" href={localizePath('/privacy-policy', lang)}>
+      {t('footer.privacy')}
+    </a>
   </p>
   <fieldset class="mt-4 grid gap-3 border-t border-white/10 pt-4" data-cookie-prefs hidden>
     <legend class="sr-only">{t('cookie.customize')}</legend>
