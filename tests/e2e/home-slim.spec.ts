@@ -29,7 +29,7 @@ test.describe('Коротка головна', () => {
   test('карти й обладнання на головній немає, один ролик, FAQ — 3 питання', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('[data-ukraine-map]')).toHaveCount(0);
-    await expect(page.locator('main a[href^="/product/"]')).toHaveCount(0);
+    await expect(page.locator('main a[href^="/products/"]')).toHaveCount(0);
     await expect(page.locator('footer a[href="/categories/recycle-cable-equipment"]').first()).toBeAttached();
     await expect(page.locator('[data-reel]')).toHaveCount(1);
     await expect(page.locator('[aria-labelledby="home-faq-title"] details')).toHaveCount(3);
