@@ -13,7 +13,8 @@
 
 const INBOX_BATCH = 50; // заявок за один запуск
 const INBOX_STUCK_MIN = 5; // «нова» довше — сповіщення
-const INBOX_KEEP_DAYS = 30; // перенесені рядки старші — видаляються (dailyMaintenance)
+const INBOX_KEEP_DAYS = 30;
+const INBOX_TRIES = 3; // спроб перенести заявку з «помилкою»; далі — лише вручну з меню // перенесені рядки старші — видаляються (dailyMaintenance)
 // Поля заявки, що зберігаються в «Дані» (JSON). Байтів фото там немає — вони на Drive.
 const INBOX_FIELDS = [
   'kind',
@@ -134,7 +135,7 @@ function syncInbox() {
 
 /** Меню «Оновити заявки зараз». */
 function syncInboxNow() {
-  const r = syncInbox_({ force: true });
+  const r = syncInbox_({ force: true, retryAll: true });
   if (r.busy) return toast_('Таблиця зайнята іншим процесом — спробуйте за хвилину', 'Вхідні');
   toast_(
     'Перенесено: ' +
@@ -144,6 +145,12 @@ function syncInboxNow() {
     'Вхідні',
   );
   return r;
+}
+
+/** Скільки спроб уже було (з «Помилка»: «спроба 2/3: …»). */
+function inboxTries_(err) {
+  const m = String(err || '').match(/^спроба (\d+)\//);
+  return m ? Number(m[1]) : 0;
 }
 
 /**
@@ -168,11 +175,12 @@ function syncInbox_(opts) {
 
 /**
  * Саме перенесення. Викликати під withLock_(…, { flush: true }).
- * Повертає { moved, already, errors: [{id, error}], stuck: [{id, text}], left } — сповіщення надсилає inboxAlerts_().
+ * opts.retryAll — повторити й заявки, для яких спроби вичерпано (меню «Оновити заявки зараз»).
+ * Повертає { moved, already, dups, errors: [{id, error}], stuck: [{id, text}], left } — сповіщення надсилає inboxAlerts_().
  */
 function syncInboxLocked_(opts) {
   opts = opts || {};
-  const out = { moved: 0, already: 0, errors: [], stuck: [], left: 0 };
+  const out = { moved: 0, already: 0, dups: 0, errors: [], stuck: [], left: 0 };
   const sh = ss_().getSheetByName(SH.INBOX);
   if (!sh) return out;
   const cache = CacheService.getScriptCache();
@@ -199,21 +207,44 @@ function syncInboxLocked_(opts) {
     ];
     touched.push(i);
   };
+  // Помилка: лічильник спроб у «Помилка» («спроба 2/3: …»); після INBOX_TRIES автоматично не повторюємо.
+  const fail = function (i, id, msg) {
+    const n = (opts.retryAll ? 0 : inboxTries_(vals[i][IC.error - 1])) + 1;
+    mark(
+      i,
+      INBOX_ERR,
+      '',
+      'спроба ' +
+        n +
+        '/' +
+        INBOX_TRIES +
+        ': ' +
+        msg +
+        (n >= INBOX_TRIES ? ' — більше не переношу; меню «Оновити заявки зараз» спробує ще раз' : ''),
+    );
+    out.errors.push({ id: id, error: msg });
+  };
 
   // Кандидати: «нова» і «помилка» (перенесення повторюване, тож повтор після помилки безпечний), найстаріші першими
   const todo = [];
+  const firstOf = {}; // номер → індекс першого рядка з ним у цьому запуску
+  const dups = [];
   vals.forEach(function (r, i) {
     const s = String(r[IC.state - 1]);
     if (s !== INBOX_NEW && s !== INBOX_ERR) return;
+    if (s === INBOX_ERR && !opts.retryAll && inboxTries_(r[IC.error - 1]) >= INBOX_TRIES) return;
+    // Той самий номер ще раз (повторний appendRow після помилки, яка насправді записала рядок) — не переносимо
+    const id = String(r[IC.id - 1]);
+    if (id && firstOf[id] !== undefined) return dups.push({ i: i, first: firstOf[id] });
     if (todo.length >= INBOX_BATCH) return out.left++;
     let lead;
     try {
       lead = leadFromInbox_(r[IC.data - 1]);
     } catch (e) {
-      mark(i, INBOX_ERR, '', 'Не вдалося прочитати «Дані»: ' + e.message);
-      out.errors.push({ id: String(r[IC.id - 1]), error: 'не вдалося прочитати «Дані»' });
+      fail(i, id, 'не вдалося прочитати «Дані»: ' + e.message);
       return;
     }
+    firstOf[id] = i;
     todo.push({ i: i, lead: lead });
   });
 
@@ -254,19 +285,34 @@ function syncInboxLocked_(opts) {
           mark(x.i, INBOX_DONE, start + k);
           out.moved++;
         } else {
-          const err =
-            'після запису в рядку ' + (start + k) + ' «' + t[1] + '» інший номер: «' + got[k][0] + '»';
-          mark(x.i, INBOX_ERR, '', err);
-          out.errors.push({ id: x.lead.id, error: err });
+          fail(
+            x.i,
+            x.lead.id,
+            'після запису в рядку ' + (start + k) + ' «' + t[1] + '» інший номер: «' + got[k][0] + '»',
+          );
         }
       });
     } catch (e) {
       batch.forEach(function (x) {
-        mark(x.i, INBOX_ERR, '', 'Запис у «' + t[1] + '»: ' + e.message);
-        out.errors.push({ id: x.lead.id, error: e.message });
+        fail(x.i, x.lead.id, 'запис у «' + t[1] + '»: ' + e.message);
       });
     }
   });
+
+  dups.forEach(function (d) {
+    mark(d.i, INBOX_DONE, st[d.first][2], 'дубль у «Вхідних» (перший — рядок ' + (from + d.first) + ')');
+    out.dups++;
+  });
+  if (dups.length)
+    log_(
+      'WARN',
+      'Вхідні: дубль',
+      dups
+        .map(function (d) {
+          return String(vals[d.i][IC.id - 1]) + ' (рядок ' + (from + d.i) + ')';
+        })
+        .join(', ') + ' — перенесено один раз',
+    );
 
   // Позначки — одним setValues на колонки стану (G–J) від першого до останнього зміненого рядка.
   if (touched.length) {
@@ -279,7 +325,7 @@ function syncInboxLocked_(opts) {
   while (k < st.length && st[k][0] === INBOX_DONE) k++;
   if (from + k !== from || prop_('INBOX_FROM') === null) setProp_('INBOX_FROM', from + k);
 
-  // Завислі: «нова» понад 5 хв або «помилка» — одне сповіщення на заявку.
+  // Завислі: «нова» понад 5 хв або «помилка» після всіх спроб — одне сповіщення на заявку.
   const alerted = jsonProp_('INBOX_ALERTED', []);
   const now = Date.now();
   vals.forEach(function (r, i) {
@@ -288,7 +334,7 @@ function syncInboxLocked_(opts) {
     const s = st[i][0];
     const at = r[IC.received - 1] instanceof Date ? r[IC.received - 1] : null;
     let text = '';
-    if (s === INBOX_ERR) text = 'помилка перенесення: ' + st[i][3];
+    if (s === INBOX_ERR && inboxTries_(st[i][3]) >= INBOX_TRIES) text = 'помилка перенесення: ' + st[i][3];
     else if (s === INBOX_NEW && at && now - at.getTime() > INBOX_STUCK_MIN * 60000)
       text =
         'чекає з ' + fmtDate_(at, 'dd.MM HH:mm') + ' (' + Math.round((now - at.getTime()) / 60000) + ' хв)';

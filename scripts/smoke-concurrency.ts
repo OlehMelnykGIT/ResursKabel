@@ -16,8 +16,12 @@ import { env, loadEnv, withAction } from './lib/env';
 loadEnv();
 const GAS = env('PUBLIC_GAS_URL');
 const KEY = env('PUBLIC_FORM_KEY');
-if (!GAS || !KEY) {
-  console.error('✘ smoke:concurrency: потрібні PUBLIC_GAS_URL і PUBLIC_FORM_KEY');
+// Окремий секрет для тестових заявок (Script Properties SMOKE_KEY, у .env.local — без PUBLIC_, у сайт не потрапляє)
+const SMOKE_KEY = env('SMOKE_KEY');
+if (!GAS || !KEY || SMOKE_KEY.length < 16) {
+  console.error(
+    '✘ smoke:concurrency: потрібні PUBLIC_GAS_URL, PUBLIC_FORM_KEY і SMOKE_KEY (≥ 16 символів, те саме, що в Script Properties)',
+  );
   process.exit(1);
 }
 
@@ -60,6 +64,7 @@ async function send(label: string, tel: string, withPhoto = false): Promise<Sent
       action: 'lead',
       key: KEY,
       smoke: true,
+      smokeKey: SMOKE_KEY,
       lang: 'uk',
       page: '/smoke',
       utm: { source: 'smoke' },
@@ -111,6 +116,15 @@ try {
     const s = await send(`одна без фото #${i}`, phone(i));
     timing(s, 3000, 5000);
     keep(s);
+    // Неправильний SMOKE_KEY → web app ігнорує smoke і приймає заявку як справжню: зупиняємось одразу
+    if (i === 1 && s.res.ok && s.res.id) {
+      const st = await status(s.res.id);
+      if (!st.found && !st.inbox.length)
+        throw new Error(
+          `${s.res.id} прийнято як СПРАВЖНЮ заявку: SMOKE_KEY у .env.local не збігається зі Script Properties. ` +
+            'Позначте її «Спам» у таблиці вручну.',
+        );
+    }
     report.push(`одна без фото #${i}: ${sec(s.ms)}`);
   }
   // 2. З фото

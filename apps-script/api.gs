@@ -30,7 +30,7 @@ function doGet(e) {
     if (action === 'prices') return json_(getPrices_().payload);
     if (action === 'status' && e.parameter.id !== undefined) return json_(smokeLeadStatus_(e.parameter));
     if (action === 'status') return json_(statusPayload_(new Date()));
-    if (action === 'open') return openLeadPage_();
+    if (action === 'open') return openLeadPage_(e.parameter.id);
     return json_({ ok: false, error: 'action' });
   } catch (err) {
     log_('ERROR', 'GET ' + action, String((err && err.stack) || err));
@@ -185,10 +185,28 @@ function smokeLeadStatus_(p) {
   };
 }
 
-/** Сторінка-перехід до рядка. Нічого не розкриває: таблиця відкриється лише тим, хто має доступ. */
-function openLeadPage_() {
-  // Без пошуку рядка за ID: анонімний запит не повинен дізнаватись, які номери заявок існують і де вони.
-  const target = ss_().getUrl() + '#gid=' + sheet_(SH.LEADS).getSheetId();
+/**
+ * Сторінка-перехід до рядка заявки (кнопка «Відкрити в таблиці»). Таблиця відкриється лише тим, хто має доступ.
+ * Рядка ще немає (заявка у «Вхідних») — спершу переносимо «Вхідні», потім шукаємо знову.
+ * Не знайдено — відкриваємо аркуш «Заявки» без рядка. Хто знає номер, дізнається з посилання номер рядка
+ * (дані таблиці — ні: вона приватна).
+ */
+function openLeadPage_(id) {
+  id = String(id || '');
+  let sh = sheet_(String(id).indexOf('EQ-') === 0 ? SH.EQUIP : SH.LEADS);
+  let row = 0;
+  if (/^(RK|EQ)-\d{4}-\d{4,}$/.test(id)) {
+    const find = function () {
+      const rows = findRowsById_(sh, id);
+      return rows.length === 1 ? rows[0] : 0;
+    };
+    row = find();
+    if (!row) {
+      syncInbox_({ force: true });
+      row = find();
+    }
+  }
+  const target = ss_().getUrl() + '#gid=' + sh.getSheetId() + (row ? '&range=A' + row : '');
   const safe = escHtml_(target);
   return HtmlService.createHtmlOutput(
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +

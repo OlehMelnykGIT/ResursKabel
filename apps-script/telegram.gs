@@ -241,19 +241,37 @@ function retryTelegramQueue_() {
 
 // ---------- Кнопки: getUpdates щохвилини ----------
 
+/**
+ * Єдиний тригер щохвилини: перенесення «Вхідних» і кнопки Telegram. Один тригер замість двох —
+ * квота тригерів на звичайному акаунті Gmail 90 хв на добу сумарно, а кожен запуск має власні накладні витрати.
+ */
+function minuteTick() {
+  // Спершу перенести свіжі заявки: тоді «Беру» знаходить рядок одразу.
+  try {
+    syncInbox_();
+  } catch (e) {
+    log_('ERROR', 'Вхідні: перенесення', String((e && e.stack) || e));
+  }
+  try {
+    pollButtons_();
+  } catch (e) {
+    log_('ERROR', 'Telegram: кнопки', String((e && e.stack) || e));
+  }
+}
+
+/** Ручний запуск (і старі тригери до setup()) — те саме, що minuteTick. */
 function pollTelegram() {
+  minuteTick();
+}
+
+/** Читання кнопок «Беру»/«Спам» (getUpdates). */
+function pollButtons_() {
   if (!tgButtonsOn_()) return;
   // Поза робочим часом — раз на 10 хв (економія квоти тригерів, ~90 хв/добу на безкоштовному акаунті).
   const now = new Date();
   if (!isOpenAt_(now) && kyivParts_(now).min % 10 !== 0) return;
   // Без глобального блокування (воно потрібне записам заявок): від накладання запусків — позначка в кеші,
   // від повторної обробки — offset і кеш update_id у processUpdate_().
-  // Спершу перенести свіжі заявки з «Вхідних»: тоді «Беру» знаходить рядок одразу.
-  try {
-    syncInbox_();
-  } catch (e) {
-    log_('ERROR', 'Вхідні: перенесення', String((e && e.stack) || e));
-  }
   const cache = CacheService.getScriptCache();
   if (cache.get('polling')) return;
   cache.put('polling', '1', 50);

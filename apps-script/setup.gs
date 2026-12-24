@@ -101,9 +101,9 @@ function setup() {
     { timeout: 60000, flush: true },
   );
   try {
-    ensureInboxTrigger_();
+    ensureMinuteTrigger_();
   } catch (e) {
-    log_('WARN', 'setup: тригер syncInbox', String((e && e.message) || e));
+    log_('WARN', 'setup: тригер minuteTick', String((e && e.message) || e));
   }
   log_('INFO', 'setup', 'Структуру таблиці перевірено/оновлено');
   toast_('Структуру оновлено. Далі: checkConfig() і installTriggers().', 'setup()');
@@ -926,15 +926,23 @@ const TRIGGER_HANDLERS = [
   'morningSummary',
   'weeklyBackup',
   'dailyMaintenance',
-  'syncInbox',
+  'minuteTick',
+  'syncInbox', // старі назви щохвилинного тригера — видаляються
 ];
+const MINUTE_LEGACY = ['pollTelegram', 'syncInbox'];
 
-/** Тригер перенесення «Вхідних» щохвилини — створює, лише якщо його ще немає (setup() не дублює тригери). */
-function ensureInboxTrigger_() {
-  const has = ScriptApp.getProjectTriggers().some(function (t) {
-    return t.getHandlerFunction() === 'syncInbox';
+/**
+ * Один тригер щохвилини (minuteTick: «Вхідні» + кнопки Telegram). Створює, лише якщо його немає;
+ * старі щохвилинні pollTelegram / syncInbox прибирає — щоб не рахувати квоту двічі.
+ */
+function ensureMinuteTrigger_() {
+  let has = false;
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    const h = t.getHandlerFunction();
+    if (h === 'minuteTick') has = true;
+    else if (MINUTE_LEGACY.indexOf(h) >= 0) ScriptApp.deleteTrigger(t);
   });
-  if (!has) ScriptApp.newTrigger('syncInbox').timeBased().everyMinutes(1).create();
+  if (!has) ScriptApp.newTrigger('minuteTick').timeBased().everyMinutes(1).create();
   return !has;
 }
 
@@ -945,8 +953,7 @@ function installTriggers() {
   });
   ScriptApp.newTrigger('onEditInstalled').forSpreadsheet(ss).onEdit().create();
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(5).create();
-  ScriptApp.newTrigger('syncInbox').timeBased().everyMinutes(1).create();
-  if (tgButtonsOn_()) ScriptApp.newTrigger('pollTelegram').timeBased().everyMinutes(1).create();
+  ScriptApp.newTrigger('minuteTick').timeBased().everyMinutes(1).create();
   ScriptApp.newTrigger('morningSummary')
     .timeBased()
     .atHour(8)
@@ -963,9 +970,8 @@ function installTriggers() {
   ScriptApp.newTrigger('dailyMaintenance').timeBased().atHour(4).everyDays(1).inTimezone(TZ).create();
   const msg =
     'Тригери встановлено' +
-    (tgButtonsOn_()
-      ? ' (з опитуванням кнопок Telegram щохвилини)'
-      : ' (кнопки Telegram вимкнено: TG_BUTTONS≠true)');
+    ' (minuteTick щохвилини: «Вхідні»' +
+    (tgButtonsOn_() ? ' + кнопки Telegram)' : '; кнопки Telegram вимкнено: TG_BUTTONS≠true)');
   log_('INFO', 'installTriggers', msg);
   toast_(msg);
 }
@@ -1107,17 +1113,18 @@ function checkConfig() {
   const handlers = ScriptApp.getProjectTriggers().map(function (t) {
     return t.getHandlerFunction();
   });
-  ['onEditInstalled', 'tick', 'morningSummary', 'weeklyBackup', 'dailyMaintenance'].forEach(function (h) {
-    handlers.indexOf(h) >= 0
-      ? ok('Тригер ' + h)
-      : warn('Немає тригера ' + h + ' — запустіть installTriggers()');
+  ['onEditInstalled', 'tick', 'minuteTick', 'morningSummary', 'weeklyBackup', 'dailyMaintenance'].forEach(
+    function (h) {
+      handlers.indexOf(h) >= 0
+        ? ok('Тригер ' + h)
+        : warn('Немає тригера ' + h + ' — запустіть installTriggers()');
+    },
+  );
+  MINUTE_LEGACY.forEach(function (h) {
+    if (handlers.indexOf(h) >= 0)
+      warn('Старий тригер ' + h + ' (його замінив minuteTick) — запустіть installTriggers()');
   });
-  if (btn === 'true')
-    handlers.indexOf('pollTelegram') >= 0
-      ? ok('Тригер pollTelegram')
-      : warn('TG_BUTTONS=true, але тригера pollTelegram немає — запустіть installTriggers()');
-  if (btn !== 'true' && handlers.indexOf('pollTelegram') >= 0)
-    warn('TG_BUTTONS=false, але pollTelegram увімкнено — запустіть installTriggers()');
+  if (btn !== 'true') ok('Кнопки Telegram вимкнено (TG_BUTTONS≠true): minuteTick лише переносить «Вхідні»');
 
   // Адреса /exec записується сама при першому запиті до web app (у редакторі getUrl() дає /dev).
   const url = p.WEB_APP_URL || '';

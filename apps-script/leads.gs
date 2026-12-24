@@ -49,7 +49,9 @@ function handleLead_(b) {
   const photos = validatePhotos_(b.photos);
   if (!photos) return { ok: false, error: 'files' };
 
-  const smoke = b.smoke === true;
+  // Тестова заявка — лише з окремим SMOKE_KEY (Script Properties, у сайт не потрапляє). Без нього прапорець ігнорується:
+  // інакше будь-хто з публічним FORM_KEY міг би слати заявки повз загальний ліміт.
+  const smoke = isSmoke_(b);
   if (!rateCheck_(phone, smoke)) {
     log_('WARN', 'Rate limit', 'Забагато заявок з ' + maskPhone_(phone));
     return { ok: false, error: 'rate' };
@@ -152,6 +154,11 @@ function handleLead_(b) {
   const res = { ok: true, id: lead.id };
   if (sub) cache.put(sub, JSON.stringify(res), 1800);
   return res;
+}
+
+function isSmoke_(b) {
+  const k = prop_('SMOKE_KEY');
+  return b.smoke === true && !!k && k.length >= 16 && String(b.smokeKey || '') === k;
 }
 
 function verifyTurnstile_(token) {

@@ -11,8 +11,12 @@ import { env, loadEnv } from './lib/env';
 loadEnv();
 const GAS = env('PUBLIC_GAS_URL');
 const KEY = env('PUBLIC_FORM_KEY');
-if (!GAS || !KEY) {
-  console.error('✘ smoke:lead: потрібні PUBLIC_GAS_URL і PUBLIC_FORM_KEY (.env.local або змінні середовища)');
+// Окремий секрет для тестових заявок (Script Properties SMOKE_KEY, у .env.local — без PUBLIC_, у сайт не потрапляє)
+const SMOKE_KEY = env('SMOKE_KEY');
+if (!GAS || !KEY || SMOKE_KEY.length < 16) {
+  console.error(
+    '✘ smoke:lead: потрібні PUBLIC_GAS_URL, PUBLIC_FORM_KEY і SMOKE_KEY (.env.local або змінні середовища)',
+  );
   process.exit(1);
 }
 
@@ -28,6 +32,7 @@ const body = {
   key: KEY,
   hp: '',
   smoke: true,
+  smokeKey: SMOKE_KEY,
   lang: 'uk',
   page: '/smoke',
   referrer: '',

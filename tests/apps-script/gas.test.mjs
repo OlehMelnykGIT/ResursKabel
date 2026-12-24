@@ -10,6 +10,7 @@ import { makeEnv, GS_FILES, allGsFiles, parseCsv } from './gas-mock.mjs';
 const PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const KEY = 'test-form-key-123456789';
+const SMOKE_KEY = 'smoke-key-0123456789abcdef';
 const CSV = readFileSync(new URL('../../apps-script/prices-initial.csv', import.meta.url), 'utf8');
 
 /** Telegram «живий» (через UrlFetchApp), можна вимкнути. */
@@ -22,6 +23,7 @@ function env({ tgDown = false, props = {} } = {}) {
       TG_TOKEN: 'TOKEN',
       TG_CHAT_ID: '-100',
       TG_BUTTONS: 'true',
+      SMOKE_KEY,
       ...props,
     },
     fetchHandler: (url) => {
@@ -60,6 +62,7 @@ function lead(over = {}) {
     comment: 'мідь & латунь',
     photos: [],
     turnstile: '',
+    ...(over.smoke ? { smokeKey: SMOKE_KEY } : {}),
     ...over,
   };
 }
@@ -704,14 +707,10 @@ test('«Нові заявки зверху» вимкнено → заявка �
   assert.equal(row(e, 'Заявки', 3)['№'], b);
 });
 
-test("web app: запам'ятовує адресу /exec; ?action=open не шукає рядок", () => {
+test("web app: запам'ятовує адресу /exec", () => {
   const e = env();
   get(e, 'status');
   assert.equal(e.propStore.get('WEB_APP_URL'), 'https://script.google.com/macros/s/X/exec');
-  post(e, lead());
-  const html = e.gs.doGet({ parameter: { action: 'open', id: 'RK-2026-0001' } }).html;
-  assert.match(html, /#gid=\d+"/);
-  assert.doesNotMatch(html, /range=/);
 });
 
 test('smoke: true → рядок «Спам» з [SMOKE], у Telegram «🧪 SMOKE» без кнопок; повтор — той самий id', () => {
@@ -1218,7 +1217,7 @@ test('setup(): «Вхідні» прихований, заголовки A–J, 
     'Рядок у «Заявках»',
     'Помилка',
   ]);
-  assert.deepEqual(triggers, ['syncInbox']);
+  assert.deepEqual(triggers, ['minuteTick']);
   const settings = e.sheets.get('Налаштування').getDataRange().getValues().flat();
   assert.ok(!settings.includes('Нові заявки зверху'), 'параметр прибрано');
 });
@@ -1368,24 +1367,131 @@ test('збій посеред перенесення → наступний за
   assert.equal(inboxRows(e2)[0].error, '');
 });
 
-test('перевірка після запису: у рядку чужий номер → «помилка», ERROR у «Журнал», одне повідомлення', () => {
+test('постійна помилка: 3 спроби, далі не переносить; одне сповіщення; меню пробує ще раз', () => {
   const e = env();
   postRaw(e, lead());
   const write = e.ctx.writeLeadBatch_;
+  let writes = 0;
   e.ctx.writeLeadBatch_ = (sh, ...a) => {
+    writes++;
     const r = write(sh, ...a);
-    sh.getRange(r, 1).setValue('RK-чужий'); // хтось затер рядок одразу після запису
+    sh.getRange(r, 1).setValue('RK-чужий'); // хтось затирає рядок одразу після запису
     return r;
   };
-  sync(e);
-  const r = inboxRows(e)[0];
-  assert.equal(r.state, 'помилка');
-  assert.match(r.error, /інший номер: «RK-чужий»/);
-  assert.match(logText(e), /ERROR Вхідні: заявка не в «Заявках»/);
   const alerts = () => tg(e, 'sendMessage').filter((f) => /ще не в таблиці/.test(tgBody(f).text));
+  sync(e);
+  let r = inboxRows(e)[0];
+  assert.equal(r.state, 'помилка');
+  assert.match(r.error, /^спроба 1\/3: після запису .* інший номер: «RK-чужий»/);
+  assert.equal(alerts().length, 0, 'після першої спроби ще не сповіщаємо');
+  sync(e);
+  sync(e);
+  r = inboxRows(e)[0];
+  assert.match(r.error, /^спроба 3\/3: .*більше не переношу/);
+  assert.equal(writes, 3);
+  assert.equal(alerts().length, 1, 'спроби вичерпано — одне повідомлення');
+  assert.match(logText(e), /ERROR Вхідні: заявка не в «Заявках»/);
+  sync(e);
+  sync(e);
+  assert.equal(writes, 3, 'після 3 спроб автоматично не переносить');
+  assert.equal(alerts().length, 1, 'і не шле вдруге');
+  // Причину усунули — меню «Оновити заявки зараз» переносить
+  e.ctx.writeLeadBatch_ = write;
+  assert.equal(e.gs.syncInboxNow().moved, 1);
+  assert.equal(inboxRows(e)[0].state, 'перенесено');
   assert.equal(alerts().length, 1);
-  sync(e); // знову чужий номер — але повідомлення вже було
-  assert.equal(alerts().length, 1, 'одне повідомлення на заявку');
+});
+
+test('дубль у «Вхідних» (повторний appendRow після помилки, що насправді записала) → у «Заявки» один раз', () => {
+  const e = env();
+  const inbox = e.sheets.get('Вхідні');
+  const orig = inbox.appendRow.bind(inbox);
+  let first = true;
+  inbox.appendRow = (v) => {
+    orig(v); // рядок записався…
+    if (first) {
+      first = false;
+      throw new Error('Service timed out'); // …але Google повернув помилку → повтор
+    }
+  };
+  const id = postRaw(e, lead()).id;
+  inbox.appendRow = orig;
+  postRaw(e, lead({ phone: '0671112299' }));
+  assert.deepEqual(
+    inboxRows(e).map((r) => r.id),
+    [id, id, inboxRows(e)[2].id],
+  );
+  const out = sync(e);
+  assert.deepEqual([out.moved, out.dups], [2, 1]);
+  assert.deepEqual(idsIn(e, 'Заявки'), [id, inboxRows(e)[2].id]);
+  const rows = inboxRows(e);
+  assert.deepEqual(
+    rows.map((r) => [r.state, r.row]),
+    [
+      ['перенесено', 2],
+      ['перенесено', 2],
+      ['перенесено', 3],
+    ],
+  );
+  assert.match(rows[1].error, /дубль у «Вхідних» \(перший — рядок 2\)/);
+  assert.match(logText(e), /WARN Вхідні: дубль/);
+  assert.equal(sync(e).moved, 0, 'повтор нічого не додає');
+  assert.equal(idsIn(e, 'Заявки').length, 2);
+});
+
+test('smoke: true без правильного SMOKE_KEY — звичайна заявка (прапорець ігнорується, ліміт справжніх)', () => {
+  for (const props of [{}, { SMOKE_KEY: '' }]) {
+    const e = env({ props });
+    const plain = { ...lead({ smoke: true }), smokeKey: 'wrong-key-0123456789' };
+    const r = post(e, plain);
+    assert.equal(r.ok, true);
+    const l = row(e, 'Заявки', 2);
+    assert.equal(l['Статус'], 'Нова');
+    assert.doesNotMatch(String(l['Коментар']), /SMOKE/);
+    assert.doesNotMatch(tgBody(tg(e, 'sendMessage').at(-1)).text, /🧪 SMOKE/);
+    const noKey = { ...lead({ smoke: true, phone: '0671112233' }) };
+    delete noKey.smokeKey;
+    post(e, noKey);
+    assert.equal(row(e, 'Заявки', 3)['Статус'], 'Нова');
+    // і рахуються в загальному ліміті 15, а не в SMOKE
+    const more = Array.from({ length: 14 }, (_, i) =>
+      postRaw(e, { ...lead({ smoke: true, phone: '06720000' + String(i).padStart(2, '0') }), smokeKey: 'x' }),
+    );
+    assert.equal(more.filter((x) => x.error === 'rate').length, 1, JSON.stringify(props));
+  }
+});
+
+test('один тригер щохвилини: minuteTick переносить «Вхідні» і читає кнопки; setup прибирає старі', () => {
+  const triggers = ['pollTelegram', 'syncInbox', 'tick'];
+  const e = env();
+  e.ctx.ScriptApp.getProjectTriggers = () => triggers.map((h) => ({ getHandlerFunction: () => h, h }));
+  e.ctx.ScriptApp.deleteTrigger = (t) => triggers.splice(triggers.indexOf(t.h), 1);
+  e.ctx.ScriptApp.newTrigger = (h) => {
+    const b = { timeBased: () => b, everyMinutes: () => b, create: () => triggers.push(h) };
+    return b;
+  };
+  e.gs.setup();
+  assert.deepEqual(triggers.sort(), ['minuteTick', 'tick']);
+  postRaw(e, lead());
+  e.ctx.isOpenAt_ = () => true;
+  const calls = [];
+  e.ctx.tgApi_ = (m) => (calls.push(m), { ok: true, result: [] });
+  e.gs.minuteTick();
+  assert.equal(inboxRows(e)[0].state, 'перенесено');
+  assert.ok(calls.includes('getUpdates'));
+});
+
+test('?action=open&id: рядок заявки; ще у «Вхідних» — спершу переносить; невідомий номер — лише аркуш', () => {
+  const e = env();
+  const a = post(e, lead()).id;
+  const b = postRaw(e, lead({ phone: '0671112233' })).id;
+  const open = (id) => e.gs.doGet({ parameter: { action: 'open', id } }).html;
+  assert.match(open(a), /#gid=\d+&range=A2"/);
+  assert.equal(inboxRows(e)[1].state, 'нова');
+  assert.match(open(b), /#gid=\d+&range=A3"/, 'знайдено після перенесення');
+  assert.equal(inboxRows(e)[1].state, 'перенесено');
+  assert.match(open('RK-2026-9999'), /#gid=\d+"/);
+  assert.doesNotMatch(open('<b>x'), /range=|<b>/);
 });
 
 test('кнопка «Беру» на заявку, якої ще немає в «Заявках», спершу переносить і знаходить рядок', () => {
