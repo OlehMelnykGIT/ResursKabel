@@ -1,9 +1,8 @@
 /**
  * inbox.gs — прихований аркуш «Вхідні» між сайтом і «Заявками».
  *
- * Сайт (handleLead_) лише дописує сирий рядок у «Вхідні» через appendRow: Google виконує одночасні appendRow
- * без затирання, тож для запису блокування не потрібне і на відповідь сайту не впливає, що робиться в «Заявках»
- * (сортування, фільтри, редагування). syncInbox_() під блокуванням документа переносить нові рядки пакетом
+ * Сайт (handleLead_) лише дописує сирий рядок у «Вхідні» (appendRow під коротким блокуванням скрипту — див.
+ * appendInbox_), тож на відповідь сайту не впливає, що робиться в «Заявках» (сортування, фільтри, редагування). syncInbox_() під блокуванням документа переносить нові рядки пакетом
  * у кінець «Заявок» / «Обладнання» і позначає їх у «Вхідних».
  *
  * Коли переноситься: тригер syncInbox щохвилини; на початку pollTelegram; у handleCallback_ («Беру» на свіжу
@@ -113,18 +112,41 @@ function inboxRow_(lead) {
   ];
 }
 
-/** Дописує заявку у «Вхідні». Невдало — ще одна спроба через 300 мс; знову невдало — виняток. */
+/**
+ * Дописує заявку у «Вхідні» і перевіряє, що рядок на місці. Повертає номер рядка.
+ * Лише під блокуванням скрипту і з flush() до його звільнення: одночасні appendRow з різних виконань
+ * НЕ атомарні — у живому тесті 24.12 о 15:04 з 10 одночасних заявок у «Вхідних» лишилось 3 (рядки затирали одне одного).
+ * Блокування скрипту, а не документа: документ тримають перенесення й setup(), а сюди заходять лише короткі кроки.
+ * Невдало — ще одна спроба через 300 мс (без дубля, якщо перша насправді записала); знову невдало — виняток.
+ */
 function appendInbox_(lead) {
   const row = inboxRow_(lead);
   const sh = inboxSheet_();
-  try {
-    sh.appendRow(row);
-  } catch (e) {
-    console.error('appendInbox_: ' + e + ' — повтор');
-    Utilities.sleep(300);
-    sh.appendRow(row);
-  }
+  const at = withLock_(function () {
+    let err = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        if (attempt > 1) {
+          Utilities.sleep(300);
+          const was = inboxRowsById_(lead.id);
+          if (was.length) return was[0].row; // перша спроба записала, хоч і повернула помилку
+        }
+        sh.appendRow(row);
+        SpreadsheetApp.flush();
+        const last = sh.getLastRow();
+        if (String(sh.getRange(last, IC.id).getValue()) === lead.id) return last;
+        const found = inboxRowsById_(lead.id);
+        if (found.length) return found[0].row;
+        throw new Error('після appendRow рядка з ' + lead.id + ' немає');
+      } catch (e) {
+        err = e;
+        console.error('appendInbox_ (спроба ' + attempt + '): ' + e);
+      }
+    }
+    throw err;
+  }, 25000);
   CacheService.getScriptCache().put('inbox_dirty', '1', 600);
+  return at;
 }
 
 /** Заявка з «Даних» рядка «Вхідних». */
