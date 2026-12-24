@@ -30,6 +30,13 @@ export const pricesStaleAtBuild = isStale(data.updatedAt);
 export const pricesFor = (group: string): PriceItem[] =>
   visible.filter((i) => i.group === group).sort(byOrder);
 
+/** Позиції для сторінки металу: група + назва (content/metal_prices.json → tables.match). */
+export const pricesMatching = (match: { group: string; name: string }[]): PriceItem[] =>
+  match.flatMap((m) => {
+    const re = new RegExp(m.name, 'iu');
+    return pricesFor(m.group).filter((i) => re.test(i.name.uk));
+  });
+
 /** Позиції з «на_головну = так», у порядку таблиці (перші три — у першому екрані). */
 export const homePrices = (): PriceItem[] => visible.filter((i) => i.home);
 

@@ -1,0 +1,169 @@
+---
+/**
+ * Ціна на метал: /tsina-midi, /tsina-aliuminiiu, /tsina-latuni, /tsina-kabeliu (+ ru).
+ * Позиції — з того самого прайсу, що й /price (content/prices.json), тексти — content/metal_prices.json.
+ */
+import { Icon } from 'astro-icon/components';
+import Base from '~/layouts/Base.astro';
+import Hero from '~/components/Hero.astro';
+import SectionHead from '~/components/SectionHead.astro';
+import PriceTable from '~/components/PriceTable.astro';
+import PriceCalc from '~/components/PriceCalc.astro';
+import PricesUpdated from '~/components/PricesUpdated.astro';
+import MetalPriceLinks from '~/components/MetalPriceLinks.astro';
+import Steps from '~/components/Steps.astro';
+import CtaBlock from '~/components/CtaBlock.astro';
+import type { Lang } from '~/i18n/utils';
+import { localizePath, useT } from '~/i18n/utils';
+import { getHero, type MetalPrice } from '~/lib/data';
+import { formatPrice } from '~/lib/price';
+import { pricesMatching } from '~/lib/prices';
+import { breadcrumbList, offerCatalog } from '~/lib/schema';
+
+interface Props {
+  lang: Lang;
+  metal: MetalPrice;
+}
+const { lang, metal } = Astro.props;
+const t = useT(lang);
+const text = metal[lang];
+const path = `/${metal.slug}`;
+const url = localizePath(path, lang);
+const hero = await getHero(metal.hero);
+
+// Група без позицій (власник сховав їх у таблиці) просто не показується
+const tables = metal.tables
+  .map((x) => ({ name: x.name[lang], rows: pricesMatching(x.match) }))
+  .filter((x) => x.rows.length > 0);
+const rows = tables.flatMap((x) => x.rows);
+const canCalc = rows.some((r) => formatPrice(r, lang).isNumeric);
+
+const crumbs = [
+  { name: t('nav.home'), href: localizePath('/', lang) },
+  { name: t('nav.price'), href: localizePath('/price', lang) },
+  { name: text.name, href: url },
+];
+const jsonLd = [
+  breadcrumbList(crumbs.map((c) => ({ name: c.name, path: c.href }))),
+  ...(rows.length
+    ? [
+        offerCatalog(
+          text.h1,
+          url,
+          tables.map((x) => ({
+            name: x.name,
+            url,
+            items: x.rows.map((r) => {
+              const p = formatPrice(r, lang);
+              return {
+                name: r.name[lang],
+                min: p.min,
+                max: p.max,
+                text: p.unit ? `${p.value} ${p.unit}` : p.value,
+              };
+            }),
+          })),
+        ),
+      ]
+    : []),
+];
+---
+
+<Base
+  lang={lang}
+  title={text.title}
+  description={text.description}
+  path={path}
+  jsonLd={jsonLd}
+  leadMaterial={metal.group}
+>
+  <Hero
+    lang={lang}
+    title={text.h1}
+    lead={text.lead}
+    image={hero?.image}
+    imageAlt={hero?.i18n[lang]?.image_alt || text.h1}
+    crumbs={crumbs}
+    size="sm"
+  >
+    {canCalc && (
+      <a href="#calc" class="btn btn-primary btn-lg [html:not(.js)_&]:hidden">
+        <Icon name="lucide:calculator" class="size-5" aria-hidden="true" />
+        {t('metal.calcCta')}
+      </a>
+    )}
+    <a href={`${localizePath('/contacts', lang)}#lead-form`} class="btn btn-outline btn-lg" data-open-lead>
+      <Icon name="lucide:camera" class="size-5" aria-hidden="true" />
+      {t('cta.estimate')}
+    </a>
+  </Hero>
+
+  <section class="on-light section bg-paper" aria-labelledby="metal-price-title">
+    <div class="container-site grid gap-10 lg:grid-cols-[1.6fr_1fr] lg:gap-14">
+      <div class="min-w-0">
+        <SectionHead title={t('metal.priceTitle')} id="metal-price-title" />
+        <p class="mt-4 font-semibold text-graphite">
+          <PricesUpdated lang={lang} />
+        </p>
+        {tables.length ? (
+          <div class="mt-6 grid gap-6">
+            {tables.map((x) => (
+              <PriceTable lang={lang} caption={x.name} rows={x.rows} />
+            ))}
+          </div>
+        ) : (
+          <p class="mt-6 text-lg">{t('metal.noPrices')}</p>
+        )}
+        <p class="mt-4 text-steel-ink">{t('price.conditionsNote')}</p>
+        <a href={localizePath('/price', lang)} class="link mt-2 inline-flex min-h-11 items-center gap-2">
+          {t('price.fullPrice')}
+          <Icon name="lucide:arrow-right" class="size-4 shrink-0" aria-hidden="true" />
+        </a>
+      </div>
+      <div class="min-w-0">
+        <PriceCalc lang={lang} rows={rows} />
+      </div>
+    </div>
+  </section>
+
+  <section class="on-light section bg-white" aria-labelledby="metal-factors-title">
+    <div class="container-site">
+      <SectionHead title={t('metal.factorsTitle')} id="metal-factors-title" />
+      <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+        {metal.factors.map((f) => (
+          <li class="rounded-2xl border border-graphite/10 p-5">
+            <h3 class="text-lg text-graphite">{f[lang].title}</h3>
+            <p class="mt-2 text-steel-ink">{f[lang].text}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="dark section bg-graphite text-white" aria-labelledby="metal-prepare-title">
+    <div class="container-site">
+      <SectionHead title={t('metal.prepareTitle')} id="metal-prepare-title" dark />
+      <div class="mt-8">
+        <Steps lang={lang} steps={metal.prepare.map((x) => x[lang])} dark />
+      </div>
+    </div>
+  </section>
+
+  <section class="on-light bg-paper py-10 lg:py-14" aria-labelledby="metal-others-title">
+    <div class="container-site">
+      <h2 id="metal-others-title" class="text-xl text-graphite lg:text-2xl">
+        {t('metal.othersTitle')}
+      </h2>
+      <MetalPriceLinks lang={lang} exclude={metal.slug} class="mt-4" />
+    </div>
+  </section>
+
+  <CtaBlock
+    lang={lang}
+    uid="metal"
+    title={t('metal.ctaTitle')}
+    text={t('metal.ctaText')}
+    formTitle={t('metal.formTitle')}
+    material={metal.group}
+  />
+</Base>

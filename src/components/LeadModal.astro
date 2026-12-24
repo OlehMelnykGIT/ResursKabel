@@ -56,6 +56,9 @@ const t = useT(lang);
       // Вибір на головній передає частоту: data-lead-frequency="regular"
       const frequency = dialog.querySelector<HTMLSelectElement>('select[name=frequency]');
       if (frequency && trigger.dataset.leadFrequency) frequency.value = trigger.dataset.leadFrequency;
+      // Калькулятор ціни передає вагу: data-lead-weight="300 кг"
+      const weight = dialog.querySelector<HTMLInputElement>('input[name=weight]');
+      if (weight && trigger.dataset.leadWeight) weight.value = trigger.dataset.leadWeight;
       // Картка міста на карті передає місто: data-lead-city="Київ"
       const city = trigger.dataset.leadCity;
       const cityInput = dialog.querySelector<HTMLInputElement>('input[name=city]');

@@ -58,6 +58,7 @@ npm run dev      # сайт на http://localhost:4321, зміни видно о
 
 - `content/home.json` — заголовок першого екрана (`heroTitle`), «Вивіз від N кг» (`pickupFromKg`), відео лінії (`videoUrl`).
 - `content/reviews.json` — відгуки; блок на головній з'являється від 3 записів.
+- `content/metal_prices.json` — сторінки цін на метали (`/tsina-midi`, `/tsina-aliuminiiu`, `/tsina-latuni`, `/tsina-kabeliu`): тексти й правила, які позиції прайсу показувати (`tables.match`: група + початок назви). Самі ціни — з прайсу; нова позиція з такою назвою з'явиться сама.
 - `content/business.json` — список документів для компаній (сторінка «Для бізнесу»).
 
 Інші тексти теж лежать у `content/`: сторінки (`pages.json`), послуги (`services.json`), прайс (`prices.json`), обладнання (`products.json`), FAQ (`faqs.json`), контакти й графік (`site.json`). Опис сторінки для Google (description), якщо він порожній у цих файлах, береться з `content/seo_descriptions.json`. Заголовок для Google (`<title>`, 35–65 символів) — `content/seo_titles.json`, описи фото (alt) — `content/image_alts.json`.

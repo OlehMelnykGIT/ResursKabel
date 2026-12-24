@@ -27,6 +27,7 @@ import {
 import { extractSections, isCtaSection, sentenceCase } from '~/lib/extract';
 import { formatPrice } from '~/lib/price';
 import { pricesFor } from '~/lib/prices';
+import MetalPriceLinks from '~/components/MetalPriceLinks.astro';
 import PricesUpdated from '~/components/PricesUpdated.astro';
 import { breadcrumbList, offerCatalog } from '~/lib/schema';
 import { plainText } from '~/lib/sanitize';
@@ -135,6 +136,7 @@ const title = await titleFor(`service:${slug}`, lang, text.title);
                 {t('price.inFullPrice')}
                 <Icon name="lucide:arrow-right" class="size-4 shrink-0" aria-hidden="true" />
               </a>
+              <MetalPriceLinks lang={lang} group={slug} class="mt-2" />
               {s.paragraphs.slice(1).map((p) => (
                 <p class="mt-4 text-sm text-steel-ink [&_strong]:text-graphite" set:html={p} />
               ))}

@@ -17,6 +17,8 @@ interface Props {
   text?: string;
   product?: string;
   material?: string;
+  /** Заголовок самої форми (за замовчуванням «Оцінити кабель за фото») */
+  formTitle?: string;
   clientType?: 'private' | 'company';
   id?: string;
   /** Слайд мобільної стрічки головної */
@@ -32,6 +34,7 @@ const {
   material,
   clientType,
   id = 'lead-form',
+  formTitle,
   slide = false,
 } = Astro.props;
 const t = useT(lang);
@@ -92,7 +95,7 @@ const phone = primaryPhone(site);
         product={product}
         material={material}
         clientType={clientType}
-        title={product ? t('product.consultTitle') : t('form.title')}
+        title={formTitle ?? (product ? t('product.consultTitle') : t('form.title'))}
         subtitle={product ? t('product.consultText') : t('form.subtitle')}
         headingLevel="h3"
         showMessengers={false}

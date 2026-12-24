@@ -16,6 +16,8 @@ const PAGES = [
   '/price',
   '/ru/price',
   '/service/pryiom-kabeliu',
+  '/tsina-midi',
+  '/ru/tsina-kabeliu',
   '/pererobka',
   '/dlya-biznesu',
   '/categories/recycle-cable-equipment',
