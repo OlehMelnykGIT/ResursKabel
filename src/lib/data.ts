@@ -20,7 +20,9 @@ export async function getSite(): Promise<Site> {
   return e.data;
 }
 
-const bySort = <T extends { sort: number }>(a: T, b: T) => a.sort - b.sort;
+/** Поле sort, а за однакового — порядок у файлі content/*.json */
+const bySort = <T extends { sort: number; order: number }>(a: T, b: T) =>
+  a.sort - b.sort || a.order - b.order;
 
 export async function getServices(): Promise<Service[]> {
   return (await getCollection('services', (e) => e.data.is_published)).map((e) => e.data).sort(bySort);

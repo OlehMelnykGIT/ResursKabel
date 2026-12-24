@@ -12,7 +12,7 @@ const homeSchema = z
     _comment: z.string().optional(),
     heroTitle: both,
     pickupFromKg: z.number().positive().nullable(),
-    videoUrl: z.union([z.literal(''), z.string().url()]),
+    videoUrl: z.union([z.literal(''), z.url()]),
   })
   .strict();
 
@@ -23,7 +23,7 @@ const reviewSchema = z
     city: z.string().trim().optional(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     text: z.object({ uk: z.string().trim().min(10), ru: z.string().trim().min(10) }).strict(),
-    source: z.string().url().optional(),
+    source: z.url().optional(),
   })
   .strict();
 
