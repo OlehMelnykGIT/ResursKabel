@@ -4,7 +4,7 @@ import astro from 'eslint-plugin-astro';
 import globals from 'globals';
 
 export default [
-  { ignores: ['dist/', 'dist-e2e/', '.astro/', 'node_modules/', 'public/'] },
+  { ignores: ['dist/', 'dist-e2e/', 'dist-e2e-keys/', '.astro/', 'node_modules/', 'public/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...astro.configs.recommended,

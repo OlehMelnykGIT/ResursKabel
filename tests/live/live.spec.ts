@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { cspHash, inlineScripts } from '../../scripts/csp';
 import { env, loadEnv, withAction } from '../../scripts/lib/env';
 import { plural, pluralText } from '../../src/lib/plural';
 
@@ -28,6 +30,18 @@ test('ключові сторінки відповідають 200', async ({ re
     expect(r.status(), p).toBe(200);
     console.log(`  ${p} → 200 (${Date.now() - t} мс)`);
   }
+});
+
+test('заголовок CSP — той самий, що у vercel.json', async ({ request }) => {
+  const { routes } = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
+    routes: { headers?: Record<string, string> }[];
+  };
+  const name = 'Content-Security-Policy-Report-Only';
+  const res = await request.get('/price');
+  expect(res.headers()[name.toLowerCase()]).toBe(routes[0]!.headers![name]);
+  // Хеші — з локальної збірки: перевіряємо, що збірка Vercel дала ті самі inline-скрипти
+  for (const code of inlineScripts(await res.text()))
+    expect(res.headers()[name.toLowerCase()]).toContain(cspHash(code));
 });
 
 test('форма бойова: endpoint = PUBLIC_GAS_URL, ключ задано, без «Тестового режиму»', async ({ page }) => {

@@ -13,6 +13,7 @@ import MobileCTA from '~/components/MobileCTA.astro';
 import CookieBanner from '~/components/CookieBanner.astro';
 import LeadModal from '~/components/LeadModal.astro';
 import SlideNav from '~/components/SlideNav.astro';
+import { FORM_DISABLED, TURNSTILE_SITEKEY } from '~/config';
 import type { Lang } from '~/i18n/utils';
 import { HTML_LANG, localizePath, useT } from '~/i18n/utils';
 import { getSite } from '~/lib/data';
@@ -147,6 +148,10 @@ const consentDefault = `window.dataLayer=window.dataLayer||[];function gtag(){da
     <MobileCTA lang={lang} />
     <LeadModal lang={lang} product={leadProduct} material={leadMaterial} />
     {snapSlides && <SlideNav lang={lang} />}
+    {/* Один раз на сторінку: форм кілька (у тілі й у модальному вікні), а api.js — спільний */}
+    {TURNSTILE_SITEKEY && !FORM_DISABLED && (
+      <script is:inline async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js" />
+    )}
     <CookieBanner lang={lang} gaId={site.google_tag_id} />
     <script>
       import '~/scripts/analytics';

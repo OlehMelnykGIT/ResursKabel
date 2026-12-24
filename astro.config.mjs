@@ -21,6 +21,24 @@ if (E2E) {
   }
 }
 
+/**
+ * E2E_KEYS=1 — друга тестова збірка (dist-e2e-keys): з тестовим ключем Turnstile і «ворожою» назвою в прайсі.
+ * Її читає tests/e2e/security.spec.ts.
+ */
+const E2E_KEYS = E2E && process.env.E2E_KEYS === '1';
+if (E2E_KEYS) process.env.PUBLIC_TURNSTILE_SITEKEY = '1x00000000000000000000AA';
+const hostilePrices = () => ({
+  name: 'rk-e2e-hostile-prices',
+  enforce: /** @type {const} */ ('pre'),
+  load(/** @type {string} */ id) {
+    if (!id.endsWith('/content/prices.json')) return;
+    const data = JSON.parse(readFileSync(id, 'utf8'));
+    const evil = '</script><script>alert(1)</script>';
+    data.items.find((/** @type {{visible: boolean}} */ i) => i.visible).name = { uk: evil, ru: evil };
+    return JSON.stringify(data);
+  },
+});
+
 const SITE = 'https://resurskabel.com.ua';
 /** `astro dev` (а не build/preview/check) */
 const IS_DEV = process.argv.includes('dev');
@@ -54,7 +72,7 @@ const NOINDEX = ['/terms', '/cookies-terms', '/404'];
 export default defineConfig({
   site: SITE,
   output: 'static',
-  outDir: E2E ? './dist-e2e' : './dist',
+  outDir: E2E_KEYS ? './dist-e2e-keys' : E2E ? './dist-e2e' : './dist',
   // URL без слеша в кінці: /price, /service/…; .htaccess віддає відповідний .html без редіректу.
   // Головна RU — /ru/ (як на старому сайті), див. scripts/build-htaccess.ts.
   // У dev — 'ignore': інакше dev-сервер віддає 404 на /ru/, куди веде перемикач мов
@@ -94,6 +112,6 @@ export default defineConfig({
   ],
   vite: {
     // @ts-expect-error — типи Vite у @tailwindcss/vite і astro різняться (лише типи)
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), ...(E2E_KEYS ? [hostilePrices()] : [])],
   },
 });

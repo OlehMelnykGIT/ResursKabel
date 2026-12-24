@@ -31,7 +31,7 @@ export function sanitizeInline(html: string, lang: Lang): string {
     transformTags: {
       b: 'strong',
       i: 'em',
-      a: (tag, attribs) => {
+      a: (_tag, attribs) => {
         const href = normalizeHref(attribs.href ?? '', lang);
         return {
           tagName: 'a',
@@ -76,7 +76,7 @@ export function sanitizeRich(html: string, lang: Lang): string {
     transformTags: {
       h1: 'h2',
       b: 'strong',
-      a: (tag, attribs) => {
+      a: (_tag, attribs) => {
         const href = normalizeHref(attribs.href ?? '', lang);
         return {
           tagName: 'a',

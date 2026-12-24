@@ -13,6 +13,7 @@
 import { Icon } from 'astro-icon/components';
 import SectionHead from './SectionHead.astro';
 import type { Lang } from '~/i18n/utils';
+import { jsonForScript } from '~/lib/json-script';
 import { useT } from '~/i18n/utils';
 import { getSite, primaryPhone, telegramHref, telHref, viberHref } from '~/lib/data';
 import mapSvg from '~/assets/ukraine-map.svg?raw';
@@ -193,7 +194,7 @@ const anchor = {
     is:inline
     type="application/json"
     data-map-cities
-    set:html={JSON.stringify(
+    set:html={jsonForScript(
       Object.fromEntries(
         cities.map((c) => [
           c.id,

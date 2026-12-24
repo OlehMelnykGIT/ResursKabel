@@ -102,6 +102,12 @@ expect /.htaccess 403
 [ "$(curl -s -o /dev/null -w '%{redirect_url}' -H 'Host: www.resurskabel.com.ua' "$BASE/price")" = "https://resurskabel.com.ua/price" ] ||
   { echo "✗ www → без www"; fail=1; }
 
+# Заголовки безпеки
+sec="$(curl -s -o /dev/null -D - -H 'Host: resurskabel.com.ua' "$BASE/price")"
+for h in 'Strict-Transport-Security: max-age=31536000; includeSubDomains' "Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-"; do
+  echo "$sec" | grep -qiF "$h" || { echo "✗ /price: немає заголовка «$h»"; fail=1; }
+done
+
 # Відео: Range-запит (iOS) → 206, тип video/mp4, кеш на рік
 mp4="$(cd "$TMP/www" && ls video/*.mp4 2>/dev/null | head -1)"
 if [ -n "$mp4" ]; then

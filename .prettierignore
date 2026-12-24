@@ -1,5 +1,6 @@
 dist
 dist-e2e
+dist-e2e-keys
 .astro
 node_modules
 content
