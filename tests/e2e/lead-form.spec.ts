@@ -116,6 +116,7 @@ test.describe('Форма заявки', () => {
       city: string;
       pickup: boolean;
       type: string;
+      comment: string;
       utm: Record<string, string>;
       lang: string;
       page: string;
@@ -130,7 +131,7 @@ test.describe('Форма заявки', () => {
     expect(b.pickup).toBe(true);
     expect(b.type).toBe('person');
     // До змін у apps-script частота йде рядком у коментарі
-    expect((body as { comment: string }).comment).toBe('Як часто здає: регулярно');
+    expect(b.comment).toBe('Як часто здає: регулярно');
     expect(b.utm).toEqual({ source: 'google', medium: 'cpc', campaign: 'kabel', term: '', content: '' });
     expect(b.lang).toBe('uk');
     expect(b.page).toBe('/price');
