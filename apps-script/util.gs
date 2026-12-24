@@ -137,7 +137,7 @@ const EQ_COLS = [
 
 const PRICE_HEADER_ROW = 2; // рядок 1 — «Ціни оновлено: …»
 const PRICE_COLS = [
-  c_('price', 'Ціна, грн/кг', 85, { num: true }), // A
+  c_('price', 'Ціна, грн/кг', 115, { num: true }), // A
   c_('from', 'Від', 70, { num: true }), // B
   c_('to', 'До', 70, { num: true }), // C
   c_('nameUk', 'Назва (UK)', 230), // D

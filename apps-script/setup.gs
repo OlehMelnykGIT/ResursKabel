@@ -820,7 +820,10 @@ function setupPrices_(ss) {
     .setFontColor('#274e13')
     .setBackground('#e6f4ea')
     .setVerticalAlignment('middle');
-  sh.setRowHeight(1, 34);
+  // Колонка A закріплена (ціну видно при прокрутці на телефоні), а закріплена колонка обрізає текст, що виходить за неї.
+  // Тому «Ціни оновлено: дата» переноситься в два рядки в межах A.
+  sh.getRange('A1').setWrap(true).setFontSize(10);
+  sh.setRowHeight(1, 46);
   protectWarn_(sh.getRange('A1:F1'), '«Ціни оновлено» ставить скрипт');
 
   const first = PRICE_HEADER_ROW + 1,
