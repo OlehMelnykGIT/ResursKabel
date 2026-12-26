@@ -15,6 +15,7 @@ import { resolve } from 'node:path';
 import { loadEnv, env, ROOT } from './lib/env';
 import { pluralText } from '../src/lib/plural';
 import { pricesSchema, type PricesData } from '../src/lib/prices-schema';
+import { matchPrices, unplacedNew, type PriceMatch } from '../src/lib/price-match';
 import { gasPricesSchema, toPricesData } from '../src/lib/prices-api';
 
 const FILE = resolve(ROOT, 'content/prices.json');
@@ -102,6 +103,28 @@ if (unknown.length) {
 }
 const empty = [...known].filter((g) => !data.items.some((i) => i.group === g && i.visible));
 if (empty.length) fallback(`немає жодної видимої позиції в групах: ${empty.join(', ')}`);
+
+// Сторінки цін на метали беруть позиції за ID: порожня таблиця чи нова позиція поза ними — лише підказка
+const metals = JSON.parse(readFileSync(resolve(ROOT, 'content/metal_prices.json'), 'utf8')) as {
+  slug: string;
+  tables: { name: { uk: string }; match: PriceMatch[] }[];
+}[];
+for (const m of metals)
+  for (const t of m.tables)
+    if (!matchPrices(data.items, t.match).length)
+      console.warn(
+        `⚠ sync-prices: /${m.slug}, «${t.name.uk}» — немає видимих позицій, таблиці на сторінці не буде`,
+      );
+const unplaced = unplacedNew(
+  data.items,
+  metals.flatMap((m) => m.tables.flatMap((t) => t.match)),
+);
+if (unplaced.length)
+  console.warn(
+    `⚠ sync-prices: нові позиції є на /price, але не на сторінках металів: ${unplaced
+      .map((i) => `${i.id} «${i.name.uk}»`)
+      .join(', ')}. Якщо потрібні — додати ID у content/metal_prices.json`,
+  );
 
 const next = JSON.stringify(data, null, 2) + '\n';
 const same = next === readFileSync(FILE, 'utf8');
