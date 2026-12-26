@@ -230,7 +230,7 @@ function getPrices_() {
 
 /**
  * Будує JSON прайсу й кладе в кеш на 6 год (максимум CacheService). Викликається після кожної зміни прайсу
- * і з tickJobs_(), тож відвідувач сайту майже ніколи не чекає на побудову (6–7 с без кешу).
+ * і раз на годину з tickJobs_(), тож відвідувач сайту майже ніколи не чекає на побудову (6–7 с без кешу).
  */
 function warmPricesCache_() {
   const payload = buildPricesPayload_();
@@ -249,12 +249,12 @@ function pricesSignature_() {
   );
 }
 
-/** З tickJobs_(): якщо ціни змінились без onEdit (напр., із застосунку на телефоні), синхронізуємо; кеш тримаємо теплим. */
+/** Раз на годину з tickJobs_(): запасна перевірка, якщо зміну цін не побачив onEdit; кеш тримаємо теплим. */
 function checkPricesChanged_() {
   const sig = pricesSignature_();
   const old = prop_('PRICE_SIGNATURE');
   if (old && sig !== old) {
-    priceSync_('невідомо (зміну помічено перевіркою кожні 5 хв)');
+    priceSync_('невідомо (зміну помічено щогодинною перевіркою)');
     return true;
   }
   if (!old) setProp_('PRICE_SIGNATURE', sig);

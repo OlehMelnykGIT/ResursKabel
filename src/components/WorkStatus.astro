@@ -5,9 +5,9 @@
  */
 import type { Lang } from '~/i18n/utils';
 import { useT } from '~/i18n/utils';
-import { getSite } from '~/lib/data';
 import { DAYS_BY_KEY, type Schedule } from '~/lib/schedule';
-import { HOURS_CONFIRMED, SCHEDULE_DAYS } from '~/config';
+import { SCHEDULE } from '~/lib/schedule-data';
+import { HOURS_CONFIRMED } from '~/config';
 
 interface Props {
   lang: Lang;
@@ -16,11 +16,10 @@ interface Props {
 }
 const { lang, theme = 'dark', class: cls } = Astro.props;
 const t = useT(lang);
-const site = await getSite();
 const schedule: Schedule = {
-  days: DAYS_BY_KEY[SCHEDULE_DAYS]!,
-  from: site.opening_hours.time_from,
-  to: site.opening_hours.time_to,
+  days: DAYS_BY_KEY[SCHEDULE.days]!,
+  from: SCHEDULE.from,
+  to: SCHEDULE.to,
 };
 const k = 'schedule.status';
 const labels = {

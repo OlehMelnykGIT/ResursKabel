@@ -1,24 +1,17 @@
 /**
  * Налаштування сайту, яких немає в content/site.json.
  */
-
-/**
- * Дні роботи — ОДНЕ значення для обох мов.
- * Власник підтвердив 24.12.2026: щодня ПН–НД, 08:00–20:00, без вихідних.
- * Можливі значення: 'mo-su' | 'mo-fr' | 'mo-sa'
- */
-export type ScheduleDays = 'mo-su' | 'mo-fr' | 'mo-sa';
-export const SCHEDULE_DAYS = 'mo-su' as ScheduleDays;
+import type { SiteSchedule } from './lib/schedule-data';
 
 /**
  * Чи підтверджено графік (підтверджено 24.12.2026). false — сховати статус «Зараз працюємо» /
  * «Відповімо о 08:00» біля кнопок зв'язку.
- * Години — content/site.json → opening_hours.time_from / time_to, дні — SCHEDULE_DAYS.
+ * Дні й години — content/schedule.json (з аркуша «Налаштування» таблиці, scripts/sync-schedule.ts).
  */
 export const HOURS_CONFIRMED: boolean = true;
 
 /** Дні для Schema.org openingHoursSpecification. */
-export const SCHEDULE_SCHEMA_DAYS: Record<ScheduleDays, string[]> = {
+export const SCHEDULE_SCHEMA_DAYS: Record<SiteSchedule['days'], string[]> = {
   'mo-su': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
   'mo-fr': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
   'mo-sa': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],

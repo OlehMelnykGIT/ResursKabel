@@ -7,7 +7,7 @@ import { localizePath, useT } from '~/i18n/utils';
 import { getNav } from '~/lib/nav';
 import { getSite, primaryPhone, telHref, telegramHref, viberHref, whatsappHref } from '~/lib/data';
 import { getEntry } from 'astro:content';
-import { SCHEDULE_DAYS } from '~/config';
+import { SCHEDULE } from '~/lib/schedule-data';
 
 interface Props {
   lang: Lang;
@@ -116,7 +116,7 @@ const socials = [
         <p class="flex gap-3">
           <Icon name="lucide:clock" class="mt-1 size-4 shrink-0 text-copper" aria-hidden="true" />
           <span class="tabular">
-            {t(`schedule.days.${SCHEDULE_DAYS}`)}, {site.opening_hours.time_from}–{site.opening_hours.time_to}
+            {t(`schedule.days.${SCHEDULE.days}`)}, {SCHEDULE.from}–{SCHEDULE.to}
           </span>
         </p>
       </address>

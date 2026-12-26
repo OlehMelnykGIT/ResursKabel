@@ -3,6 +3,7 @@
  * Ресурс Кабель — CRM на Google Таблицях.
  */
 
+const BOOT_AT = Date.now(); // початок завантаження коду — для заміру глобальної ініціалізації в tickReport_()
 const TZ = 'Europe/Kyiv';
 const YEAR_FMT = 'yyyy';
 

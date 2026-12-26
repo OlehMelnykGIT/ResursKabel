@@ -9,9 +9,9 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "tsx scripts/sync-prices.ts && astro check && astro build && tsx scripts/prune-assets.ts && tsx scripts/build-vercel.ts --check && tsx scripts/check-urls.ts",
+    "build": "tsx scripts/sync-prices.ts && tsx scripts/sync-schedule.ts && astro check && astro build && tsx scripts/prune-assets.ts && tsx scripts/build-vercel.ts --check && tsx scripts/check-urls.ts",
     "build:fast": "astro build && tsx scripts/prune-assets.ts",
-    "build:vercel": "tsx scripts/check-env.ts && tsx scripts/sync-prices.ts && astro build && tsx scripts/prune-assets.ts",
+    "build:vercel": "tsx scripts/check-env.ts && tsx scripts/sync-prices.ts && tsx scripts/sync-schedule.ts && astro build && tsx scripts/prune-assets.ts",
     "build:hosting": "npm run build && tsx scripts/build-htaccess.ts && npm run test:apache",
     "preview": "astro preview",
     "check:fast": "prettier --check . && eslint . && astro check && npm run -s check:videos && npm run -s test:unit",

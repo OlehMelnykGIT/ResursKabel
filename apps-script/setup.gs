@@ -485,16 +485,10 @@ function getManagers_() {
 // ---------- Налаштування ----------
 
 const DAYS_UK = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
-// Графік за замовчуванням — ПЕРЕВІРТЕ (див. TODO.md).
-const SCHEDULE_DEFAULT = [
-  ['08:00', '18:00'],
-  ['08:00', '18:00'],
-  ['08:00', '18:00'],
-  ['08:00', '18:00'],
-  ['08:00', '18:00'],
-  ['', ''],
-  ['', ''],
-];
+// Лише для порожніх «Налаштувань» (нова таблиця): щодня 08:00–20:00. Діє те, що записано в аркуші.
+const SCHEDULE_DEFAULT = DAYS_UK.map(function () {
+  return ['08:00', '20:00'];
+});
 function settingsRows_() {
   return [
     ['Часовий пояс', TZ, 'Лише для довідки; змінювати не треба'],
@@ -620,8 +614,8 @@ function getSchedule_() {
 }
 
 /**
- * Те, що minuteTick потребує з «Налаштувань»: { sched, remind }. Кеш — година (скидається при зміні аркуша):
- * читання «Налаштувань» відкриває таблицю. hit — уже прочитане з кешу значення.
+ * Те, що minuteTick потребує з «Налаштувань»: { sched, remind }. Читання відкриває таблицю, тож беремо з кешу:
+ * він скидається при зміні аркуша, а раз на годину minuteTick перечитує аркуш сам. hit — уже прочитане з кешу.
  */
 function tickConfig_(hit) {
   if (hit)
@@ -631,7 +625,7 @@ function tickConfig_(hit) {
       /* зіпсований — перечитаємо */
     }
   const cfg = { sched: getSchedule_(), remind: featureOn_('Нагадування 15 хв') };
-  CacheService.getScriptCache().put('cfg', JSON.stringify(cfg), 3600);
+  CacheService.getScriptCache().put('cfg', JSON.stringify(cfg), 21600);
   return cfg;
 }
 
@@ -1125,11 +1119,11 @@ function installTriggers() {
   toast_(msg);
 }
 
-/** Вручну з редактора: те, що minuteTick робить раз на ~5 хв. Окремого тригера більше немає. */
+/** Вручну з редактора: роботи minuteTick, разом із щогодинними. Окремого тригера більше немає. */
 function tick() {
   const t0 = Date.now();
   const ms = {};
-  tickJobs_(stepper_('tick', ms), null, new Date());
+  tickJobs_(stepper_('tick', ms), null, new Date(), { heavy: true });
   tickReport_('tick', t0, ms, '');
 }
 
