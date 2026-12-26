@@ -20,12 +20,10 @@ for (const m of metals) {
       await acceptNecessary(page);
       await expect(page.locator('h1')).toHaveText(m[lang].h1);
       await expect(page.locator('main [data-prices-date]').first()).toContainText(/\d{2}\.\d{2}\.\d{4}/);
-      const want = m.tables
+      const want = (m.tables as { match: { ids?: string[]; group?: string }[] }[])
         .flatMap((x) => x.match)
         .flatMap((x) =>
-          prices.items.filter(
-            (i) => i.visible && i.group === x.group && new RegExp(x.name, 'iu').test(i.name.uk),
-          ),
+          prices.items.filter((i) => i.visible && (x.ids ? x.ids.includes(i.id) : i.group === x.group)),
         )
         .map((i) => i.id);
       expect(want.length).toBeGreaterThan(0);

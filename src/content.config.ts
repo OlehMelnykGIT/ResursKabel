@@ -241,13 +241,20 @@ const metalPrices = defineCollection({
       group: str,
       /** Фото першого екрана — з heroes.json */
       hero: str,
-      /** Позиції прайсу: група + початок чи частина української назви (regex без урахування регістру) */
+      /** Позиції прайсу: перелік ID або вся група — не назви, їх власник міняє в таблиці */
       tables: z
         .array(
           z
             .object({
               name: both(str.min(1)),
-              match: z.array(z.object({ group: str, name: str.min(1) }).strict()).min(1),
+              match: z
+                .array(
+                  z.union([
+                    z.object({ ids: z.array(z.string().regex(/^[a-z0-9-]+$/)).min(1) }).strict(),
+                    z.object({ group: str.min(1) }).strict(),
+                  ]),
+                )
+                .min(1),
             })
             .strict(),
         )

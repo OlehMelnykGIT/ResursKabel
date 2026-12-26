@@ -10,14 +10,8 @@
           "ru": "Медь"
         },
         "match": [
-          {
-            "group": "pryiom-kolorovykh-metaliv",
-            "name": "^(мідь|мідна|стружка мідна)"
-          },
-          {
-            "group": "pryiom-elektrotekhnichnoho-brukhtu",
-            "name": "^мід"
-          }
+          { "ids": ["metal-01", "metal-02", "metal-03", "metal-04"] },
+          { "ids": ["escrap-01"] }
         ]
       },
       {
@@ -26,14 +20,8 @@
           "ru": "Медные обмотки"
         },
         "match": [
-          {
-            "group": "pryiom-transformatoriv",
-            "name": "^мідна обмотка"
-          },
-          {
-            "group": "pryiom-elektrodvyhuniv",
-            "name": "^мідна обмотка"
-          }
+          { "ids": ["trans-12"] },
+          { "ids": ["motor-19"] }
         ]
       }
     ],
@@ -148,14 +136,8 @@
           "ru": "Алюминий"
         },
         "match": [
-          {
-            "group": "pryiom-kolorovykh-metaliv",
-            "name": "^алюмін"
-          },
-          {
-            "group": "pryiom-elektrotekhnichnoho-brukhtu",
-            "name": "^алюмін"
-          }
+          { "ids": ["metal-12", "metal-13", "metal-14", "metal-15", "metal-16"] },
+          { "ids": ["escrap-02"] }
         ]
       },
       {
@@ -164,14 +146,7 @@
           "ru": "Алюминиевые обмотки"
         },
         "match": [
-          {
-            "group": "pryiom-transformatoriv",
-            "name": "^алюмінієва обмотка"
-          },
-          {
-            "group": "pryiom-elektrodvyhuniv",
-            "name": "^алюмінієва обмотка"
-          }
+          { "ids": ["trans-13"] }
         ]
       }
     ],
@@ -286,10 +261,7 @@
           "ru": "Латунь"
         },
         "match": [
-          {
-            "group": "pryiom-kolorovykh-metaliv",
-            "name": "латун"
-          }
+          { "ids": ["metal-05", "metal-06", "metal-07"] }
         ]
       },
       {
@@ -298,10 +270,7 @@
           "ru": "Бронза и медно-никелевые сплавы"
         },
         "match": [
-          {
-            "group": "pryiom-kolorovykh-metaliv",
-            "name": "^(бронз|браж|оцс|мн)"
-          }
+          { "ids": ["metal-08", "metal-09", "metal-10", "metal-11"] }
         ]
       }
     ],
@@ -415,10 +384,7 @@
           "ru": "Кабель и провод"
         },
         "match": [
-          {
-            "group": "pryiom-kabeliu",
-            "name": "."
-          }
+          { "group": "pryiom-kabeliu" }
         ]
       }
     ],
