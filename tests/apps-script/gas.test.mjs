@@ -36,7 +36,15 @@ function env({ tgDown = false, props = {} } = {}) {
   });
   e.state = state;
   e.gs.setup();
+  setSchedule(e, WEEKDAYS);
   return e;
+}
+/** Пн…Нд. Пн–Пт 08–18 — графік більшості тестів: у ньому є вихідні. Бойовий — DAILY. */
+const WEEKDAYS = [...Array(5).fill(['08:00', '18:00']), ['', ''], ['', '']];
+const DAILY = Array(7).fill(['08:00', '20:00']);
+function setSchedule(e, days) {
+  e.sheets.get('Налаштування').getRange('B3:C9').setValues(days);
+  e.cache.delete('cfg');
 }
 const tg = (e, method) => e.fetches.filter((f) => f.url.endsWith('/' + method));
 const tgBody = (f) => (typeof f.opts.payload === 'string' ? JSON.parse(f.opts.payload) : f.opts.payload);
@@ -534,7 +542,8 @@ test('перезбірка сайту: не частіше раз на 15 хв, 
 test('GET status за графіком; невідома дія', () => {
   const e = env();
   const s = get(e, 'status');
-  assert.deepEqual(Object.keys(s).sort(), ['nextOpen', 'ok', 'open', 'tz']);
+  assert.deepEqual(Object.keys(s).sort(), ['nextOpen', 'ok', 'open', 'schedule', 'tz']);
+  assert.deepEqual(s.schedule, [...Array(5).fill({ from: '08:00', to: '18:00' }), null, null]);
   assert.equal(s.tz, 'Europe/Kyiv');
   const sched = e.gs.getSchedule_();
   // середа 09:00 Київ — відкрито; субота — наступне відкриття 08:00
@@ -2038,7 +2047,7 @@ test('повільний запуск → WARN у «Журнал» з часом
   } finally {
     RealDate.now = origNow;
   }
-  assert.match(logText(e), /WARN minuteTick повільно разом \d+ мс · графік/);
+  assert.match(logText(e), /WARN minuteTick повільно початок [\d:.]+, код .* мс · разом \d+ мс · графік/);
 });
 
 test('«Нова заявка» в «Журналі» завжди повна, навіть якщо перенесення забрало заявку до Telegram (RK-2026-0179)', () => {
@@ -2149,6 +2158,149 @@ test('purgeTestLeads: план запам’ятовує номери; apply —
   e.gs.purgeTestLeadsApply();
   assert.ok(!idsIn(e, 'Заявки').includes(weak));
   assert.ok(idsIn(e, 'Заявки').includes(excl), 'виключений лишився');
+});
+
+/** Скільки запусків відкривали таблицю: будь-яке getSheetByName поза записом у «Журнал». */
+function countOpens(e) {
+  const c = { n: 0, on: false };
+  const get = e.ss.getSheetByName;
+  e.ss.getSheetByName = (n) => ((c.on = true), get(n));
+  return {
+    run(fn) {
+      c.on = false;
+      fn();
+      if (c.on) c.n++;
+      return c.on;
+    },
+    get n() {
+      return c.n;
+    },
+  };
+}
+
+test('доба з графіком 08–20 щодня: без заявок таблицю відкриває лише щогодинний запуск, і вночі теж', (t) => {
+  clock(t, '2026-12-19T00:03:20+02:00'); // субота
+  const e = env();
+  setSchedule(e, DAILY);
+  const tr = withTriggers(e, ['minuteTick']);
+  e.propStore.delete('TICK_MODE');
+  e.ctx.tgApi_ = () => ({ ok: true, result: [] });
+  const price = [];
+  const check = e.ctx.checkPricesChanged_;
+  e.ctx.checkPricesChanged_ = () => (price.push(1), check());
+  const opens = countOpens(e);
+  let runs = 0;
+  for (let m = 0; m < 1440; m++) {
+    const hhmm = String((m / 60) | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+    at(t, `2026-12-19T${hhmm}:20+02:00`);
+    if (tr.list[0].every === 10 && m % 10 !== 3) continue;
+    opens.run(() => e.gs.minuteTick());
+    runs++;
+  }
+  assert.ok(runs >= 790 && runs <= 810, 'запусків: ' + runs);
+  assert.ok(opens.n >= 23 && opens.n <= 27, 'з таблицею: ' + opens.n);
+  assert.ok(price.length >= 23 && price.length <= 27, 'перевірок прайсу: ' + price.length);
+});
+
+test('нагадування через minuteTick: 15–21 хв після заявки, вночі мовчить, уранці — за робочими хвилинами', (t) => {
+  clock(t, '2026-12-19T12:00:20+02:00');
+  const e = env();
+  setSchedule(e, DAILY);
+  withTriggers(e, ['minuteTick']);
+  e.propStore.set('TICK_MODE', '1');
+  const sent = {};
+  e.ctx.tgApi_ = (m, p) => {
+    if (m === 'sendMessage' && p.text.includes('⏰'))
+      sent[p.text.match(/RK-\d+-\d+/)[0]] = new Date().toISOString();
+    return { ok: true, result: m === 'getUpdates' ? [] : { message_id: 1 } };
+  };
+  const go = (from, to) => {
+    for (let x = Date.parse(from); x <= Date.parse(to); x += 60000) {
+      t.mock.timers.setTime(x);
+      e.gs.minuteTick();
+    }
+  };
+  go('2026-12-19T12:00:20+02:00', '2026-12-19T12:07:20+02:00');
+  const day = postRaw(e, lead()).id;
+  go('2026-12-19T12:08:20+02:00', '2026-12-19T12:40:20+02:00');
+  const min = (Date.parse(sent[day]) - Date.parse('2026-12-19T12:07:20+02:00')) / 60000;
+  assert.ok(min >= 14.5 && min <= 21, 'хвилин до нагадування: ' + min);
+  // Заявка внесена вручну: onEdit знімає позначку
+  const sh = e.sheets.get('Заявки');
+  const LC = e.gs.LC;
+  e.cache.set('remind_at', String(Date.now() + 7200000));
+  sh.getRange(9, LC.id).setValue('RK-2026-9100');
+  sh.getRange(9, LC.created).setValue(new Date('2026-12-19T12:20:00+02:00'));
+  sh.getRange(9, LC.status).setValue('Нова');
+  e.gs.onEditInstalled({ range: sh.getRange(9, LC.status), user: { getEmail: () => '' } });
+  go('2026-12-19T12:41:20+02:00', '2026-12-19T12:47:20+02:00');
+  assert.ok(sent['RK-2026-9100']);
+  // Нічна
+  go('2026-12-19T19:58:20+02:00', '2026-12-19T20:01:20+02:00');
+  t.mock.timers.setTime(Date.parse('2026-12-19T23:00:00+02:00'));
+  const night = postRaw(e, lead({ phone: '0671112233' })).id;
+  go('2026-12-19T23:00:20+02:00', '2026-12-20T00:10:20+02:00');
+  assert.equal(sent[night], undefined);
+  go('2026-12-20T07:55:20+02:00', '2026-12-20T08:22:20+02:00');
+  assert.ok(sent[night] >= '2026-12-20T06:14' && sent[night] <= '2026-12-20T06:21', sent[night]);
+});
+
+test('нагадування не пройшло (Telegram) → повтор за найближчих робіт тика, а не за годину', (t) => {
+  clock(t, '2026-12-19T12:00:20+02:00');
+  const e = env();
+  setSchedule(e, DAILY);
+  post(e, lead());
+  at(t, '2026-12-19T12:20:20+02:00');
+  e.state.tgDown = true;
+  assert.equal(e.gs.sendReminders_(e.gs.getSchedule_(), new Date()), Date.now());
+  e.state.tgDown = false;
+  assert.equal(e.gs.sendReminders_(e.gs.getSchedule_(), new Date()), 0, 'надіслано, чекати нема на що');
+});
+
+test('getUpdates: один збій — повтор без ERROR; два поспіль — один ERROR', () => {
+  const e = env();
+  let fails = 1,
+    calls = 0;
+  e.ctx.tgApi_ = () => {
+    calls++;
+    if (fails-- > 0) throw new Error('Недійсна адреса');
+    return { ok: true, result: [] };
+  };
+  e.gs.pollButtons_();
+  assert.equal(calls, 2);
+  assert.ok(!/ERROR/.test(logText(e)));
+  fails = 2;
+  e.gs.pollButtons_();
+  assert.equal(calls, 4);
+  assert.equal((logText(e).match(/ERROR Telegram: getUpdates двічі поспіль/g) || []).length, 1);
+});
+
+test('щогодинний запуск: таблиця не відповіла → графік із кешу, тригер не перемикається', (t) => {
+  clock(t, '2026-12-19T23:03:20+02:00');
+  const e = env();
+  const tr = withTriggers(e, ['minuteTick']);
+  e.propStore.delete('TICK_MODE');
+  e.ctx.tgApi_ = () => ({ ok: true, result: [] });
+  e.gs.minuteTick();
+  assert.deepEqual(tr.regular(), ['minuteTick:10']);
+  at(t, '2026-12-20T00:03:20+02:00');
+  e.ctx.getSchedule_ = () => {
+    throw new Error('Service timed out');
+  };
+  e.gs.minuteTick();
+  assert.deepEqual(tr.regular(), ['minuteTick:10']);
+});
+
+test('onEdit «Налаштувань»: графік → перезбірка сайту; інший параметр → лише кеш', () => {
+  const e = env();
+  const sh = e.sheets.get('Налаштування');
+  e.propStore.delete('DEPLOY_PENDING');
+  e.cache.set('cfg', '{}');
+  e.gs.onEditInstalled({ range: sh.getRange(15, 2) });
+  assert.ok(!e.cache.get('cfg'));
+  assert.ok(!e.propStore.get('DEPLOY_PENDING'));
+  e.gs.onEditInstalled({ range: sh.getRange(8, 3) });
+  assert.equal(e.propStore.get('DEPLOY_PENDING'), '1');
 });
 
 test('tickReport_: WARN «повільно» в «Журнал» — не частіше разу на годину для кожного тригера', () => {
@@ -2266,6 +2418,7 @@ test('перенесення 17 заявок: 2 перерахунки табл�
     'запис у «Заявки» + перерахунок',
     'перевірка',
     'позначки + перерахунок',
+    'INBOX_FROM',
     'завислі',
     'видалення ключів (34)',
     'разом',

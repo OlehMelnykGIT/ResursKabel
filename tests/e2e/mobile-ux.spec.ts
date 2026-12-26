@@ -43,7 +43,7 @@ test.describe('Мобільний UX і контакти', () => {
     expect(tels).toHaveLength(1);
     await expect(page.locator('[data-work-status]').first()).toBeVisible();
     await expect(page.locator('[data-work-status]').first()).toHaveText(
-      /Зараз працюємо|Відповімо (завтра )?о 08:00/,
+      /Зараз працюємо|Відповімо .*о \d{2}:\d{2}/,
     );
     await page.goto('/contacts');
     const all = await page

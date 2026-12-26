@@ -55,14 +55,21 @@ test('факти власника: жодних старих цифр, служ�
     expect(html(`${f}.html`), f).toMatch(/[Чч]истити чи випалювати його не треба/);
 });
 
-test('графік: щодня 08:00–20:00 у мікророзмітці, підвалі й на «Контактах»', () => {
+test('графік (content/schedule.json) — однаковий у мікророзмітці, підвалі й на «Контактах»', () => {
+  const { days, from, to } = JSON.parse(readFileSync('content/schedule.json', 'utf8')) as Record<
+    string,
+    string
+  >;
+  const label = (l: string) =>
+    (JSON.parse(readFileSync(`src/i18n/${l}.json`, 'utf8')) as { schedule: { days: Record<string, string> } })
+      .schedule.days[days!]!;
   for (const f of ['index.html', 'ru.html', 'contacts.html', 'ru/contacts.html']) {
     const biz = jsonLd(html(f)).find((n) => n['@type'] === 'RecyclingCenter')!;
     const [hours] = biz.openingHoursSpecification as { dayOfWeek: string[]; opens: string; closes: string }[];
-    expect(hours!.dayOfWeek, f).toHaveLength(7);
-    expect([hours!.opens, hours!.closes], f).toEqual(['08:00', '20:00']);
+    expect(hours!.dayOfWeek, f).toHaveLength({ 'mo-su': 7, 'mo-sa': 6, 'mo-fr': 5 }[days!]!);
+    expect([hours!.opens, hours!.closes], f).toEqual([from, to]);
     const footer = html(f).slice(html(f).indexOf('<footer'));
-    expect(footer, f).toMatch(f.startsWith('ru') ? /Пн – Вс, 08:00–20:00/ : /Пн – Нд, 08:00–20:00/);
+    expect(footer, f).toContain(`${label(f.startsWith('ru') ? 'ru' : 'uk')}, ${from}–${to}`);
   }
 });
 

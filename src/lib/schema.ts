@@ -3,7 +3,8 @@
  */
 import type { Lang } from '~/i18n/utils';
 import { localizePath } from '~/i18n/utils';
-import { SCHEDULE_DAYS, SCHEDULE_SCHEMA_DAYS } from '~/config';
+import { SCHEDULE_SCHEMA_DAYS } from '~/config';
+import { SCHEDULE } from '~/lib/schedule-data';
 import type { Site } from './data';
 import { telegramHref } from './data';
 import { absUrl, SITE_URL } from './seo';
@@ -49,9 +50,9 @@ export function localBusiness(site: Site, lang: Lang, logoUrl: string, imageUrl:
     openingHoursSpecification: [
       {
         '@type': 'OpeningHoursSpecification',
-        dayOfWeek: SCHEDULE_SCHEMA_DAYS[SCHEDULE_DAYS].map((d) => `https://schema.org/${d}`),
-        opens: site.opening_hours.time_from,
-        closes: site.opening_hours.time_to,
+        dayOfWeek: SCHEDULE_SCHEMA_DAYS[SCHEDULE.days].map((d) => `https://schema.org/${d}`),
+        opens: SCHEDULE.from,
+        closes: SCHEDULE.to,
       },
     ],
     sameAs: [

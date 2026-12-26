@@ -41,13 +41,6 @@ const site = defineCollection({
       phones: z.array(z.string().regex(/^\+38 \(\d{3}\) \d{3} \d{2} \d{2}$/)).min(1),
       emails: z.array(z.email()).min(1),
       address: both(z.object({ address_1: str.min(1), address_2: str, address_3: str }).strict()),
-      opening_hours: z
-        .object({
-          time_from: z.string().regex(/^\d{2}:\d{2}$/),
-          time_to: z.string().regex(/^\d{2}:\d{2}$/),
-          days: both(z.object({ day: str }).strict()),
-        })
-        .strict(),
       socials: z
         .object({
           instagram: z.url(),

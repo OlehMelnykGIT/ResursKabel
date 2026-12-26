@@ -145,7 +145,16 @@ function leadHtml_(res, lang) {
 
 function statusPayload_(now) {
   const sched = getSchedule_();
-  return { ok: true, open: isOpenAt_(now, sched), nextOpen: nextOpen_(now, sched), tz: TZ };
+  return {
+    ok: true,
+    open: isOpenAt_(now, sched),
+    nextOpen: nextOpen_(now, sched),
+    tz: TZ,
+    // Пн…Нд: години або null (вихідний). Звідси сайт бере графік під час збірки (scripts/sync-schedule.ts)
+    schedule: sched.slice(1).map(function (d) {
+      return d ? { from: minToHhmm_(d.start), to: minToHhmm_(d.end) } : null;
+    }),
+  };
 }
 
 /**

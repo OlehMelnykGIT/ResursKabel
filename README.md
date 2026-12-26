@@ -61,7 +61,7 @@ npm run dev      # сайт на http://localhost:4321, зміни видно о
 - `content/metal_prices.json` — сторінки цін на метали (`/tsina-midi`, `/tsina-aliuminiiu`, `/tsina-latuni`, `/tsina-kabeliu`): тексти й правила, які позиції прайсу показувати (`tables.match`: група + початок назви). Самі ціни — з прайсу; нова позиція з такою назвою з'явиться сама.
 - `content/business.json` — список документів для компаній (сторінка «Для бізнесу»).
 
-Інші тексти теж лежать у `content/`: сторінки (`pages.json`), послуги (`services.json`), прайс (`prices.json`), обладнання (`products.json`), FAQ (`faqs.json`), контакти й графік (`site.json`). Опис сторінки для Google (description), якщо він порожній у цих файлах, береться з `content/seo_descriptions.json`. Заголовок для Google (`<title>`, 35–65 символів) — `content/seo_titles.json`, описи фото (alt) — `content/image_alts.json`.
+Інші тексти теж лежать у `content/`: сторінки (`pages.json`), послуги (`services.json`), прайс (`prices.json`), обладнання (`products.json`), FAQ (`faqs.json`), контакти (`site.json`). Графік роботи — в таблиці, аркуш «Налаштування» (одне місце для сайту й CRM); `schedule.json` — його копія для збірки. Опис сторінки для Google (description), якщо він порожній у цих файлах, береться з `content/seo_descriptions.json`. Заголовок для Google (`<title>`, 35–65 символів) — `content/seo_titles.json`, описи фото (alt) — `content/image_alts.json`.
 
 ## 3. Збірка
 

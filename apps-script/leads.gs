@@ -909,7 +909,12 @@ function onEditInstalled(e) {
     if (name === SH.LEADS) onEditLeadRows_(e, sh, LEAD_COLS, LC, false);
     else if (name === SH.EQUIP) onEditLeadRows_(e, sh, EQ_COLS, EC, true);
     else if (name === SH.PRICES) onEditPrices_(e, sh);
-    else if (name === SH.SETTINGS) CacheService.getScriptCache().remove('cfg'); // графік, нагадування
+    else if (name === SH.SETTINGS) {
+      CacheService.getScriptCache().remove('cfg'); // графік, нагадування
+      // Графік (B3:C9) сайт бере звідси під час збірки
+      if (e.range.getRow() <= 9 && e.range.getLastRow() >= 3 && e.range.getColumn() <= 3)
+        markDeployPending_();
+    }
   } catch (err) {
     log_('ERROR', 'onEdit', name + '!' + e.range.getA1Notation() + ': ' + err);
   }
@@ -928,6 +933,7 @@ function onEditLeadRows_(e, sh, cols, C, isEq) {
   if (c1 === C.modified && c2 === C.modified) return;
   const now = new Date();
   const statusEdited = C.status >= c1 && C.status <= c2;
+  const managerEdited = C.manager >= c1 && C.manager <= c2;
   const email = editorEmail_(e).toLowerCase();
   const me = getManagers_().filter(function (m) {
     return m.email && m.email === email;
@@ -938,6 +944,9 @@ function onEditLeadRows_(e, sh, cols, C, isEq) {
     if (!o.id && !o.name && !o.phone) continue; // порожній рядок
     sh.getRange(r, C.modified).setValue(now);
     const status = String(o.status || '');
+    // Заявка знову чекає на відповідального (або внесена вручну) — найближчі роботи тика перечитають аркуш
+    if ((statusEdited || managerEdited) && status === 'Нова' && !o.manager)
+      CacheService.getScriptCache().remove('remind_at');
 
     if (statusEdited && status && status !== 'Нова') {
       if (!isEq && !(o.taken instanceof Date)) sh.getRange(r, C.taken).setValue(now);

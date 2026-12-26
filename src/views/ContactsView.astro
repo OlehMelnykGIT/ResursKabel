@@ -11,7 +11,7 @@ import { getHero, getPage, getSite, telHref, telegramHref, viberHref, whatsappHr
 import { extractSections } from '~/lib/extract';
 import { breadcrumbList } from '~/lib/schema';
 import { cleanMeta } from '~/lib/seo';
-import { SCHEDULE_DAYS } from '~/config';
+import { SCHEDULE } from '~/lib/schedule-data';
 
 interface Props {
   lang: Lang;
@@ -120,8 +120,7 @@ import WorkStatus from '~/components/WorkStatus.astro';
           <div>
             <h2 class="text-lg text-graphite">{t('contacts.schedule')}</h2>
             <p class="mt-1 font-semibold text-graphite tabular">
-              {t(`schedule.days.${SCHEDULE_DAYS}`)}: {site.opening_hours.time_from}–
-              {site.opening_hours.time_to}
+              {t(`schedule.days.${SCHEDULE.days}`)}: {SCHEDULE.from}–{SCHEDULE.to}
             </p>
           </div>
         </div>

@@ -257,9 +257,12 @@ function retryTelegramQueue_() {
 
 /**
  * Єдиний регулярний тригер: перенесення черги заявок, кнопки Telegram і (раз на ~5 хв) tickJobs_().
- * Квота тригерів на Gmail — 90 хв на добу сумарно, а сам старт Apps Script коштує ~1 с, тож запусків має бути мало:
+ * Квота тригерів — сумарно на добу, а сам старт Apps Script коштує ~1 с, тож запусків має бути мало:
  * у робочий час — щохвилини, поза ним — раз на 10 хв; перемикається сам за графіком (switchMinuteTrigger_).
  * Порожній запуск не відкриває таблицю: один cache.getAll() і один getProperties() на все.
+ * Відкриття таблиці — 4–5 с, хоч би що з неї читали. 25.12.2026 її відкривали всі запуски з tickJobs_(): кожен 5-й
+ * удень і КОЖЕН уночі (~200 на добу по ~7 с). Тепер усе, що читає таблицю «про всяк випадок» («Налаштування», «Вхідні»,
+ * нагадування, прайс), — в одному запуску на годину (heavy); між ними — лише коли справді є що робити.
  * Час кроків — у лог виконання; запуск довше 5 с — рядок WARN у «Журнал».
  */
 function minuteTick() {
@@ -268,12 +271,22 @@ function minuteTick() {
   const step = stepper_('minuteTick', ms);
   const now = new Date();
   let snap = { cache: {}, props: null };
+  let due = true,
+    heavy = false;
   const cfg = step('графік', function () {
     snap = {
-      cache: CacheService.getScriptCache().getAll(['cfg', 'tick_at'].concat(INBOX_CACHE_KEYS)) || {},
+      cache: CacheService.getScriptCache().getAll(TICK_CACHE_KEYS.concat(INBOX_CACHE_KEYS)) || {},
       props: props_().getProperties(),
     };
-    return tickConfig_(snap.cache.cfg);
+    const c = snap.cache;
+    due = Date.now() - Number(c.tick_at || 0) >= TICK_JOBS_MS;
+    heavy = due && Date.now() - Number(c.hour_at || 0) >= TICK_HEAVY_MS;
+    try {
+      return tickConfig_(heavy ? null : c.cfg);
+    } catch (e) {
+      if (!c.cfg) throw e;
+      return tickConfig_(c.cfg); // таблиця не відповіла — графік із кешу
+    }
   });
   // Графік не прочитався — працюємо як у робочий час і тригер не чіпаємо
   const fast = !cfg || minuteFast_(now, cfg.sched);
@@ -286,16 +299,26 @@ function minuteTick() {
   if (!fast && every !== 10 && kyivParts_(now).min % 10 !== 0)
     return tickReport_('minuteTick', t0, ms, 'поза графіком');
   const sync = step('заявки', function () {
-    return syncInbox_({ snap: snap.props ? snap : null });
+    return syncInbox_({ snap: snap.props ? snap : null, force: heavy });
   });
   step('кнопки', function () {
     pollButtons_(snap.props);
   });
-  if (Date.now() - Number(snap.cache.tick_at || 0) >= TICK_JOBS_MS) tickJobs_(step, cfg, now);
-  return tickReport_('minuteTick', t0, ms, sync && sync.ms ? JSON.stringify(sync.ms) : '');
+  if (due) tickJobs_(step, cfg, now, { heavy: heavy });
+  return tickReport_(
+    'minuteTick',
+    t0,
+    ms,
+    (heavy ? 'щогодинний ' : '') + (sync && sync.ms ? JSON.stringify(sync.ms) : ''),
+    heavy ? SLOW_HEAVY_MS : SLOW_MS,
+  );
 }
 
 const TICK_JOBS_MS = 4.5 * 60000; // кожен 5-й щохвилинний запуск (з запасом на зсув старту) і кожен 10-хвилинний
+const TICK_HEAVY_MS = 55 * 60000; // щогодинний запуск: усе, що читає таблицю про всяк випадок
+const TICK_CACHE_KEYS = ['cfg', 'tick_at', 'hour_at'];
+const SLOW_MS = 5000; // довший запуск — WARN у «Журнал»
+const SLOW_HEAVY_MS = 15000; // щогодинний завжди відкриває таблицю: 5–10 с для нього — норма
 const MINUTE_AHEAD_MS = 11 * 60000; // щохвилинний режим — за один 10-хвилинний запуск до відкриття
 
 /** step(назва, fn): виконує крок, пише час у ms; виняток — у «Журнал», решта кроків виконується далі. */
@@ -317,23 +340,42 @@ function minuteFast_(now, sched) {
   return isOpenAt_(now, sched) || isOpenAt_(new Date(now.getTime() + MINUTE_AHEAD_MS), sched);
 }
 
-/** Раз на ~5 хв (раніше — окремий тригер tick): повтор Telegram, нагадування, прайс, відкладена перезбірка сайту. */
-function tickJobs_(step, cfg, now) {
-  CacheService.getScriptCache().put('tick_at', String(Date.now()), 3600);
+/**
+ * Раз на ~5 хв: повтор Telegram, відкладена перезбірка сайту — таблицю відкривають, лише коли є робота, —
+ * і нагадування, якщо настав час (remind_at). opts.heavy — раз на годину: ще й прайс, а нагадування — без огляду на час.
+ */
+function tickJobs_(step, cfg, now, opts) {
+  const heavy = !!(opts && opts.heavy);
+  const cache = CacheService.getScriptCache();
+  cache.put('tick_at', String(Date.now()), 3600);
+  if (heavy) cache.put('hour_at', String(Date.now()), 7200);
   step('повтор Telegram', retryTelegramQueue_);
   step('нагадування', function () {
     cfg = cfg || tickConfig_();
-    if (cfg.remind && isOpenAt_(now, cfg.sched)) sendReminders_(cfg.sched, now);
+    if (!cfg.remind || !isOpenAt_(now, cfg.sched)) return;
+    if (!heavy && now.getTime() < Number(cache.get('remind_at') || 0)) return;
+    // Позначка — до читання: заявка, перенесена під час нього, поставить свій, раніший час
+    cache.put('remind_at', String(now.getTime() + REMIND_IDLE_MS), 21600);
+    const next = sendReminders_(cfg.sched, now);
+    if (next) remindBy_(next);
   });
-  step('прайс', checkPricesChanged_);
+  if (heavy) step('прайс', checkPricesChanged_);
   step('перезбірка', maybeDeploy_);
 }
 
-/** Час кроків тригера: у лог виконання завжди, у «Журнал» — якщо запуск довший за 5 с. */
-function tickReport_(name, t0, ms, extra) {
+/**
+ * Час кроків тригера: у лог виконання завжди, у «Журнал» — якщо запуск довший за slowMs (типово 5 с).
+ * «Початок» — перший рядок обробника, «кінець» — останній. Різниця з «Виконаннями» Google — запуск середовища до
+ * завантаження коду й дозапис таблиці після виходу: зсередини скрипту їх не видно. «Код» — глобальна ініціалізація.
+ */
+function tickReport_(name, t0, ms, extra, slowMs) {
   const total = Date.now() - t0;
   const text =
-    'разом ' +
+    'початок ' +
+    fmtMs_(t0) +
+    ', код ' +
+    (t0 - BOOT_AT) +
+    ' мс · разом ' +
     total +
     ' мс · ' +
     Object.keys(ms)
@@ -344,14 +386,21 @@ function tickReport_(name, t0, ms, extra) {
     (extra ? ' · ' + extra : '');
   console.log(name + ': ' + text);
   // У «Журнал» — не частіше разу на годину для кожного тригера (у лог виконання — завжди)
-  if (total > 5000) {
+  if (total > (slowMs || SLOW_MS)) {
     const cache = CacheService.getScriptCache();
     if (!cache.get('slow_' + name)) {
       cache.put('slow_' + name, '1', 3600);
+      const t = Date.now();
       log_('WARN', name + ' повільно', text);
+      console.log(name + ': запис у «Журнал» ' + (Date.now() - t) + ' мс, кінець ' + fmtMs_(Date.now()));
     }
   }
   return { total: total, ms: ms };
+}
+
+/** «04:03:12.051» за Києвом. */
+function fmtMs_(t) {
+  return fmtDate_(new Date(t), 'HH:mm:ss') + '.' + ('00' + (t % 1000)).slice(-3);
 }
 
 /** Ручний запуск (і старі тригери до setup()) — те саме, що minuteTick. */
@@ -369,17 +418,24 @@ function pollButtons_(props) {
   if (cache.get('polling')) return;
   cache.put('polling', '1', 50);
   let updates = [];
-  try {
-    const offset = Number(props.TG_OFFSET || 0);
-    const res = tgApi_('getUpdates', {
-      offset: offset || undefined,
-      timeout: 0,
-      limit: 50,
-      allowed_updates: ['callback_query'],
-    });
-    updates = res.result || [];
-  } catch (e) {
-    log_('ERROR', 'Telegram: getUpdates', e.message);
+  // Поодинокі збої мережі Google («Недійсна адреса», 25.12.2026 04:33) минають самі: один повтор, ERROR — після двох
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = tgApi_('getUpdates', {
+        offset: Number(props.TG_OFFSET || 0) || undefined,
+        timeout: 0,
+        limit: 50,
+        allowed_updates: ['callback_query'],
+      });
+      updates = res.result || [];
+      break;
+    } catch (e) {
+      if (attempt === 2) log_('ERROR', 'Telegram: getUpdates', 'двічі поспіль: ' + e.message);
+      else {
+        console.log('getUpdates, спроба 1: ' + maskSecrets_(e.message));
+        Utilities.sleep(1000);
+      }
+    }
   }
   updates.forEach(function (u) {
     try {
@@ -556,11 +612,23 @@ function handleCallback_(cq) {
 
 // ---------- Нагадування ----------
 
+const REMIND_AFTER_MIN = 15; // робочих хвилин без відповідального
+const REMIND_IDLE_MS = 2 * 3600000; // нема про що нагадувати — чекаємо на нову заявку або щогодинний запуск
+
+/** Перевірити нагадування не пізніше ніж о ts (кеш remind_at): раніший час не відсуваємо. */
+function remindBy_(ts) {
+  const cache = CacheService.getScriptCache();
+  const cur = cache.get('remind_at');
+  if (cur === null || cur === undefined) return; // позначки немає — найближчі роботи тика й так перевірять
+  if (ts < Number(cur)) cache.put('remind_at', String(ts), 21600);
+}
+
 /**
  * Нагадування: «Нова» без відповідального понад 15 робочих хвилин — одне повідомлення на заявку.
  * Одне читання колонок від «№» до «Відповідальний» на аркуш, усі рядки: нові заявки пишуться знизу.
  * Не старші за один робочий день: рахуємо робочі хвилини, а не добу за годинником, інакше заявки з п'ятниці ввечері
  * й вихідних у понеділок були б уже «старі» і лишились би без нагадування.
+ * Повертає час (мс), коли варто перевірити знову, або 0, якщо чекати нема на що.
  */
 function sendReminders_(sched, now) {
   const dayMin = Math.max.apply(
@@ -570,7 +638,12 @@ function sendReminders_(sched, now) {
     }),
   );
   const reminded = jsonProp_('TG_REMINDED', []);
-  let changed = false;
+  let changed = false,
+    next = 0;
+  const wait = function (min) {
+    const at = now.getTime() + min * 60000;
+    if (!next || at < next) next = at;
+  };
   [
     [SH.LEADS, LC],
     [SH.EQUIP, EC],
@@ -587,7 +660,8 @@ function sendReminders_(sched, now) {
         if (!id || r[C.status - 1] !== 'Нова' || r[C.manager - 1]) return;
         if (!(created instanceof Date) || now - created > 8 * 86400000 || reminded.indexOf(id) >= 0) return;
         const wm = workingMinutesBetween_(created, now, sched);
-        if (wm < 15 || wm > dayMin) return;
+        if (wm < REMIND_AFTER_MIN) return wait(REMIND_AFTER_MIN - wm);
+        if (wm > dayMin) return;
         const lead = leadFromRow_(sh, i + 2);
         try {
           tgApi_('sendMessage', {
@@ -607,10 +681,12 @@ function sendReminders_(sched, now) {
           changed = true;
         } catch (e) {
           log_('WARN', 'Telegram: нагадування', id + ': ' + e.message);
+          wait(0);
         }
       });
   });
   if (changed) setJsonProp_('TG_REMINDED', reminded.slice(-300));
+  return next;
 }
 
 // ---------- Ранкове зведення ----------

@@ -24,7 +24,7 @@ const INBOX_CACHE_KEYS = ['inbox_dirty', 'inbox_seen', 'inbox_retry_at'];
 const MS_PREFIX = 'MS_'; // рядок «Нова заявка» з часом кроків — для «Журналу»
 const QUEUE_WARN_N = 50; // ключів IN_ — попередження
 const QUEUE_WARN_BYTES = 300 * 1024; // розмір Script Properties (межа Google — 500 КБ)
-const INBOX_FULL_READ_S = 3600; // повне читання «Вхідних» без нових заявок — раз на годину
+const INBOX_FULL_READ_S = 7200; // повне читання «Вхідних» без нових заявок — щогодини з minuteTick; це запас, якщо він не спрацював
 const STASH_MAX = 8500; // байтів на значення (межа Google — 9 КБ)
 // Поля заявки, що зберігаються в «Дані» (JSON). Байтів фото там немає — вони на Drive.
 const INBOX_FIELDS = [
@@ -177,6 +177,7 @@ function readStash_(sh, lap) {
   const all = PropertiesService.getScriptProperties().getProperties();
   // Розмір сховища — для попередження (межа Google — 500 КБ на всі властивості)
   const out = {
+    props: all,
     items: [],
     drop: [],
     log: [],
@@ -403,7 +404,7 @@ function syncInboxLocked_(opts) {
   out.bytes = stash.bytes;
   const last = stash.last;
   // Рядки до INBOX_FROM усі перенесені — не читаємо їх щоразу.
-  let from = Math.max(2, Number(prop_('INBOX_FROM', '2')) || 2);
+  let from = Math.max(2, Number(stash.props.INBOX_FROM || 2) || 2);
   if (from > last + 1) from = 2; // рядки видалили вручну — читаємо все заново (повтор безпечний)
   // Рядки аркуша від INBOX_FROM і одразу за ними — нові з черги (їх ще не записано; рядок аркуша = from + індекс)
   const vals = (
@@ -585,10 +586,16 @@ function syncInboxLocked_(opts) {
   // Наступний запуск читає з першого неперенесеного рядка.
   let k = 0;
   while (k < st.length && st[k][0] === INBOX_DONE) k++;
-  if (from + k !== from || prop_('INBOX_FROM') === null) setProp_('INBOX_FROM', from + k);
+  if (String(from + k) !== stash.props.INBOX_FROM) setProp_('INBOX_FROM', from + k);
+  lap('INBOX_FROM');
 
   // Завислі: «нова» понад 5 хв або «помилка» після всіх спроб — одне сповіщення на заявку.
-  const alerted = jsonProp_('INBOX_ALERTED', []);
+  let alerted = [];
+  try {
+    alerted = JSON.parse(stash.props.INBOX_ALERTED || '[]');
+  } catch (e) {
+    /* зіпсований список — почнемо новий */
+  }
   const now = Date.now();
   vals.forEach(function (r, i) {
     const id = String(r[IC.id - 1]);
@@ -628,6 +635,7 @@ function syncInboxLocked_(opts) {
   });
   if (next) cache.put('inbox_retry_at', String(next), 21600);
   else cache.remove('inbox_retry_at');
+  if (out.moved) remindBy_(now + REMIND_AFTER_MIN * 60000);
   lap('завислі');
   const dropped = dropStash_(stash);
   lap('видалення ключів (' + dropped + ')');
