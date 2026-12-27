@@ -92,6 +92,7 @@ npm run build:hosting   # те саме + dist/.htaccess + перевірка н
 | `npm run smoke` | живий web app: схема прайсу, статус, час відповіді (лише GET, нічого не пише) |
 | `npm run smoke:lead` | одна заявка `smoke:true` з маленьким JPEG; повтор із тим самим `submissionId` → той самий номер |
 | `npm run smoke:concurrency` | 6 одночасних SMOKE-заявок з одного випадкового номера: рівно 3 `ok` і 3 `rate`, кожен прийнятий номер є в «Заявках», порожніх рядків не додалося. **Пише** 3 рядки «Спам» і 3 повідомлення в Telegram |
+| `npm run perf` | швидкість кожної сторінки й файла, 5–50 одночасних відвідувачів, ціни й графік з таблиці (лише GET; тестовий сайт, інший — `PERF_URL`). Окремо: `npm run perf -- speed`, `load`, `api`. Звіт — `perf-report.md`. У VS Code: Terminal → Run Task → «Швидкість…»; у GitHub: Actions → Хостинг → `speed` |
 | `npm run verify:live` | спершу `smoke:concurrency` (пише тестові заявки; `npm run verify:live -- --skip-concurrency` — без них), далі розгорнутий сайт (`BASE_URL`, за замовчуванням production): сторінки 200, ціни й дата з таблиці в HTML `/price`, бойова форма, CORS; мобільне меню (тест з e2e на проді) |
 | `npm run lighthouse:mobile` | бюджет головної на телефоні: Performance ≥ 90, CLS < 0.05, JS ≤ 25 КБ gzip (розділ 8) |
 | `npm run gas:push` | `test:gas` → `clasp push` → нова версія **того самого** розгортання (URL `/exec` не змінюється) → `smoke` |

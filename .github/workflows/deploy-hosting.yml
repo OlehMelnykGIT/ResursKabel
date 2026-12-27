@@ -10,7 +10,7 @@ on:
       action:
         description: Що зробити
         type: choice
-        options: [check, staging, production, verify, rollback]
+        options: [check, staging, production, verify, rollback, speed]
         default: check
   push:
     branches: [main]
@@ -30,7 +30,7 @@ env:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || vars.HOSTING_AUTODEPLOY == '1'
+    if: inputs.action != 'speed' && (github.event_name == 'workflow_dispatch' || vars.HOSTING_AUTODEPLOY == '1')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -68,3 +68,33 @@ jobs:
           HOSTING_STAGING_PATH: ${{ vars.HOSTING_STAGING_PATH }}
           HOSTING_STAGING_URL: ${{ vars.HOSTING_STAGING_URL }}
         run: bash scripts/deploy-hosting.sh "$ACTION"
+
+  # Швидкість і одночасні запити на тестовому сайті (лише GET). Тут, а не окремим файлом, щоб через спільну
+  # групу hosting не міряти сайт посеред викладки. Звіт — на сторінці запуску (Summary).
+  speed:
+    name: швидкість (тестовий сайт)
+    if: inputs.action == 'speed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: npm run perf
+        env:
+          PERF_URL: ${{ vars.HOSTING_STAGING_URL }}
+          PUBLIC_GAS_URL: ${{ secrets.PUBLIC_GAS_URL || secrets.GAS_URL }}
+        run: npm run perf
+      - name: Lighthouse, телефон
+        if: always()
+        env:
+          BASE_URL: ${{ vars.HOSTING_STAGING_URL }}
+          LH_WARN_ONLY: '1'
+        run: |
+          for p in / /ru/ /price /contacts /pererobka /service/pryiom-kabeliu; do
+            LH_PATH=$p npm run -s lighthouse:mobile 2>&1 | tee -a lh.txt
+          done
+          { echo '## Lighthouse, телефон'; echo '```'; cat lh.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

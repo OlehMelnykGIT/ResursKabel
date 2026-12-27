@@ -11,8 +11,10 @@ dist-e2e-keys/
 *.log
 .vscode/*
 !.vscode/extensions.json
+!.vscode/tasks.json
 .venv-fonts/
 test-results/
+perf-report.md
 playwright-report/
 .env
 .clasp.json
