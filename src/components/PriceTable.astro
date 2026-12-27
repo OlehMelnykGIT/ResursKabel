@@ -73,7 +73,7 @@ const items = rows.map((r) => ({ r, p: formatPrice(r, lang), name: r.name[lang] 
         data-name={name.toLocaleLowerCase(lang)}
       >
         <div class="min-w-0 flex-1">
-          <p class="font-medium text-graphite">{name}</p>
+          <p class="font-medium wrap-anywhere text-graphite">{name}</p>
           <p class="mt-0.5" data-price-cell="card">
             {p.isNumeric ? (
               <>
@@ -93,7 +93,7 @@ const items = rows.map((r) => ({ r, p: formatPrice(r, lang), name: r.name[lang] 
           aria-label={`${t('price.estimate')}: ${name}`}
         >
           <Icon name="lucide:camera" class="size-4" aria-hidden="true" />
-          {t('price.estimate')}
+          <span class="max-[359px]:sr-only">{t('price.estimate')}</span>
         </a>
       </li>
     ))}

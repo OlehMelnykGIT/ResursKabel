@@ -51,6 +51,7 @@
     font-weight: 600;
     line-height: 1.15;
     text-wrap-style: balance; /* longhand: не скидає nowrap батька */
+    overflow-wrap: anywhere; /* запобіжник: надто довге слово переноситься, а не розсуває сторінку */
   }
   h1 {
     font-weight: 700;
@@ -78,6 +79,10 @@
   }
   [hidden] {
     display: none !important;
+  }
+  /* Колонка сітки не ширша за екран, навіть якщо всередині довге слово (вузькі телефони) */
+  .grid > * {
+    min-width: 0;
   }
 }
 
@@ -126,7 +131,8 @@
   }
 
   .title-section {
-    font-size: clamp(1.625rem, 1.2rem + 2vw, 2.75rem);
+    /* Друга частина min() — телефони: довгі слова («электротехнического») мають вміщатися від 320 px */
+    font-size: clamp(1.25rem, min(1.2rem + 2vw, 0.45rem + 4.1vw), 2.75rem);
   }
 
   /* Кнопки */
@@ -197,6 +203,8 @@
     min-height: 3.5rem;
     padding: 0.9rem 1.75rem;
     font-size: 1.0625rem;
+    text-align: center;
+    white-space: normal; /* довгий підпис на вузькому телефоні — у два рядки */
   }
   .btn-sm {
     min-height: 2.5rem;

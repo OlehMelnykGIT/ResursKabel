@@ -43,7 +43,7 @@ const phone = primaryPhone(site);
             <li class="group relative" data-dropdown>
               <button
                 type="button"
-                class="flex items-center gap-1 rounded-lg px-2.5 py-2 font-medium whitespace-nowrap text-white/85 transition-colors hover:text-white xl:px-3"
+                class="flex items-center gap-1 rounded-lg px-2 py-2 font-medium whitespace-nowrap text-white/85 transition-colors hover:text-white xl:px-3"
                 aria-expanded="false"
                 aria-haspopup="true"
                 data-dropdown-toggle
@@ -77,7 +77,7 @@ const phone = primaryPhone(site);
               <a
                 href={item.href}
                 aria-current={isCurrent(item.href) ? 'page' : undefined}
-                class="relative rounded-lg px-2.5 py-2 font-medium whitespace-nowrap text-white/85 xl:px-3 transition-colors hover:text-white aria-[current=page]:text-white aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-3 aria-[current=page]:after:-bottom-0.5 aria-[current=page]:after:h-0.5 aria-[current=page]:after:bg-copper"
+                class="relative rounded-lg px-2 py-2 font-medium whitespace-nowrap text-white/85 xl:px-3 transition-colors hover:text-white aria-[current=page]:text-white aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-3 aria-[current=page]:after:-bottom-0.5 aria-[current=page]:after:h-0.5 aria-[current=page]:after:bg-copper"
               >
                 {item.name}
               </a>
@@ -102,7 +102,8 @@ const phone = primaryPhone(site);
         data-open-lead
       >
         <Icon name="lucide:camera" class="size-4" aria-hidden="true" />
-        {t('cta.estimate')}
+        <!-- 1024–1279 px: повне меню + текст кнопки не вміщаються, лишається іконка -->
+        <span class="lg:sr-only xl:not-sr-only">{t('cta.estimate')}</span>
       </a>
       <button
         type="button"
