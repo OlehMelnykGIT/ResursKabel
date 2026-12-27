@@ -66,6 +66,13 @@ const hiddenProductPaths = products
   .filter((/** @type {{is_published: boolean}} */ p) => !p.is_published)
   .map((/** @type {{slug: string}} */ p) => `/products/${p.slug}`);
 
+/** Коли змінився прайс: дата для сторінок із цінами. Де справжньої дати зміни немає — lastmod не пишемо:
+ *  вигаданим датам Google перестає вірити. */
+const pricesUpdated = JSON.parse(
+  readFileSync(new URL('./content/prices.json', import.meta.url), 'utf8'),
+).updatedAtIso;
+const HAS_PRICES = /^\/(ru\/)?($|price$|tsina-|service\/)/;
+
 /** Сторінки з is_indexed: false (cookies-terms, 404) — без sitemap і з noindex. */
 const NOINDEX = ['/cookies-terms', '/404'];
 
@@ -95,7 +102,7 @@ export default defineConfig({
     devPages(),
     icon({ include: { lucide: ['*'] } }),
     sitemap({
-      i18n: { defaultLocale: 'uk', locales: { uk: 'uk-UA', ru: 'ru-UA' } },
+      i18n: { defaultLocale: 'uk', locales: { uk: 'uk', ru: 'ru' } },
       filter: (page) => {
         const path = new URL(page).pathname.replace(/^\/ru(?=\/|$)/, '') || '/';
         if (path.startsWith('/dev')) return false;
@@ -107,7 +114,13 @@ export default defineConfig({
         // Канонічна адреса головної RU — зі слешем: /ru/
         const fix = (/** @type {string} */ u) => (u === `${SITE}/ru` ? `${SITE}/ru/` : u);
         item.url = fix(item.url);
-        if (item.links) item.links = item.links.map((l) => ({ ...l, url: fix(l.url) }));
+        if (item.links) {
+          item.links = item.links.map((l) => ({ ...l, url: fix(l.url) }));
+          // Як у <head>: для решти мов — українська версія
+          const uk = item.links.find((l) => l.lang === 'uk');
+          if (uk) item.links.push({ lang: 'x-default', url: uk.url });
+        }
+        if (HAS_PRICES.test(new URL(item.url).pathname)) item.lastmod = pricesUpdated;
         return item;
       },
     }),

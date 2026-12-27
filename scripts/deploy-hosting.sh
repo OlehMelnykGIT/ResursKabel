@@ -48,6 +48,14 @@ verify() {
     cat - <(echo '/price/ 301 @/price') <(echo '/categories/kabel 301 @/price'))
   # Саме нова збірка, а не кеш чи старий сайт
   is_new || { echo "  ✘ /price: немає форми нового сайту"; bad=1; }
+  # Робочий домен відкритий для Google, тестовий — закритий
+  local closed=0
+  [ "$(curl -s -o /dev/null -D - -m 20 "$URL/price" | grep -ci '^x-robots-tag:.*noindex')" -gt 0 ] && closed=1
+  if [ "$URL" = https://resurskabel.com.ua ]; then
+    [ $closed = 0 ] || { echo "  ✘ /price: сайт закрито від Google (X-Robots-Tag: noindex)"; bad=1; }
+  else
+    [ $closed = 1 ] || { echo "  ✘ /price: тестовий сайт відкрито для Google"; bad=1; }
+  fi
   return $bad
 }
 

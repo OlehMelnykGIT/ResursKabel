@@ -5,6 +5,7 @@
  *   npm run perf -- api     ціни й графік з Apps Script: по одному, далі 5 → 10 → 15 одночасно
  *   npm run perf            усе разом
  *
+ *   PERF_STAGES     свої рівні для `load`, напр. PERF_STAGES=8 (GitHub так навантажує з кількох адрес)
  *   PERF_URL        що міряти (за замовчуванням тестовий сайт https://test.resurskabel.com.ua)
  *   PUBLIC_GAS_URL  web app для `api` (з .env.local)
  *
@@ -40,7 +41,11 @@ if (!/^(localhost|127\.0\.0\.1|(test\.|www\.)?resurskabel\.com\.ua)$/.test(new U
 const PAGE_P95 = 1000;
 const LOAD_P95 = 3000;
 const API_P95 = 8000;
-const LOAD_STAGES = [5, 10, 25, 50];
+const LOAD_STAGES = (env('PERF_STAGES') || '5,10,25,50').split(',').map(Number);
+if (LOAD_STAGES.some((n) => !Number.isInteger(n) || n < 1 || n > 50)) {
+  console.error('✘ perf: PERF_STAGES — числа від 1 до 50 через кому');
+  process.exit(1);
+}
 const LOAD_SECONDS = 8;
 const API_STAGES = [5, 10, 15];
 
@@ -108,6 +113,12 @@ async function sitemapPages(): Promise<string[]> {
   if (!pages.length) throw new Error('sitemap порожній');
   return pages;
 }
+/** Файли, на які посилається сторінка (без srcset: з нього браузер бере один варіант) */
+const assetsOf = (html: string) => [
+  ...new Set(
+    [...html.matchAll(/(?:src|href|poster|data-src)="(\/(?:_astro|video)\/[^"]+)"/g)].map((m) => m[1]!),
+  ),
+];
 const errorKinds = (samples: Sample[]) => {
   const kinds = new Map<string, number>();
   for (const s of samples) if (!s.ok) kinds.set(s.error!, (kinds.get(s.error!) ?? 0) + 1);
@@ -115,12 +126,36 @@ const errorKinds = (samples: Sample[]) => {
 };
 const path = (u: string) => decodeURIComponent(new URL(u).pathname);
 
+/** Скільки файлів відкриває браузер разом зі сторінкою: чи не впирається одна людина в ліміт хостингу */
+async function bursts(filesOf: Map<string, string[]>) {
+  out('## Одна людина: сторінка й усі її файли разом');
+  out();
+  out('| Сторінка | Файлів | Помилок | Усе разом, мс |');
+  out('| --- | ---: | ---: | ---: |');
+  const notes: string[] = [];
+  for (const [url, files] of [...filesOf].sort((a, b) => b[1].length - a[1].length).slice(0, 5)) {
+    const t = performance.now();
+    const hits = await Promise.all(
+      [url, ...files].map((u) =>
+        get(u, u.endsWith('.mp4') ? { headers: { Range: 'bytes=0-262143' } } : undefined),
+      ),
+    );
+    const bad = hits.filter((h) => !h.ok).length;
+    out(`| ${path(url)} | ${files.length} | ${bad} | ${Math.round(performance.now() - t)} |`);
+    if (bad) notes.push(`${path(url)} з усіма файлами: помилок ${bad} (${errorKinds(hits)})`);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  out();
+  notes.forEach(problem);
+}
+
 async function speed(pages: string[]) {
   out(`## Сторінки по одній (${pages.length})`);
   out();
   await get(BASE); // з'єднання (DNS, TLS) не рахуємо до першої сторінки
   const rows: { url: string; ttfb: number; ms: number; bytes: number }[] = [];
   const assets = new Set<string>();
+  const filesOf = new Map<string, string[]>();
   for (const url of pages) {
     const tries = [await get(url), await get(url), await get(url)];
     const bad = tries.find((h) => !h.ok);
@@ -140,8 +175,9 @@ async function speed(pages: string[]) {
       ),
       bytes: tries[0]!.bytes,
     });
-    for (const m of tries[0]!.body.matchAll(/(?:src|href|poster|data-src)="(\/(?:_astro|video)\/[^"]+)"/g))
-      assets.add(BASE + m[1]!);
+    const files = assetsOf(tries[0]!.body).map((p) => BASE + p);
+    filesOf.set(url, files);
+    files.forEach((f) => assets.add(f));
   }
   const all = rows.map((r) => r.ms);
   const p95 = Math.round(percentile(all, 95));
@@ -160,16 +196,24 @@ async function speed(pages: string[]) {
   out(`## Файли сторінок (${assets.size})`);
   out();
   const files: { url: string; hit: Hit }[] = [];
+  const uncached: string[] = [];
   for (const url of assets) {
     const video = url.endsWith('.mp4');
     const hit = await get(url, video ? { headers: { Range: 'bytes=0-262143' } } : undefined);
     if (!hit.ok) problem(`${path(url)}: ${hit.error}`);
     else {
       files.push({ url, hit });
-      if (!/max-age=31536000/.test(hit.headers.get('cache-control') ?? ''))
-        problem(`${path(url)}: немає кешу на рік (cache-control: ${hit.headers.get('cache-control')})`);
+      // Імена з хешем: тиждень — мінімум, на Apache наш .htaccess дає рік
+      const age = Number(/max-age=(\d+)/.exec(hit.headers.get('cache-control') ?? '')?.[1] ?? 0);
+      if (age < 604_800) uncached.push(path(url));
     }
   }
+  if (uncached.length)
+    problem(
+      `кеш браузера коротший за тиждень у ${uncached.length} з ${files.length} файлів (напр. ${uncached[0]}): ` +
+        'панель хостингу → Налаштування сайту → Кешування',
+    );
+  out();
   out('| Тип | Файлів | Медіана, мс | p95, мс | Найбільший |');
   out('| --- | ---: | ---: | ---: | ---: |');
   const ext = (u: string) => path(u).split('.').pop()!;
@@ -182,6 +226,7 @@ async function speed(pages: string[]) {
     );
   }
   out();
+  await bursts(filesOf);
 }
 
 /** `users` потоків без пауз: кожен бере наступну сторінку, щойно отримав попередню */

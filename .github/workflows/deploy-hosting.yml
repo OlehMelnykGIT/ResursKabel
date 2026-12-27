@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        if: env.ACTION == 'staging' || env.ACTION == 'production'
+        if: env.ACTION == 'staging' || env.ACTION == 'production' || env.ACTION == 'verify'
         with:
           node-version: 22
           cache: npm
@@ -68,6 +68,13 @@ jobs:
           HOSTING_STAGING_PATH: ${{ vars.HOSTING_STAGING_PATH }}
           HOSTING_STAGING_URL: ${{ vars.HOSTING_STAGING_URL }}
         run: bash scripts/deploy-hosting.sh "$ACTION"
+      - name: Чи готові сторінки до індексації (живий сайт)
+        if: env.ACTION == 'staging' || env.ACTION == 'verify'
+        env:
+          URL: ${{ env.ACTION == 'staging' && vars.HOSTING_STAGING_URL || 'https://resurskabel.com.ua' }}
+        run: |
+          [ -d node_modules ] || npm ci
+          npm run -s check:index -- "$URL"
 
   # Швидкість і одночасні запити на тестовому сайті (лише GET). Тут, а не окремим файлом, щоб через спільну
   # групу hosting не міряти сайт посеред викладки. Звіт — на сторінці запуску (Summary).
@@ -83,13 +90,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: npm run perf
-        env:
-          PERF_URL: ${{ vars.HOSTING_STAGING_URL }}
-          PUBLIC_GAS_URL: ${{ secrets.PUBLIC_GAS_URL || secrets.GAS_URL }}
-        run: npm run perf
+      # Спершу Lighthouse: після навантаження хостинг кілька хвилин відмовляє цій адресі (429)
       - name: Lighthouse, телефон
-        if: always()
         env:
           BASE_URL: ${{ vars.HOSTING_STAGING_URL }}
           LH_WARN_ONLY: '1'
@@ -98,3 +100,36 @@ jobs:
             LH_PATH=$p npm run -s lighthouse:mobile 2>&1 | tee -a lh.txt
           done
           { echo '## Lighthouse, телефон'; echo '```'; cat lh.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: npm run perf
+        env:
+          PERF_URL: ${{ vars.HOSTING_STAGING_URL }}
+          PUBLIC_GAS_URL: ${{ secrets.PUBLIC_GAS_URL || secrets.GAS_URL }}
+        run: npm run perf
+
+  # Хостинг обмежує запити з ОДНІЄЇ адреси, тому багато людей водночас — це кілька машин із різними адресами
+  speed-many:
+    name: багато відвідувачів (${{ matrix.n }} з 4)
+    if: inputs.action == 'speed' && !cancelled()
+    needs: speed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Старт усіх машин водночас
+        run: |
+          at=$(( ($(date +%s) / 180 + 1) * 180 ))
+          sleep $(( at - $(date +%s) )); date -u
+      - name: npm run perf -- load
+        env:
+          PERF_URL: ${{ vars.HOSTING_STAGING_URL }}
+          PERF_STAGES: '4,8'
+        run: npm run perf -- load
