@@ -1,0 +1,76 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Швидкість: усе",
+      "type": "shell",
+      "command": "npm run perf",
+      "detail": "Сторінки, одночасні запити й таблиця. Лише читання, ~3 хв. Звіт — perf-report.md",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Швидкість: кожна сторінка й файл",
+      "type": "shell",
+      "command": "npm run perf -- speed",
+      "detail": "Час і розмір. Лише читання",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Швидкість: одночасні відвідувачі",
+      "type": "shell",
+      "command": "npm run perf -- load",
+      "detail": "5 → 10 → 20 потоків на тестовий сайт. Лише читання",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Швидкість: ціни й графік з таблиці",
+      "type": "shell",
+      "command": "npm run perf -- api",
+      "detail": "Потрібен PUBLIC_GAS_URL у .env.local. Лише читання",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Швидкість: запис заявок (ПИШЕ в таблицю)",
+      "type": "shell",
+      "command": "npm run smoke:concurrency",
+      "detail": "17 тестових заявок «Спам» у таблицю й 17 повідомлень у Telegram. Потрібен SMOKE_KEY; повтор — через 10 хв",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "Швидкість: Lighthouse, телефон",
+      "type": "shell",
+      "command": "npm run lighthouse:mobile",
+      "detail": "Оцінка головної на тестовому сайті",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "options": {
+        "env": {
+          "BASE_URL": "https://test.resurskabel.com.ua"
+        }
+      }
+    }
+  ]
+}
