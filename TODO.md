@@ -4,6 +4,8 @@
 
 ## MVP — лишилось
 
+0. [ ] **`npm run gas:push`** — у таблиці працює стара версія Apps Script: збірка Vercel 26.12 бере графік із запасного файла («потрібен gas:push»). Після цього в лозі має бути «Графік: з таблиці».
+
 Мета MVP: сайт на Vercel приймає заявки й показує ціни з таблиці. Код готовий; лишились дії людини (покроково — README, розділи 7 і 9).
 
 1. [ ] **Vercel → Environment Variables** (Production, Preview, Development — однаково): `PUBLIC_GAS_URL`, `PUBLIC_FORM_KEY` → Redeploy. Без них `build:vercel` тепер падає (так задумано).
@@ -75,7 +77,7 @@
 25. Apps Script розгорнуто й прив'язано до «Ресурс Кабель — CRM»; оновлення — лише `npm run gas:push`. Середовище одне (та сама таблиця для Vercel і хостингу); тестова копія — лише для `runTests`.
 26. Vercel — див. «MVP — лишилось».
 27. У `.env.local` — бойові `PUBLIC_GAS_URL` і `PUBLIC_FORM_KEY`; `npm run build:hosting` без помилок (збірка, `.htaccess`, Apache-тест, `/dev` у збірці немає).
-28. Бекап поточного сайту в панелі Ukraine.com.ua. Далі заливка за README, розділ 5.
+28. Бекап поточного сайту в панелі Ukraine.com.ua. Далі перехід за [docs/hosting-migration.md](docs/hosting-migration.md).
 
 ## Після заливки
 

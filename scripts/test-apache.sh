@@ -20,21 +20,26 @@ trap '"$HTTPD" -f "$TMP/httpd.conf" -k stop >/dev/null 2>&1 || true; rm -rf "$TM
 cp -R "$ROOT/dist" "$TMP/www"
 [ -f "$TMP/www/.htaccess" ] || { echo "test-apache: немає dist/.htaccess (npm run test:apache генерує його сам)"; exit 1; }
 mkdir -p "$TMP/logs"
+# На Debian/Ubuntu частину модулів вкомпільовано в apache2 — LoadModule для них дає помилку
+BUILTIN="$("$HTTPD" -l 2>/dev/null || true)"
+load() { # модуль файл
+  case "$BUILTIN" in *"$2.c"*) ;; *) echo "LoadModule $1 $MODS/$2.so" ;; esac
+}
 cat > "$TMP/httpd.conf" <<EOF
 ServerRoot "$TMP"
 Listen 127.0.0.1:$PORT
-LoadModule mpm_prefork_module $MODS/mod_mpm_prefork.so
-LoadModule authz_core_module $MODS/mod_authz_core.so
-LoadModule unixd_module $MODS/mod_unixd.so
-LoadModule mime_module $MODS/mod_mime.so
-LoadModule dir_module $MODS/mod_dir.so
-LoadModule rewrite_module $MODS/mod_rewrite.so
-LoadModule headers_module $MODS/mod_headers.so
-LoadModule expires_module $MODS/mod_expires.so
-LoadModule filter_module $MODS/mod_filter.so
-LoadModule deflate_module $MODS/mod_deflate.so
-LoadModule setenvif_module $MODS/mod_setenvif.so
-LoadModule log_config_module $MODS/mod_log_config.so
+$(load mpm_prefork_module mod_mpm_prefork)
+$(load authz_core_module mod_authz_core)
+$(load unixd_module mod_unixd)
+$(load mime_module mod_mime)
+$(load dir_module mod_dir)
+$(load rewrite_module mod_rewrite)
+$(load headers_module mod_headers)
+$(load expires_module mod_expires)
+$(load filter_module mod_filter)
+$(load deflate_module mod_deflate)
+$(load setenvif_module mod_setenvif)
+$(load log_config_module mod_log_config)
 ServerName resurskabel.com.ua
 PidFile $TMP/httpd.pid
 ErrorLog $TMP/logs/error.log
@@ -107,6 +112,11 @@ sec="$(curl -s -o /dev/null -D - -H 'Host: resurskabel.com.ua' "$BASE/price")"
 for h in 'Strict-Transport-Security: max-age=31536000; includeSubDomains' "Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-"; do
   echo "$sec" | grep -qiF "$h" || { echo "✗ /price: немає заголовка «$h»"; fail=1; }
 done
+
+# Індексація: робочий домен відкритий, будь-який інший (тестовий піддомен) — noindex
+echo "$sec" | grep -qi '^X-Robots-Tag' && { echo "✗ /price: робочий домен закрито від Google"; fail=1; }
+curl -s -o /dev/null -D - -H 'Host: test.resurskabel.com.ua' "$BASE/price" | grep -qi '^X-Robots-Tag: noindex' ||
+  { echo "✗ тестовий піддомен не має noindex"; fail=1; }
 
 # Відео: Range-запит (iOS) → 206, тип video/mp4, кеш на рік
 mp4="$(cd "$TMP/www" && ls video/*.mp4 2>/dev/null | head -1)"

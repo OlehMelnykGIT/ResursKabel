@@ -110,6 +110,10 @@ RewriteRule ^(.+?)/?$ - [R=404,L]
   # Рік лише https, разом із піддоменами. Без preload: зі списку браузерів швидко не вийти.
   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
   Header always set ${CSP_HEADER} "${csp}"
+  # Тестовий піддомен не повинен потрапити в Google поруч із робочим сайтом
+  <If "%{HTTP_HOST} !~ /^(www\\.)?resurskabel\\.com\\.ua(:\\d+)?$/">
+    Header always set X-Robots-Tag "noindex, nofollow"
+  </If>
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
 </IfModule>
 
