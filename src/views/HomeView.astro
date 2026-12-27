@@ -4,8 +4,8 @@
  *  1 перший екран (заголовок, «Оцінити за фото» / «Подзвонити», три факти, 3 ключові ціни з датою)
  *  2 вибір: регулярно / від підприємства   3 що приймаємо (5 груп + переробка)   4 міні-прайс (5 позицій)
  *  5 як працюємо (4 кроки)   6 «Переробник, а не перекупник» (кроки + цифри)   7 один ролик
- *  8 відгуки (від 3 записів)   9 форма   10 FAQ (3)
- * Усі ролики — на /pererobka, карта — на /contacts, обладнання — у меню, підвалі й каталозі.
+ *  8 відгуки (від 3 записів)   9 форма   10 карта «Приймаємо по всій Україні»   11 FAQ (3)
+ * Усі ролики — на /pererobka, обладнання — у меню, підвалі й каталозі.
  * У кожному блоці одна головна дія. На телефоні (вужче за lg) блоки з data-slide — «слайди» (global.css).
  * Тексти — зі старого сайту (heroes.json, pages.json → home), налаштування — content/home.json.
  */
@@ -18,6 +18,7 @@ import Steps from '~/components/Steps.astro';
 import Stats from '~/components/Stats.astro';
 import Faq from '~/components/Faq.astro';
 import CtaBlock from '~/components/CtaBlock.astro';
+import UkraineMap from '~/components/UkraineMap.astro';
 import Reviews from '~/components/Reviews.astro';
 import LineVideo from '~/components/LineVideo.astro';
 import ProcessSteps from '~/components/video/ProcessSteps.astro';
@@ -412,7 +413,10 @@ const title = await titleFor('page:home', lang, text.title);
     text={cta.paragraphs[0] ? plainText(cta.paragraphs[0]) : undefined}
   />
 
-  <!-- 10. FAQ -->
+  <!-- 10. Географія: та сама карта, що й у контактах -->
+  <UkraineMap lang={lang} contactsHref={`${localizePath('/contacts', lang)}#contacts`} slide />
+
+  <!-- 11. FAQ -->
   <section class="on-light section bg-white" aria-labelledby="home-faq-title">
     <div class="container-site grid gap-6 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
       <div>

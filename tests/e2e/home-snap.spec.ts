@@ -60,7 +60,9 @@ test.describe('Стрічка-слайди головної', () => {
     const cdp = await page.context().newCDPSession(page);
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 200, y }] });
-    for (let i = 1; i < (await slides.count()); i++) {
+    // До форми: вона вища за екран і гортається всередині, тож один свайп її не проходить
+    const beforeForm = await page.locator('[data-slide]:not(#lead-form, #lead-form ~ *)').count();
+    for (let i = 1; i < beforeForm; i++) {
       await touch('touchStart', 560);
       for (let s = 1; s <= 12; s++) {
         await touch('touchMove', 560 - s * 36);

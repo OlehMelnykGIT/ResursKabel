@@ -185,6 +185,33 @@ test.describe('Карта України', () => {
     await ctx.close();
   });
 
+  test('головна: місто на карті → картка; «Усі контакти» веде на /contacts; телефон — кнопка «Усі міста»', async ({
+    page,
+    isMobile,
+  }) => {
+    for (const [path, contacts] of [
+      ['/', '/contacts'],
+      ['/ru', '/ru/contacts'],
+    ] as const) {
+      await page.goto(path);
+      await acceptNecessary(page);
+      await toMap(page);
+      const all = page.locator(`[data-ukraine-map] a[href="${contacts}#map-title"]`);
+      if (isMobile) {
+        await expect(all).toBeVisible();
+        await expect(page.locator('[data-map-list]')).toBeHidden();
+        await page.locator('.map-city[data-city="kyiv"] .map-dot').click();
+      } else {
+        await expect(all).toBeHidden();
+        await page.locator('[data-map-list] [data-city="kyiv"]').click();
+      }
+      await expect(card(page)).toBeVisible();
+      await expect(card(page).locator('a[href^="tel:"]')).toHaveAttribute('href', PRIMARY_TEL);
+      await card(page).locator('[data-map-contacts]').click();
+      await expect(page).toHaveURL(new RegExp(`${contacts}#contacts$`));
+    }
+  });
+
   test('JSON-LD LocalBusiness: areaServed з містами', async ({ page }) => {
     await page.goto('/');
     const ld = await page
