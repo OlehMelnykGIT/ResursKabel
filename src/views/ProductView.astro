@@ -123,15 +123,15 @@ const title = await titleFor(`product:${slug}`, lang, text.title);
           <h1 class="mt-4 text-[1.75rem] leading-tight text-graphite sm:text-4xl">{text.h1}</h1>
           <p class="mt-4 text-lg text-steel-ink">{shortText(text.short_description)}</p>
           {badges && (
-            <ul class="mt-6 grid grid-cols-2 gap-3">
+            <ul class="mt-6 grid grid-cols-2 gap-2 sm:gap-3">
               {badges.chips.map((c) => {
                 const b = splitChip(c);
                 return (
-                  <li class="rounded-xl border border-graphite/10 bg-white p-4">
+                  <li class="rounded-xl border border-graphite/10 bg-white p-3 wrap-anywhere sm:p-4">
                     {b.value ? (
                       <>
                         <span class="font-display block font-semibold text-graphite tabular">{b.value}</span>
-                        <span class="mt-1 block text-sm text-steel-ink">{b.label}</span>
+                        <span class="mt-1 block text-[0.8125rem] text-steel-ink sm:text-sm">{b.label}</span>
                       </>
                     ) : (
                       <span class="font-semibold text-graphite">{b.label}</span>
@@ -217,10 +217,15 @@ const title = await titleFor(`product:${slug}`, lang, text.title);
             <tbody class="divide-y divide-graphite/8">
               {info.specs.map(([k, v]) => (
                 <tr class="odd:bg-paper/60">
-                  <th scope="row" class="px-6 py-3.5 font-medium text-steel-ink">
+                  <th
+                    scope="row"
+                    class="px-3 py-3 text-sm font-medium wrap-break-word max-[359px]:wrap-anywhere sm:px-6 sm:py-3.5 sm:text-base text-steel-ink"
+                  >
                     {k}
                   </th>
-                  <td class="px-6 py-3.5 text-right font-semibold text-graphite tabular">{v}</td>
+                  <td class="px-3 py-3 text-right text-sm font-semibold wrap-break-word max-[359px]:wrap-anywhere sm:px-6 sm:py-3.5 sm:text-base text-graphite tabular">
+                    {v}
+                  </td>
                 </tr>
               ))}
             </tbody>

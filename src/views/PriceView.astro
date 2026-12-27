@@ -94,15 +94,15 @@ const title = await titleFor('page:price', lang, text.title);
   </Hero>
 
   <div class="on-light bg-paper">
-    <!-- Вкладки груп + пошук (липка панель) -->
+    <!-- Вкладки груп + пошук (липка панель). В один ряд — лише від xl, де всі вкладки вміщаються поруч із пошуком -->
     <div
       class="sticky top-16 z-30 border-b border-graphite/10 bg-paper/95 backdrop-blur lg:top-[76px]"
       data-price-toolbar
     >
-      <div class="container-site flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
+      <div class="container-site flex flex-col gap-3 py-3 xl:flex-row xl:items-center xl:justify-between">
         <nav
           aria-label={t('price.tabsLabel')}
-          class="-mx-5 overflow-x-auto px-5 [scrollbar-width:none] md:mx-0 md:px-0"
+          class="-mx-5 min-w-0 overflow-x-auto px-5 [scrollbar-width:none] md:-mx-8 md:px-8 lg:mx-0 lg:px-0"
         >
           <ul class="flex gap-2 whitespace-nowrap">
             <li>
@@ -119,7 +119,7 @@ const title = await titleFor('page:price', lang, text.title);
             ))}
           </ul>
         </nav>
-        <div class="relative w-full lg:w-80" data-search-wrap hidden>
+        <div class="relative w-full xl:w-60 xl:shrink-0" data-search-wrap hidden>
           <label for="price-search" class="sr-only">
             {t('price.search')}
           </label>
@@ -140,7 +140,7 @@ const title = await titleFor('page:price', lang, text.title);
       </div>
     </div>
 
-    <section class="section pt-10 lg:pt-14" id="price-all" aria-labelledby="price-list-title">
+    <section class="section scroll-mt-20 pt-10 lg:pt-14" id="price-all" aria-labelledby="price-list-title">
       <div class="container-site">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <h2 id="price-list-title" class="title-section max-w-3xl text-graphite">
@@ -159,7 +159,7 @@ const title = await titleFor('page:price', lang, text.title);
                 caption={g.name}
                 captionHref={servicePath(g.slug, lang)}
                 rows={g.rows}
-                stickyTop="top-[8.5rem] lg:top-[8.75rem]"
+                stickyTop="top-[11.75rem] lg:top-[12.5rem] xl:top-[9.0625rem]"
               />
             </section>
           ))}
@@ -209,6 +209,12 @@ const title = await titleFor('page:price', lang, text.title);
       border-color 0.15s,
       color 0.15s;
   }
+  @media (min-width: 1024px) {
+    .price-tab {
+      padding-inline: 0.8125rem;
+      font-size: 0.9375rem;
+    }
+  }
   .price-tab:hover {
     border-color: var(--color-copper-ink);
   }
@@ -250,6 +256,10 @@ const title = await titleFor('page:price', lang, text.title);
     const select = (key: string, scroll: boolean) => {
       active = key;
       for (const t of tabs) t.setAttribute('aria-current', String(t.dataset.tab === key));
+      // На телефоні вкладки гортаються вбік: вибрана має бути видно повністю
+      const nav = toolbar.querySelector('nav')!;
+      const tab = tabs.find((t) => t.dataset.tab === key);
+      if (tab) nav.scrollLeft = tab.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
       apply();
       if (scroll) document.getElementById('price-all')?.scrollIntoView({ block: 'start' });
     };

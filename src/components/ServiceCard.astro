@@ -74,7 +74,7 @@ const {
         'mt-4 text-xl',
         variant === 'light' ? 'text-graphite' : 'text-white',
         compact &&
-          'max-sm:mt-0 max-sm:font-sans max-sm:text-[0.9375rem] max-sm:leading-snug max-sm:font-bold',
+          'max-sm:mt-0 max-sm:font-sans max-sm:text-[0.9375rem] max-sm:leading-snug max-sm:font-bold max-sm:hyphens-auto max-[389px]:text-[0.8125rem]',
       ]}
     >
       <a href={href} class="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
@@ -97,7 +97,7 @@ const {
         {priceLabel && (
           <span
             class:list={[
-              'block text-sm',
+              'block text-sm wrap-anywhere',
               compact && 'max-sm:text-[0.8125rem] max-sm:leading-snug',
               variant === 'light' ? 'text-steel-ink' : 'text-white/70',
             ]}
