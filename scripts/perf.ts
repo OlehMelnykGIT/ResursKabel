@@ -1,11 +1,11 @@
 /**
  * Швидкість сайту й одночасні запити. Нічого не записує: лише GET.
  *   npm run perf -- speed   кожна сторінка з sitemap, шрифти, скрипти, фото, відео: час і розмір
- *   npm run perf -- load    одночасні відвідувачі: 5 → 10 → 25 → 50
+ *   npm run perf -- load    одночасні відвідувачі: 5 → 10 → 20
  *   npm run perf -- api     ціни й графік з Apps Script: по одному, далі 5 → 10 → 15 одночасно
  *   npm run perf            усе разом
  *
- *   PERF_STAGES     свої рівні для `load`, напр. PERF_STAGES=8 (GitHub так навантажує з кількох адрес)
+ *   PERF_STAGES     свої рівні для `load`, напр. PERF_STAGES=5,10,20,30
  *   PERF_URL        що міряти (за замовчуванням тестовий сайт https://test.resurskabel.com.ua)
  *   PUBLIC_GAS_URL  web app для `api` (з .env.local)
  *
@@ -13,6 +13,8 @@
  *
  * Навантаження навмисно мале: хостинг спільний із живим сайтом, а Apps Script має ліміт 30 одночасних
  * виконань на всіх, разом зі справжніми заявками. Щойно помилок понад 5% або p95 понад межу — зупиняємось.
+ * Більше потоків з однієї адреси міряють уже не сайт, а захист хостингу: на 25–50 він відповідає 429/503 і не
+ * пускає цю адресу ще кілька хвилин, а адреси хмарних сервісів вважає підозрілими й обмежує раніше (27.12.2026).
  * Швидкість запису заявок (пише в таблицю й Telegram) — окремо: npm run smoke:concurrency.
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
@@ -41,7 +43,7 @@ if (!/^(localhost|127\.0\.0\.1|(test\.|www\.)?resurskabel\.com\.ua)$/.test(new U
 const PAGE_P95 = 1000;
 const LOAD_P95 = 3000;
 const API_P95 = 8000;
-const LOAD_STAGES = (env('PERF_STAGES') || '5,10,25,50').split(',').map(Number);
+const LOAD_STAGES = (env('PERF_STAGES') || '5,10,20').split(',').map(Number);
 if (LOAD_STAGES.some((n) => !Number.isInteger(n) || n < 1 || n > 50)) {
   console.error('✘ perf: PERF_STAGES — числа від 1 до 50 через кому');
   process.exit(1);
@@ -59,7 +61,7 @@ const problem = (line: string) => {
   problems.push(line);
   out(`- ⚠ ${line}`);
 };
-const kb = (b: number) => `${(b / 1024).toFixed(0)} КБ`;
+const kb = (b: number) => (b ? `${(b / 1024).toFixed(0)} КБ` : '—');
 const errText = (e: unknown) => {
   const cause = (e as { cause?: { code?: string } }).cause;
   return cause?.code ?? (e as Error).message;
@@ -71,7 +73,7 @@ interface Hit extends Sample {
   body: string;
   headers: Headers;
 }
-/** `bytes` — скільки прийшло мережею (стиснене), якщо сервер це каже, інакше розмір після розпакування. */
+/** `bytes` — скільки прийшло мережею; 0, якщо відповідь стиснена, а розміру сервер не сказав. */
 async function get(url: string, init?: RequestInit): Promise<Hit> {
   const t = performance.now();
   try {
@@ -79,7 +81,8 @@ async function get(url: string, init?: RequestInit): Promise<Hit> {
     const ttfb = performance.now() - t;
     const buf = Buffer.from(await r.arrayBuffer());
     const ms = performance.now() - t;
-    const bytes = Number(r.headers.get('content-length')) || buf.length;
+    const bytes =
+      Number(r.headers.get('content-length')) || (r.headers.get('content-encoding') ? 0 : buf.length);
     return {
       ok: r.ok,
       ms,
@@ -271,7 +274,7 @@ async function load(pages: string[]) {
   out(
     `Кожен без пауз відкриває сторінку за сторінкою, ${LOAD_SECONDS} с на рівень. Жива людина робить запит раз на 10–30 с,`,
   );
-  out('тож 50 таких потоків — це сотні людей на сайті водночас.');
+  out('тож 20 таких потоків — це сотні людей на сайті водночас.');
   out();
   tableHead('Потоків');
   const notes: string[] = [];

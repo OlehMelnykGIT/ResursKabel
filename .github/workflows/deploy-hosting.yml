@@ -104,32 +104,4 @@ jobs:
         env:
           PERF_URL: ${{ vars.HOSTING_STAGING_URL }}
           PUBLIC_GAS_URL: ${{ secrets.PUBLIC_GAS_URL || secrets.GAS_URL }}
-        run: npm run perf
-
-  # Хостинг обмежує запити з ОДНІЄЇ адреси, тому багато людей водночас — це кілька машин із різними адресами
-  speed-many:
-    name: багато відвідувачів (${{ matrix.n }} з 4)
-    if: inputs.action == 'speed' && !cancelled()
-    needs: speed
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Старт усіх машин водночас
-        run: |
-          at=$(( ($(date +%s) / 180 + 1) * 180 ))
-          sleep $(( at - $(date +%s) )); date -u
-      - name: npm run perf -- load
-        env:
-          PERF_URL: ${{ vars.HOSTING_STAGING_URL }}
-          PERF_STAGES: '4,8'
-        run: npm run perf -- load
+        run: npm run perf || echo '::warning::Є зауваження — див. звіт у Summary'

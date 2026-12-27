@@ -27,7 +27,7 @@
       "label": "Швидкість: одночасні відвідувачі",
       "type": "shell",
       "command": "npm run perf -- load",
-      "detail": "5 → 10 → 25 → 50 потоків на тестовий сайт. Лише читання",
+      "detail": "5 → 10 → 20 потоків на тестовий сайт. Лише читання",
       "problemMatcher": [],
       "presentation": {
         "reveal": "always",
