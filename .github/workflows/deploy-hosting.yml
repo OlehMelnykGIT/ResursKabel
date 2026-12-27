@@ -1,0 +1,70 @@
+# Викладка сайту на хостинг власника (Ukraine.com.ua). Інструкція: docs/hosting-migration.md
+#
+# Вручну: Actions → «Хостинг» → Run workflow → дія.
+# Автоматично (push у main і щодня вранці, щоб ціни в HTML були свіжі) — лише коли змінна
+# репозиторію HOSTING_AUTODEPLOY = 1. До переходу її не ставимо.
+name: Хостинг
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Що зробити
+        type: choice
+        options: [check, staging, production, verify, rollback]
+        default: check
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 4 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosting
+  cancel-in-progress: false
+
+env:
+  SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
+  ACTION: ${{ inputs.action || 'production' }}
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || vars.HOSTING_AUTODEPLOY == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: env.ACTION == 'staging' || env.ACTION == 'production'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Збірка й перевірка на Apache
+        if: env.ACTION == 'staging' || env.ACTION == 'production'
+        env:
+          PUBLIC_GAS_URL: ${{ secrets.PUBLIC_GAS_URL || secrets.GAS_URL }}
+          PUBLIC_FORM_KEY: ${{ secrets.PUBLIC_FORM_KEY || secrets.FORM_KEY }}
+          PUBLIC_TURNSTILE_SITEKEY: ${{ vars.PUBLIC_TURNSTILE_SITEKEY }}
+        run: |
+          command -v apache2 >/dev/null || { sudo apt-get update && sudo apt-get install -y apache2; }
+          npm ci
+          npm run check:env
+          npm run build:hosting
+      - name: SSH-ключ
+        env:
+          KEY: ${{ secrets.HOSTING_SSH_KEY }}
+          KNOWN: ${{ secrets.HOSTING_KNOWN_HOSTS }}
+        run: |
+          [ -n "$KEY" ] && [ -n "$KNOWN" ] || { echo "::error::Немає секретів HOSTING_SSH_KEY або HOSTING_KNOWN_HOSTS (docs/hosting-migration.md)"; exit 1; }
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$KEY" > ~/.ssh/id_ed25519; printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts)
+      - name: Викладка
+        env:
+          HOSTING_HOST: ${{ secrets.HOSTING_HOST }}
+          HOSTING_USER: ${{ secrets.HOSTING_USER }}
+          HOSTING_PORT: ${{ vars.HOSTING_PORT || '22' }}
+          HOSTING_PATH: ${{ vars.HOSTING_PATH }}
+          HOSTING_STAGING_PATH: ${{ vars.HOSTING_STAGING_PATH }}
+          HOSTING_STAGING_URL: ${{ vars.HOSTING_STAGING_URL }}
+        run: bash scripts/deploy-hosting.sh "$ACTION"
