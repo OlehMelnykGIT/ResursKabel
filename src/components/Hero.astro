@@ -35,7 +35,7 @@ const {
   slide = false,
 } = Astro.props;
 const minH = {
-  xl: 'min-h-[560px] lg:min-h-[680px]',
+  xl: 'min-h-[480px] md:min-h-[560px] lg:min-h-[680px]',
   md: 'min-h-[420px] lg:min-h-[500px]',
   sm: 'min-h-[280px] lg:min-h-[340px]',
 }[size];
@@ -61,7 +61,7 @@ const minH = {
     class="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgb(18_20_23/0.55)_0%,rgb(18_20_23/0.82)_55%,#121417_100%)] lg:bg-[linear-gradient(90deg,#121417_0%,rgb(18_20_23/0.92)_38%,rgb(18_20_23/0.45)_75%,rgb(18_20_23/0.25)_100%)]"
     aria-hidden="true"
   ></div>
-  <div class="container-site flex flex-col justify-end pt-10 pb-12 lg:justify-center lg:pt-16 lg:pb-20">
+  <div class="container-site flex flex-col justify-end pt-10 pb-12 max-md:in-[.home-snap]:pt-6 max-md:in-[.home-snap]:pb-8 lg:justify-center lg:pt-16 lg:pb-20">
     {crumbs && <Breadcrumbs lang={lang} items={crumbs} class="mb-6 text-white/85 lg:mb-10" />}
     <div
       class:list={[
@@ -92,7 +92,7 @@ const minH = {
           </p>
         )}
         {Astro.slots.has('default') && (
-          <div class="mt-8 flex flex-wrap gap-3">
+          <div class="mt-8 flex flex-wrap gap-3 max-md:in-[.home-snap]:mt-6">
             <slot />
           </div>
         )}

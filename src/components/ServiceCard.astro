@@ -44,7 +44,7 @@ const {
 >
   {image && (
     <div
-      class:list={['relative aspect-[3/2] overflow-hidden bg-anthracite', compact && 'max-sm:aspect-[2/1]']}
+      class:list={['relative aspect-[3/2] overflow-hidden bg-anthracite', compact && 'max-sm:aspect-[4/1]']}
     >
       <LegacyPicture
         src={image}
@@ -56,7 +56,7 @@ const {
       />
     </div>
   )}
-  <div class:list={['flex flex-1 flex-col p-6', compact && 'max-sm:p-3']}>
+  <div class:list={['flex flex-1 flex-col p-6', compact && 'max-sm:px-3 max-sm:py-2']}>
     <span
       class:list={[
         'flex size-11 items-center justify-center rounded-xl',
@@ -93,12 +93,12 @@ const {
       </p>
     )}
     {price && (
-      <p class:list={['mt-3', compact && 'max-sm:mt-1']} data-price-id={priceId}>
+      <p class:list={['mt-3', compact && 'max-sm:mt-0.5 max-sm:leading-tight']} data-price-id={priceId}>
         {priceLabel && (
           <span
             class:list={[
               'block text-sm wrap-anywhere',
-              compact && 'max-sm:text-[0.8125rem] max-sm:leading-snug',
+              compact && 'max-sm:line-clamp-2 max-sm:text-[0.75rem] max-sm:leading-snug',
               variant === 'light' ? 'text-steel-ink' : 'text-white/70',
             ]}
           >

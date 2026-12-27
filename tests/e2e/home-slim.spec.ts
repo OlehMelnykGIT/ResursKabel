@@ -26,9 +26,12 @@ test.describe('Коротка головна', () => {
     }
   });
 
-  test('карти й обладнання на головній немає, один ролик, FAQ — 3 питання', async ({ page }) => {
+  test('карта між формою та FAQ, обладнання немає, один ролик, FAQ — 3 питання', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('[data-ukraine-map]')).toHaveCount(0);
+    // Форма → карта України → FAQ
+    await expect(
+      page.locator('#lead-form ~ [data-ukraine-map] ~ [aria-labelledby="home-faq-title"]'),
+    ).toHaveCount(1);
     await expect(page.locator('main a[href^="/products/"]')).toHaveCount(0);
     await expect(page.locator('footer a[href="/categories/recycle-cable-equipment"]').first()).toBeAttached();
     await expect(page.locator('[data-reel]')).toHaveCount(1);

@@ -1,6 +1,6 @@
 ---
 /**
- * Анімована карта України з містами → контакти (лише /contacts).
+ * Анімована карта України з містами → контакти (/contacts і головна).
  * Контур — src/assets/ukraine-map.svg (лише державний кордон, з Кримом; Natural Earth, public domain),
  * міста — src/data/cities.projected.json (npm run build:map з content/cities.json).
  * Жодних ліній фронту чи зон: лише кордон, міста й маршрут від бази.
@@ -14,7 +14,7 @@ import { Icon } from 'astro-icon/components';
 import SectionHead from './SectionHead.astro';
 import type { Lang } from '~/i18n/utils';
 import { jsonForScript } from '~/lib/json-script';
-import { useT } from '~/i18n/utils';
+import { localizePath, useT } from '~/i18n/utils';
 import { getSite, primaryPhone, telegramHref, telHref, viberHref } from '~/lib/data';
 import mapSvg from '~/assets/ukraine-map.svg?raw';
 import projected from '~/data/cities.projected.json';
@@ -23,8 +23,10 @@ interface Props {
   lang: Lang;
   /** Куди веде «Усі контакти» (блок з телефонами на цій сторінці) */
   contactsHref?: string;
+  /** Слайд мобільної стрічки головної: на телефоні замість довгого списку міст — кнопка на /contacts */
+  slide?: boolean;
 }
-const { lang, contactsHref = '#contacts' } = Astro.props;
+const { lang, contactsHref = '#contacts', slide = false } = Astro.props;
 const t = useT(lang);
 const site = await getSite();
 const border = /<path d="([^"]+)"/.exec(mapSvg)?.[1];
@@ -57,12 +59,18 @@ const anchor = {
 ---
 
 <section
-  class="dark section relative overflow-hidden bg-graphite text-white"
+  data-slide={slide ? '' : undefined}
+  class:list={['dark section relative overflow-hidden text-white', slide ? 'bg-anthracite' : 'bg-graphite']}
   aria-labelledby="map-title"
   data-ukraine-map
   data-hq={`${hqX},${hqY}`}
 >
-  <div class="container-site grid gap-8 lg:grid-cols-[1fr_1.6fr] lg:grid-rows-[auto_1fr] lg:gap-x-14">
+  <div
+    class:list={[
+      'container-site grid lg:grid-cols-[1fr_1.6fr] lg:grid-rows-[auto_1fr] lg:gap-x-14',
+      slide ? 'gap-5 md:gap-8' : 'gap-8',
+    ]}
+  >
     <div>
       <SectionHead eyebrow={t('map.label')} title={t('map.title')} id="map-title" dark />
       <p class="mt-4 text-lg text-white/80">{t('map.lead')}</p>
@@ -167,7 +175,7 @@ const anchor = {
 
     <!-- Список міст — справжній текст (пошук, запасний варіант): телефон — під картою, десктоп — ліворуч -->
     <ul
-      class="flex flex-wrap content-start gap-2 lg:col-start-1"
+      class:list={['flex flex-wrap content-start gap-2 lg:col-start-1', slide && 'max-md:hidden']}
       aria-label={t('map.listLabel')}
       data-map-list
     >
@@ -185,6 +193,12 @@ const anchor = {
         </li>
       ))}
     </ul>
+    {slide && (
+      <a href={`${localizePath('/contacts', lang)}#map-title`} class="btn btn-outline md:hidden">
+        {t('map.allCities', { n: String(cities.length) })}
+        <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
+      </a>
+    )}
   </div>
 
   <script

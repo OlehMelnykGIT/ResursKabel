@@ -20,14 +20,14 @@ const title = v.title[lang];
 ---
 
 <li
-  class="reel relative isolate h-[calc(100svh-4rem)] min-h-[480px] overflow-hidden bg-graphite text-white lg:aspect-9/16 lg:h-auto lg:min-h-0 lg:rounded-2xl"
+  class="reel relative isolate h-[calc(100svh-4rem)] min-h-[480px] overflow-hidden bg-graphite bg-cover bg-center text-white lg:aspect-9/16 lg:h-auto lg:min-h-0 lg:rounded-2xl"
   data-slide
   data-reel
   data-paused
   data-title={title}
 >
   <video
-    class="absolute inset-0 -z-10 h-full w-full object-cover"
+    class="video-fade absolute inset-0 -z-10 h-full w-full object-cover"
     muted
     playsinline
     loop

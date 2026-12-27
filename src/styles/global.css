@@ -51,7 +51,13 @@
     font-weight: 600;
     line-height: 1.15;
     text-wrap-style: balance; /* longhand: не скидає nowrap батька */
-    overflow-wrap: anywhere; /* запобіжник: надто довге слово переноситься, а не розсуває сторінку */
+  }
+  /* Запобіжник: надто довге слово переноситься, а не розсуває сторінку. Не для .font-display —
+     там цифри й ціни, вони розпалися б посеред числа */
+  h1,
+  h2,
+  h3 {
+    overflow-wrap: anywhere;
   }
   h1 {
     font-weight: 700;
@@ -410,7 +416,9 @@ html[data-mobile-menu] #cookie-banner {
 }
 
 /* ── Головна на телефоні: стрічка-слайди (Base snapSlides → html.home-snap) ──
-   Лише CSS scroll-snap, proximity (не mandatory): довгі блоки (міні-прайс, форма) гортаються звичайно.
+   Лише CSS scroll-snap: один свайп — один екран (mandatory + stop: always). Блок, вищий за екран (форма,
+   футер), гортається всередині звичайно й чіпляється лише за свої краї. Місце під шапку й закріплену
+   панель віднято (scroll-padding), тож слайд — рівно видима частина екрана.
    Жодних preventDefault на wheel/touch. prefers-reduced-motion: reduce — звичайна прокрутка. */
 .slide-nav,
 .swipe-hint {
@@ -422,25 +430,63 @@ html[data-mobile-menu] #cookie-banner {
     padding-block: 2.25rem;
   }
 }
+/* Телефон: слайди мають вміщатися у видиму частину Safari з панелями (≈580 px) */
+@media (max-width: 767.98px) {
+  html.home-snap .section {
+    padding-block: 1.25rem;
+  }
+  html.home-snap [data-slide] .eyebrow {
+    display: none;
+  }
+  html.home-snap [data-slide] .title-section {
+    margin-top: 0;
+  }
+}
 @media (max-width: 1023.98px) and (prefers-reduced-motion: no-preference) {
   html.home-snap {
-    scroll-snap-type: y proximity;
+    /* Закріплена панель MobileCTA: 1px + 0.5rem + 3rem + нижній відступ; від md її немає */
+    --cta-h: calc(3.5rem + 1px + max(0.5rem, env(safe-area-inset-bottom)));
+    --slide-h: calc(100svh - 4rem - 1px - var(--cta-h));
+    scroll-snap-type: y mandatory;
     /* Рівно висота шапки: h-16 + 1px border-b. З 4rem Hero (top 65px) «доклацувався» до y=1 одразу
        після завантаження — Chrome вважав це прокруткою й не рахував LCP (Lighthouse NO_LCP). */
     scroll-padding-top: calc(4rem + 1px);
+    scroll-padding-bottom: var(--cta-h);
+  }
+  @media (min-width: 768px) {
+    html.home-snap {
+      --cta-h: 0px;
+    }
   }
   html.home-snap [data-slide] {
     scroll-snap-align: start;
-    min-height: calc(100vh - 4rem);
-    min-height: calc(100svh - 4rem);
+    scroll-snap-stop: always;
+    min-height: calc(100vh - 8.5rem);
+    min-height: var(--slide-h);
+    position: relative;
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
-  /* Форма вища за екран: без прилипання, інакше браузер притягує її низ до краю екрана,
-     і «Далі» опиняється під закріпленою панеллю */
-  html.home-snap #lead-form {
-    scroll-snap-align: none;
+  /* Слайд, що не вліз у маленький екран: друга зупинка — на його нижньому краї, щоб свайп не
+     перескакував невидиму частину. Де слайд вліз, ця точка збігається з першою */
+  html.home-snap [data-slide]:not(.reel)::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    scroll-snap-align: end;
+    scroll-snap-stop: always;
+  }
+  html.home-snap .reel {
+    height: var(--slide-h);
+  }
+  /* Решта блоків (FAQ, відгуки, футер) — теж точки зупинки: інакше mandatory відкидав би від них
+     назад до останнього слайда */
+  html.home-snap main > section:not([data-slide], :has([data-slide])),
+  html.home-snap footer {
+    scroll-snap-align: start;
   }
   html.home-snap .slide-nav {
     position: fixed;
@@ -541,6 +587,41 @@ html[data-mobile-menu] #cookie-banner {
 @media (max-width: 1023.98px) {
   [data-process-steps] .video-play {
     display: none !important;
+  }
+}
+/* Плавний старт: під відео лежить постер (фон обгортки), саме відео проявляється, коли намальовано
+   перший кадр (data-live). Постер і перший кадр різні — без цього запуск виглядає як ривок. */
+.video-fade {
+  opacity: 0;
+  transition: opacity 0.6s ease-out;
+}
+.video-fade[data-live] {
+  opacity: 1;
+}
+/* Зміна кроку «Переробник…»: новий кадр проявляється поверх попереднього або попередній тане */
+.step-panel {
+  transition: opacity 0.7s ease-in-out;
+}
+.step-panel[data-out] {
+  opacity: 0;
+}
+/* Смужка на активному кроці: видно, що це показ слайдів, і скільки лишилось до наступного */
+.step-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--color-copper);
+  transform: scaleX(0);
+  transform-origin: left;
+  opacity: 0;
+}
+[data-process-steps][data-auto] [aria-selected='true'] .step-bar {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-fade,
+  .step-panel {
+    transition: none;
   }
 }
 /* Ролики: ▶ видно на паузі; після тапу — короткий спалах (data-flash, ~600 мс) */

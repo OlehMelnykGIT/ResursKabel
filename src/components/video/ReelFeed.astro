@@ -32,7 +32,8 @@ const single = reels.length === 1;
     ]}
     aria-labelledby="reels-title"
   >
-    <div class:list={['container-site pt-8 pb-4', single ? 'lg:p-0' : 'lg:py-0']}>
+    <!-- Один ролик на телефоні: назва вже є на самому ролику, окремий заголовок ламав би крок стрічки -->
+    <div class:list={['container-site', single ? 'max-lg:sr-only lg:p-0' : 'pt-8 pb-4 lg:py-0']}>
       <h2 id="reels-title" class="title-section text-white">
         {title}
       </h2>

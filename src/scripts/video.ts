@@ -18,20 +18,37 @@ export function autoplayAllowed(): boolean {
 
 export const isDesktop = () => matchMedia('(min-width: 1024px)').matches;
 
-/** Постер теж лише поруч з екраном: атрибут poster браузер вантажить одразу, навіть з preload="none". */
+/** Пауза перед стартом: екран встигає зупинитися після свайпу, людина бачить заставку, потім рух. */
+const SETTLE_MS = 450;
+
+/**
+ * Постер теж лише поруч з екраном: атрибут poster браузер вантажить одразу, навіть з preload="none".
+ * Той самий файл — фоном обгортки: відео прозоре, доки не намальовано перший кадр (video-fade).
+ */
 function ensurePoster(v: HTMLVideoElement): void {
-  if (!v.getAttribute('poster') && v.dataset.poster) v.poster = v.dataset.poster;
+  if (v.getAttribute('poster') || !v.dataset.poster) return;
+  v.poster = v.dataset.poster;
+  v.parentElement!.style.backgroundImage = `url("${v.dataset.poster}")`;
+  v.addEventListener('playing', () => {
+    const live = () => v.getAttribute('src') && v.setAttribute('data-live', '');
+    if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(live);
+    else requestAnimationFrame(live);
+  });
 }
 
-function ensureSrc(v: HTMLVideoElement): void {
+/** preload: завантажити наперед, щоб play() стартував з готового буфера, а не «спотикався». */
+function ensureSrc(v: HTMLVideoElement, preload = false): void {
   ensurePoster(v);
-  if (!v.getAttribute('src') && v.dataset.src) v.src = v.dataset.src;
+  if (v.getAttribute('src') || !v.dataset.src) return;
+  if (preload) v.preload = 'auto';
+  v.src = v.dataset.src;
 }
 
 /** Повертає відео до постера й звільняє мережу/декодер. */
 function unload(v: HTMLVideoElement): void {
   v.pause();
   if (v.getAttribute('src')) {
+    v.removeAttribute('data-live');
     v.removeAttribute('src');
     v.load();
   }
@@ -77,22 +94,43 @@ function bindPlayButton(host: HTMLElement, v: HTMLVideoElement): void {
 export function initLoopVideos(): void {
   const auto = autoplayAllowed();
   const hosts = [...document.querySelectorAll<HTMLElement>('[data-loop-video]:not([data-step-media])')];
+  const timers = new Map<HTMLElement, number>();
+  // Поруч з екраном — постер і файл; грає лише те, що видно хоча б наполовину
+  const near = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        const v = e.target.querySelector('video')!;
+        if (auto) ensureSrc(v, true);
+        else ensurePoster(v);
+        near.unobserve(e.target);
+      }
+    },
+    { rootMargin: '300px' },
+  );
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
         const host = e.target as HTMLElement;
         const v = host.querySelector('video')!;
-        if (e.isIntersecting) ensurePoster(v);
-        track(v, host, e.isIntersecting, auto);
-        if (!e.isIntersecting) v.pause();
-        else if (auto || host.hasAttribute('data-started')) void play(v, host);
+        const on = e.intersectionRatio >= 0.5;
+        track(v, host, on, auto);
+        clearTimeout(timers.get(host));
+        if (!on) v.pause();
+        else if (auto || host.hasAttribute('data-started')) {
+          timers.set(
+            host,
+            window.setTimeout(() => void play(v, host), SETTLE_MS),
+          );
+        }
       }
     },
-    { rootMargin: '200px' },
+    { threshold: [0, 0.5] },
   );
   for (const host of hosts) {
     if (!auto) host.setAttribute('data-blocked', '');
     bindPlayButton(host, host.querySelector('video')!);
+    near.observe(host);
     io.observe(host);
   }
 }
@@ -102,7 +140,10 @@ export function initProcessSteps(): void {
   for (const root of document.querySelectorAll<HTMLElement>('[data-process-steps]')) {
     const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls')!)!);
-    const PHOTO_MS = 2500;
+    const PHOTO_MS = 4000;
+    const MIN_VIDEO_S = 5; // короткий ролик крутиться кілька разів, щоб крок не блимав
+    const FADE_MS = 700; // як .step-panel у global.css
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // canPlay — автоплей дозволено пристроєм; advance — автоперехід кроків (вимикається після дії людини)
     const canPlay = autoplayAllowed();
     let advance = canPlay;
@@ -113,6 +154,21 @@ export function initProcessSteps(): void {
     );
     let timer = 0;
     let last = 0;
+    let loops = 0;
+    let finishFade = () => {};
+
+    const setAuto = (on: boolean) => {
+      advance = on;
+      root.toggleAttribute('data-auto', on);
+    };
+    setAuto(advance);
+    // Смужка кроку: ms = 0 — одразу на місце
+    const bar = (i: number, to: number, ms: number) => {
+      const b = tabs[i]!.querySelector<HTMLElement>('[data-step-bar]')!;
+      b.style.transition = ms ? `transform ${ms}ms linear` : 'none';
+      if (ms) void b.offsetWidth;
+      b.style.transform = `scaleX(${to})`;
+    };
 
     const video = (i: number) => panels[i]!.querySelector('video');
     const start = () => {
@@ -121,22 +177,48 @@ export function initProcessSteps(): void {
       const v = video(current);
       if (v) {
         last = 0;
+        loops = 0;
         if (canPlay || panels[current]!.hasAttribute('data-started')) void play(v, panels[current]!);
       } else if (advance) {
+        bar(current, 0, 0);
+        bar(current, 1, PHOTO_MS);
+        const next = video((current + 1) % tabs.length);
+        if (next) ensureSrc(next, true);
         timer = window.setTimeout(() => select(current + 1), PHOTO_MS);
       }
     };
+    /** Нова панель проявляється поверх (якщо вона далі в DOM) або стара тане над нею; потім стару ховаємо. */
+    const crossfade = (from: number, to: number) => {
+      finishFade();
+      const old = panels[from]!;
+      const fresh = panels[to]!;
+      const top = to > from ? fresh : old;
+      const done = () => {
+        clearTimeout(t);
+        finishFade = () => {};
+        old.hidden = true;
+        old.removeAttribute('data-out');
+        fresh.removeAttribute('data-out');
+        const v = video(from);
+        if (v) unload(v);
+      };
+      if (top === fresh) fresh.setAttribute('data-out', '');
+      fresh.hidden = false;
+      const t = window.setTimeout(done, calm || !inView ? 0 : FADE_MS);
+      finishFade = done;
+      void top.offsetWidth; // стиль «до» має застосуватися, інакше переходу не буде
+      top.toggleAttribute('data-out', top === old);
+    };
     const select = (i: number, byUser = false) => {
-      if (byUser) advance = false;
+      if (byUser) setAuto(false);
       const next = (i + tabs.length) % tabs.length;
       if (next !== current) {
-        const prev = video(current);
-        if (prev) unload(prev);
-        panels[current]!.hidden = true;
+        crossfade(current, next);
+        bar(current, 0, 0);
         tabs[current]!.setAttribute('aria-selected', 'false');
         tabs[current]!.tabIndex = -1;
         current = next;
-        panels[current]!.hidden = false;
+        bar(current, 0, 0);
         tabs[current]!.setAttribute('aria-selected', 'true');
         tabs[current]!.tabIndex = 0;
       }
@@ -168,27 +250,46 @@ export function initProcessSteps(): void {
       bindPlayButton(p, v);
       // Цикл (loop) не дає «ended»: прохід завершено, коли currentTime стрибнув назад
       v.addEventListener('timeupdate', () => {
-        if (advance && v.currentTime + 0.25 < last) select(current + 1);
+        if (v !== video(current)) return; // стара панель ще тане
+        if (!v.duration) return;
+        const passes = Math.max(1, Math.ceil(MIN_VIDEO_S / v.duration));
+        if (v.currentTime + 0.25 < last) loops++;
+        if (advance && loops >= passes) return select(current + 1);
         last = v.currentTime;
+        if (!advance) return;
+        bar(current, (loops + v.currentTime / v.duration) / passes, 250);
+        const next = video((current + 1) % tabs.length);
+        if (next && v.duration - v.currentTime < 3) ensureSrc(next, true);
       });
     });
     root.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement).closest('[role="tabpanel"]')) advance = false;
+      if ((e.target as HTMLElement).closest('[role="tabpanel"]')) setAuto(false);
     });
 
+    // Поруч з екраном — лише постери
+    const near = new IntersectionObserver(
+      ([e]) => {
+        if (!e!.isIntersecting) return;
+        root.querySelectorAll('video').forEach(ensurePoster);
+        near.disconnect();
+      },
+      { rootMargin: '200px' },
+    );
+    near.observe(root);
+    // Показ починається, коли блок перетинає середину екрана, а не щойно визирнув знизу
     new IntersectionObserver(
       ([e]) => {
         inView = e!.isIntersecting;
-        if (inView) root.querySelectorAll('video').forEach(ensurePoster);
         const v = video(current);
         if (v) track(v, panels[current]!, inView, canPlay);
-        if (inView) start();
+        clearTimeout(timer);
+        if (inView) timer = window.setTimeout(start, SETTLE_MS);
         else {
-          clearTimeout(timer);
           v?.pause();
+          bar(current, 0, 0);
         }
       },
-      { rootMargin: '200px' },
+      { rootMargin: '-50% 0px -50% 0px' },
     ).observe(root);
     select(current);
   }
@@ -202,6 +303,7 @@ export function initReels(): void {
   const dialog = document.querySelector<HTMLDialogElement>('[data-reel-dialog]');
   const dialogVideo = dialog?.querySelector('video');
   let playing: HTMLVideoElement | null = null;
+  const timers = new Map<HTMLElement, number>();
 
   const setState = (card: HTMLElement, v: HTMLVideoElement) => {
     card.toggleAttribute('data-paused', v.paused);
@@ -266,15 +368,23 @@ export function initReels(): void {
       for (const e of entries) {
         const card = e.target as HTMLElement;
         const v = card.querySelector('video')!;
-        if (e.isIntersecting) ensureSrc(v);
+        // Не з першого пікселя: край ролика стоїть під закріпленою панеллю ще на попередньому слайді
+        if (e.intersectionRatio >= 0.15) ensureSrc(v, auto);
         const main = e.intersectionRatio >= 0.6;
         const wants = auto && !card.hasAttribute('data-user-paused');
         track(v, card, main, wants);
-        if (main && wants) void playOnly(card, v);
-        else if (!main) v.pause();
+        clearTimeout(timers.get(card));
+        if (main && wants) {
+          timers.set(
+            card,
+            window.setTimeout(() => {
+              if (!card.hasAttribute('data-user-paused')) void playOnly(card, v);
+            }, SETTLE_MS),
+          );
+        } else if (!main) v.pause();
       }
     },
-    { threshold: [0, 0.6] },
+    { threshold: [0, 0.15, 0.6] },
   );
   for (const c of cards) io.observe(c);
   const posters = new IntersectionObserver(

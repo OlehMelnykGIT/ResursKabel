@@ -30,6 +30,24 @@ test.describe('Розміри екранів', () => {
     });
   }
 
+  test('номери кроків — в один рядок, текст карток вирівняно', async ({ page }) => {
+    await page.goto('/');
+    const steps = page.locator('[aria-labelledby="how-title"] ol > li');
+    await expect(steps).toHaveCount(4);
+    const m = await steps.evaluateAll((els) =>
+      els.map((e) => {
+        const num = e.querySelector('[aria-hidden]')!;
+        const range = document.createRange();
+        range.selectNodeContents(num);
+        const lines = range.getClientRects().length;
+        return { text: num.textContent!.trim(), lines, left: Math.round(e.querySelector('h3')!.offsetLeft) };
+      }),
+    );
+    expect(m.map((x) => x.text)).toEqual(['1', '2', '3', '4']);
+    expect(m.every((x) => x.lines === 1)).toBe(true);
+    expect(new Set(m.map((x) => x.left)).size).toBe(1);
+  });
+
   for (const path of ['/price', '/ru/price']) {
     test(`вкладки прайсу видно повністю поруч із пошуком: ${path}`, async ({ page, isMobile }) => {
       test.skip(isMobile, 'на телефоні вкладки гортаються вбік окремим рядком');

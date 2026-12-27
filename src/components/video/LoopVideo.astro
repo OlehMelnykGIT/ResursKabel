@@ -25,11 +25,11 @@ const v = getVideo(id);
 ---
 
 <div
-  class:list={['video-host relative overflow-hidden bg-graphite', cls]}
+  class:list={['video-host relative overflow-hidden bg-graphite bg-cover bg-center', cls]}
   data-loop-video={stepMedia ? undefined : ''}
 >
   <video
-    class="absolute inset-0 h-full w-full object-cover"
+    class="video-fade absolute inset-0 h-full w-full object-cover"
     muted
     playsinline
     loop
