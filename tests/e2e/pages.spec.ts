@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 
 /** Головна (блок D) і нові сторінки (блок E). */
 test.describe('Головна й нові сторінки', () => {
-  test('головна: факти, 3 ключові ціни з датою, ціни «від», без блоку відгуків', async ({ page }) => {
+  test('головна: факти, 3 ключові ціни з датою, ціни «від», без блоку відгуків', async ({
+    page,
+    isMobile,
+  }) => {
     await page.goto('/');
     const hero = page.locator('[data-loc="hero"]');
     await expect(hero.getByText('Оплата одразу')).toBeVisible();
@@ -10,7 +13,9 @@ test.describe('Головна й нові сторінки', () => {
     await expect(hero.getByText('Безкоштовний вивіз від 300 кг')).toBeVisible();
     await expect(hero.locator('[data-price-id]')).toHaveCount(3);
     await expect(hero.locator('[data-prices-date]')).toContainText('Ціни оновлено');
-    await expect(hero.getByRole('link', { name: 'Подзвонити' })).toHaveAttribute('href', /^tel:\+380/);
+    // На телефоні «Подзвонити» — у закріпленій панелі, у шапці сторінки її не дублюємо
+    const call = page.locator(isMobile ? '[data-loc="sticky"]' : '[data-loc="hero"]');
+    await expect(call.getByRole('link', { name: 'Подзвонити' })).toHaveAttribute('href', /^tel:\+380/);
     const accept = page.locator('section[aria-labelledby="accept-title"]');
     await expect(accept.locator('li [data-price-cell="svc"]')).toHaveCount(5);
     await expect(accept.locator('li').getByText(/Купуємо: /)).toHaveCount(5);

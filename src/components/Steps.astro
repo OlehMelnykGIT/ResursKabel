@@ -38,15 +38,15 @@ const cols = steps.length === 5 ? 'lg:grid-cols-5' : steps.length === 3 ? 'lg:gr
             />
           </div>
         )}
-        <div class="relative flex flex-1 gap-4 p-4 sm:flex-col sm:gap-0 sm:p-6">
+        <div class="relative flex flex-1 gap-4 p-4 max-md:in-[.home-snap]:p-3.5 sm:flex-col sm:gap-0 sm:p-6">
           <span
             class:list={[
-              'font-display text-[1.75rem] leading-none sm:text-[2.5rem] font-bold tabular',
+              'font-display w-7 shrink-0 text-[1.75rem] leading-none font-bold tabular max-md:in-[.home-snap]:text-2xl sm:w-auto sm:text-[2.5rem]',
               dark ? 'text-copper' : 'text-copper-ink',
             ]}
             aria-hidden="true"
           >
-            {String(i + 1).padStart(2, '0')}
+            {i + 1}
           </span>
           <div>
             <H class:list={['text-base sm:mt-4 sm:text-lg', dark ? 'text-white' : 'text-graphite']}>

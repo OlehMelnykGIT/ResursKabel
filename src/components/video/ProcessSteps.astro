@@ -3,7 +3,7 @@
  * «Переробник, а не перекупник»: 4 кроки (з контенту) — вкладки, що перемикають медіа.
  * Десктоп: кроки ліворуч, медіа 9:16 праворуч. Телефон: медіа — фон секції під затемненням.
  * У DOM src має лише активне відео (решта — постер); автоперехід після одного проходу відео
- * або 2,5 с для фото, вимикається після першої дії людини (src/scripts/video.ts → initProcessSteps).
+ * або 4 с для фото, вимикається після першої дії людини (src/scripts/video.ts → initProcessSteps).
  * Батьківська секція — relative isolate (фон на телефоні займає всю секцію).
  */
 import { Image } from 'astro:assets';
@@ -14,7 +14,7 @@ import equipment from '~/assets/photos/equipment-01.webp';
 
 interface Props {
   lang: Lang;
-  steps: { num: string; title: string }[];
+  steps: { title: string }[];
 }
 const { lang, steps } = Astro.props;
 const t = useT(lang);
@@ -26,7 +26,11 @@ const items = steps.slice(0, MEDIA.length).map((s, i) => ({ ...s, media: MEDIA[i
 <div class="container-site grid items-center gap-10 lg:grid-cols-2 lg:gap-16" data-process-steps>
   <div>
     <slot />
-    <div role="tablist" aria-label={t('home.stepsLabel')} class="mt-6 grid gap-2 sm:grid-cols-2">
+    <div
+      role="tablist"
+      aria-label={t('home.stepsLabel')}
+      class="mt-3 grid gap-1.5 sm:grid-cols-2 sm:gap-2 md:mt-6"
+    >
       {items.map((s, i) => (
         <button
           type="button"
@@ -35,10 +39,11 @@ const items = steps.slice(0, MEDIA.length).map((s, i) => ({ ...s, media: MEDIA[i
           aria-controls={`step-panel-${i}`}
           aria-selected={i === 0 ? 'true' : 'false'}
           tabindex={i === 0 ? 0 : -1}
-          class="flex min-h-12 items-center gap-3 rounded-xl border border-white/12 bg-graphite/60 px-4 py-3 text-left text-white/85 transition-colors hover:border-copper aria-selected:border-copper aria-selected:bg-copper/15 aria-selected:text-white"
+          class="relative flex min-h-11 items-center gap-3 overflow-hidden rounded-xl border border-white/12 bg-graphite/60 px-4 py-2 text-left text-white/85 transition-colors hover:border-copper aria-selected:border-copper aria-selected:bg-copper/15 aria-selected:text-white"
         >
-          <span class="font-display font-semibold text-copper-light tabular">{s.num}</span>
+          <span class="font-display w-3 shrink-0 font-semibold text-copper-light tabular">{i + 1}</span>
           {s.title}
+          <span class="step-bar" aria-hidden="true" data-step-bar />
         </button>
       ))}
     </div>
@@ -50,7 +55,7 @@ const items = steps.slice(0, MEDIA.length).map((s, i) => ({ ...s, media: MEDIA[i
         role="tabpanel"
         id={`step-panel-${i}`}
         aria-labelledby={`step-tab-${i}`}
-        class="absolute inset-0"
+        class="step-panel absolute inset-0"
         hidden={i !== 0}
       >
         {s.media === 'photo' ? (

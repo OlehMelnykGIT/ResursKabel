@@ -125,8 +125,8 @@ const title = await titleFor('page:home', lang, text.title);
 ---
 
 <Base lang={lang} title={title} description={text.description} path="/" snapSlides>
-  <!-- 1. Перший екран. Кнопки до sm — на всю ширину: з flex-1 вони вміщались в один рядок
-       на запасному шрифті й переносились після веб-шрифту — зсув 0.107 (Lighthouse CLS). -->
+  <!-- 1. Перший екран — рівно один слайд на телефоні: «Подзвонити» там уже є в закріпленій панелі,
+       ключові ціни — на слайді «Міні-прайс», тож до md їх тут не показуємо. -->
   <Hero
     lang={lang}
     title={heroTitle}
@@ -145,14 +145,14 @@ const title = await titleFor('page:home', lang, text.title);
       <Icon name="lucide:camera" class="size-5" aria-hidden="true" />
       {t('cta.estimate')}
     </a>
-    <a href={telHref(phone)} class="btn btn-outline btn-lg w-full px-4 sm:w-auto sm:px-7">
+    <a href={telHref(phone)} class="btn btn-outline btn-lg px-7 max-md:hidden">
       <Icon name="lucide:phone" class="size-5" aria-hidden="true" />
       {t('cta.call')}
     </a>
     <Fragment slot="after">
       <WorkStatus lang={lang} class="mt-4" />
       <ul
-        class="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-white/90 sm:mt-8 sm:text-base"
+        class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-white/90 sm:mt-8 sm:text-base"
         aria-label={t('home.factsLabel')}
       >
         {facts.map((f) => (
@@ -163,7 +163,7 @@ const title = await titleFor('page:home', lang, text.title);
         ))}
       </ul>
       {keyPrices.length > 0 && (
-        <div class="mt-6 max-w-xl rounded-2xl border border-white/12 bg-graphite/80 p-4 backdrop-blur sm:mt-8 sm:p-5">
+        <div class="mt-6 max-w-xl rounded-2xl max-md:hidden border border-white/12 bg-graphite/80 p-4 backdrop-blur sm:mt-8 sm:p-5">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <p class="font-display font-semibold text-white">{t('home.keyPrices')}</p>
             <a
@@ -193,7 +193,7 @@ const title = await titleFor('page:home', lang, text.title);
   </Hero>
 
   <!-- 2. Вибір: хто здає -->
-  <section class="on-light bg-white py-8 lg:py-14" aria-labelledby="choice-title">
+  <section class="on-light bg-white py-8 lg:py-14" aria-labelledby="choice-title" data-slide>
     <div class="container-site">
       <h2 id="choice-title" class="text-xl text-graphite lg:text-3xl">
         {t('home.choiceTitle')}
@@ -240,11 +240,11 @@ const title = await titleFor('page:home', lang, text.title);
           title={sentenceCase(accept.title ?? t('home.servicesTitle'))}
           id="accept-title"
         />
-        <div class="text-steel-ink lg:pb-1">
-          <p class="font-semibold lg:text-lg text-graphite">{t('home.acceptLead')}</p>
+        <div class="text-steel-ink max-md:hidden lg:pb-1">
+          <p class="font-semibold text-graphite lg:text-lg">{t('home.acceptLead')}</p>
         </div>
       </div>
-      <ul class="mt-4 grid grid-cols-2 gap-3 sm:gap-6 lg:mt-12 lg:grid-cols-3">
+      <ul class="mt-3 grid grid-cols-2 gap-2 sm:gap-6 lg:mt-12 lg:grid-cols-3">
         {services.map((s) => (
           <li class="reveal">
             <ServiceCard
@@ -267,15 +267,17 @@ const title = await titleFor('page:home', lang, text.title);
             href={localizePath('/pererobka', lang)}
             class="group flex h-full flex-col rounded-2xl bg-graphite p-3 text-white sm:p-6"
           >
-            <span class="flex size-11 items-center justify-center rounded-xl bg-copper text-graphite">
+            <span class="flex size-11 items-center justify-center rounded-xl bg-copper text-graphite max-md:hidden">
               <Icon name="lucide:recycle" class="size-5" aria-hidden="true" />
             </span>
-            <h3 class="mt-3 font-sans text-[0.9375rem] leading-snug font-bold text-white sm:font-display sm:text-xl sm:font-semibold">
+            <h3 class="font-sans text-[0.9375rem] md:mt-3 leading-snug font-bold text-white sm:font-display sm:text-xl sm:font-semibold">
               {t('home.tollingTitle')}
             </h3>
-            <span class="mt-1 text-sm text-white/80 sm:mt-2 sm:text-base">{t('home.tollingShort')}</span>
+            <span class="mt-1 text-[0.8125rem] leading-snug text-white/80 sm:mt-2 sm:text-base">
+              {t('home.tollingShort')}
+            </span>
             <span
-              class="mt-auto inline-flex items-center gap-2 pt-3 text-sm font-semibold text-copper-light sm:text-base"
+              class="mt-auto inline-flex items-center gap-2 pt-3 text-sm font-semibold text-copper-light max-md:hidden sm:text-base"
               aria-hidden="true"
             >
               {t('cta.more')}
@@ -297,13 +299,13 @@ const title = await titleFor('page:home', lang, text.title);
           id="mini-price-title"
           dark
         />
-        <p class="mt-5 inline-flex rounded-2xl border border-white/15 px-4 py-2 font-semibold">
+        <p class="mt-3 inline-flex rounded-2xl font-semibold md:mt-5 md:border md:border-white/15 md:px-4 md:py-2">
           <PricesUpdated lang={lang} theme="dark" />
         </p>
         <p class="mt-5 max-w-md text-white/70 max-sm:hidden">
           {t('price.unitNote')} {t('price.negotiableNote')}
         </p>
-        <div class="mt-8 flex flex-wrap gap-3">
+        <div class="mt-4 flex flex-wrap gap-3 md:mt-8">
           <a href={localizePath('/price', lang)} class="btn btn-primary">
             {t('cta.allPrice')}
             <Icon name="lucide:arrow-right" class="size-5" aria-hidden="true" />
@@ -326,7 +328,10 @@ const title = await titleFor('page:home', lang, text.title);
           <tbody class="divide-y divide-white/8">
             {popular.slice(0, 5).map(({ service, row, price }) => (
               <tr class="transition-colors hover:bg-white/4" data-price-id={row.id}>
-                <th scope="row" class="px-3 py-4 font-medium max-[374px]:text-sm max-[359px]:pr-1 sm:px-6">
+                <th
+                  scope="row"
+                  class="px-3 py-2.5 md:py-4 font-medium max-[374px]:text-sm max-[359px]:pr-1 sm:px-6"
+                >
                   <a
                     href={servicePath(service.slug, lang)}
                     class="-my-2 inline-flex min-h-11 items-center underline-offset-4 hover:text-copper-light hover:underline max-[359px]:wrap-anywhere"
@@ -335,7 +340,7 @@ const title = await titleFor('page:home', lang, text.title);
                   </a>
                 </th>
                 <td
-                  class="px-3 py-4 text-right whitespace-nowrap max-[374px]:text-sm max-[359px]:pl-0 sm:px-6"
+                  class="px-3 py-2.5 md:py-4 text-right whitespace-nowrap max-[374px]:text-sm max-[359px]:pl-0 sm:px-6"
                   data-price-cell="dark"
                 >
                   <span class="font-display font-semibold text-copper-light tabular">{price.value}</span>{' '}
@@ -353,7 +358,7 @@ const title = await titleFor('page:home', lang, text.title);
   <section class="on-light section bg-paper" aria-labelledby="how-title" data-slide>
     <div class="container-site">
       <SectionHead eyebrow={t('home.howLabel')} title={howTo.title} id="how-title" />
-      <div class="mt-10">
+      <div class="mt-5 md:mt-10">
         <Steps lang={lang} steps={steps} />
       </div>
     </div>
@@ -365,24 +370,23 @@ const title = await titleFor('page:home', lang, text.title);
     aria-labelledby="recycler-title"
     data-slide
   >
-    <ProcessSteps
-      lang={lang}
-      steps={process.items.map((i) => ({ num: i.num!, title: sentenceCase(i.title) }))}
-    >
+    <ProcessSteps lang={lang} steps={process.items.map((i) => ({ title: sentenceCase(i.title) }))}>
       <SectionHead
         eyebrow={t('home.recyclerLabel')}
         title={t('home.recyclerTitle')}
         id="recycler-title"
         dark
       />
-      <p class="mt-5 text-lg text-white/80">{t('home.recyclerText')}</p>
+      <p class="mt-2 text-[0.9375rem] leading-snug text-white/80 md:mt-5 md:text-lg md:leading-normal">
+        {t('home.recyclerText')}
+      </p>
       {homeConfig.videoUrl && (
         <div slot="after" class="mt-8">
           <LineVideo url={homeConfig.videoUrl} title={t('home.videoTitle')} playLabel={t('home.play')} />
         </div>
       )}
     </ProcessSteps>
-    <div class="container-site mt-14 border-t border-white/10 pt-10">
+    <div class="container-site mt-3 border-t border-white/10 pt-3 md:mt-14 md:pt-10">
       <Stats items={stats.chips} />
     </div>
   </section>
